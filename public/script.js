@@ -1,23 +1,29 @@
+let allActivities = [];
+let activityLayers = L.layerGroup();
+let map;
+
 document.addEventListener('DOMContentLoaded', () => {
     const mapElement = document.getElementById('map');
     const authElement = document.getElementById('auth');
     const params = new URLSearchParams(window.location.search);
     const accessToken = params.get('token');
 
-    const map = L.map(mapElement).setView([51.505, -0.09], 13);
+    map = L.map(mapElement).setView([51.505, -0.09], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
 
+    activityLayers.addTo(map);
+
     if (accessToken) {
         authElement.style.display = 'none';
-        fetchActivities(accessToken, map);
+        fetchActivities(accessToken);
     } else {
         mapElement.style.display = 'none';
+        document.getElementById('filters').style.display = 'none';
     }
 });
 
-// Helper functions for formatting data
 const formatDistance = (meters) => (meters / 1000).toFixed(2) + ' km';
 const formatTime = (seconds) => new Date(seconds * 1000).toISOString().substr(11, 8);
 const formatSpeed = (mps) => (mps * 3.6).toFixed(2) + ' km/h';
@@ -28,33 +34,66 @@ const activityColors = {
     'Swim': '#0000FF', 'AlpineSki': '#ADD8E6', 'default': '#333333'
 };
 
-async function fetchActivities(token, map) {
+async function fetchActivities(token) {
     try {
         const response = await fetch(`/activities?token=${token}`);
         if (!response.ok) throw new Error(`Failed to fetch: ${response.statusText}`);
-        const activities = await response.json();
-
-        const allLatLngs = [];
-        activities.forEach(activity => {
-            if (activity.polyline) {
-                const latLngs = polyline.decode(activity.polyline).map(c => [c[0], c[1]]);
-                const color = activityColors[activity.type] || activityColors.default;
-                
-                L.polyline(latLngs, { color: color, weight: 2 })
-                    .addTo(map)
-                    .bindPopup(createPopupContent(activity));
-                
-                allLatLngs.push(...latLngs);
-            }
-        });
-
-        if (allLatLngs.length > 0) {
-            map.fitBounds(allLatLngs, { padding: [50, 50] });
-        }
+        allActivities = await response.json();
+        
+        setupFilters();
+        renderActivities(); // Initial render with all activities
 
     } catch (error) {
         console.error('Error:', error);
         alert('Could not load activities.');
+    }
+}
+
+function setupFilters() {
+    const filtersContainer = document.getElementById('filters');
+    const activityTypes = ['All', ...new Set(allActivities.map(a => a.type))];
+
+    filtersContainer.innerHTML = activityTypes.map(type => 
+        `<button class="filter-btn" data-type="${type}">${type}</button>`
+    ).join('');
+
+    const filterButtons = filtersContainer.querySelectorAll('.filter-btn');
+    filterButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            filterButtons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderActivities(btn.dataset.type);
+        });
+    });
+    // Set 'All' as active by default
+    filtersContainer.querySelector('[data-type="All"]').classList.add('active');
+}
+
+function renderActivities(filterType = 'All') {
+    activityLayers.clearLayers();
+    const allLatLngs = [];
+
+    const filteredActivities = filterType === 'All' 
+        ? allActivities 
+        : allActivities.filter(a => a.type === filterType);
+
+    filteredActivities.forEach(activity => {
+        if (activity.polyline) {
+            const latLngs = polyline.decode(activity.polyline).map(c => [c[0], c[1]]);
+            const color = activityColors[activity.type] || activityColors.default;
+            
+            const layer = L.polyline(latLngs, { color: color, weight: 2 })
+                .bindPopup(createPopupContent(activity));
+            
+            activityLayers.addLayer(layer);
+            allLatLngs.push(...latLngs);
+        }
+    });
+
+    if (allLatLngs.length > 0) {
+        map.fitBounds(allLatLngs, { padding: [50, 50] });
+    } else {
+        map.setView([51.505, -0.09], 5); // Reset view if no activities match
     }
 }
 

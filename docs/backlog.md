@@ -48,9 +48,9 @@ Een webapp die:
 
 **Features:**
 
-- F1.1.1 – Implementatie van OAuth2 flow met Strava
-- F1.1.2 – Opslaan van access en refresh tokens
-- F1.1.3 – Ophalen van atleetprofiel en tonen in UI
+- ✅ F1.1.1 – Implementatie van OAuth2 flow met Strava
+- 🟡 F1.1.2 – Opslaan van access en refresh tokens (access token wordt gebruikt, refresh token nog niet geïmplementeerd)
+- ❌ F1.1.3 – Ophalen van atleetprofiel en tonen in UI
 
 ---
 
@@ -61,10 +61,10 @@ Een webapp die:
 
 **Features:**
 
-- F2.1.1 – Ophalen van activiteiten via `/athlete/activities`
-- F2.1.2 – Converteren naar GeoJSON
-- F2.1.3 – Visualisatie op Leaflet-kaart
-- F2.1.4 – Kleurcodering per type activiteit (lopen, fietsen, etc.)
+- ✅ F2.1.1 – Ophalen van activiteiten via `/athlete/activities` (inclusief paginatie en caching)
+- ✅ F2.1.2 – Converteren naar GeoJSON (data wordt direct naar Leaflet-formaat geconverteerd)
+- ✅ F2.1.3 – Visualisatie op Leaflet-kaart (inclusief pop-ups met details)
+- ✅ F2.1.4 – Kleurcodering per type activiteit (lopen, fietsen, etc.)
 
 ---
 
@@ -75,11 +75,11 @@ Een webapp die:
 
 **Features:**
 
-- F3.1.1 – Herkenning van geografische chaining (afstand A.end ≈ B.start ≤ 500m)
-- F3.1.2 – Tijdsperiode negeren (mag maanden/jaren tussen zitten)
-- F3.1.3 – Visuele groepering (kleur/label) van gegroepeerde etappes
-- F3.1.4 – Uitsluiten van "vanuit huis" routes via clustering rond thuisadres
-- F3.1.5 – Unieke ID’s genereren voor gegroepeerde trajecten (bv. “Pieterpad”)
+- ❌ F3.1.1 – Herkenning van geografische chaining (afstand A.end ≈ B.start ≤ 500m)
+- ❌ F3.1.2 – Tijdsperiode negeren (mag maanden/jaren tussen zitten)
+- ❌ F3.1.3 – Visuele groepering (kleur/label) van gegroepeerde etappes
+- ❌ F3.1.4 – Uitsluiten van "vanuit huis" routes via clustering rond thuisadres
+- ❌ F3.1.5 – Unieke ID’s genereren voor gegroepeerde trajecten (bv. “Pieterpad”)
 
 ---
 
@@ -90,11 +90,11 @@ Een webapp die:
 
 **Features:**
 
-- F4.1.1 – Gridgeneratie op basis van zoomniveau (quadkey/H3/custom)
-- F4.1.2 – Berekening van activiteitspresentie per tile
-- F4.1.3 – Kleurenschaal van tile (donkerder = vaker)
-- F4.1.4 – Interactieve hover: aantal bezoeken tonen
-- F4.1.5 – Automatische tile-resolutie afhankelijk van zoom
+- ❌ F4.1.1 – Gridgeneratie op basis van zoomniveau (quadkey/H3/custom)
+- ❌ F4.1.2 – Berekening van activiteitspresentie per tile
+- ❌ F4.1.3 – Kleurenschaal van tile (donkerder = vaker)
+- ❌ F4.1.4 – Interactieve hover: aantal bezoeken tonen
+- ❌ F4.1.5 – Automatische tile-resolutie afhankelijk van zoom
 
 ---
 
@@ -105,9 +105,9 @@ Een webapp die:
 
 **Features:**
 
-- F5.1.1 – Filter op sporttype (run, ride, hike, etc.)
-- F5.1.2 – Filter op periode (jaar, maand, handmatig)
-- F5.1.3 – Tekstfilter op activiteitstitel of regio
+- ✅ F5.1.1 – Filter op sporttype (run, ride, hike, etc.)
+- ❌ F5.1.2 – Filter op periode (jaar, maand, handmatig)
+- ❌ F5.1.3 – Tekstfilter op activiteitstitel of regio
 
 ---
 
@@ -117,8 +117,8 @@ De eerste release bevat:
 
 - ✅ EPIC 1: OAuth2-authenticatie + profiel ophalen
 - ✅ EPIC 2: Activiteiten op kaart tonen
-- ✅ EPIC 4: Tile-overlay met basiskleurfrequentie
-- ✅ EPIC 3: Basis meerdaagse routeherkenning (exclusief labeling)
+- ❌ EPIC 4: Tile-overlay met basiskleurfrequentie
+- ❌ EPIC 3: Basis meerdaagse routeherkenning (exclusief labeling)
 
 ---
 
@@ -159,4 +159,3 @@ De eerste release bevat:
 - 🌐 [Leaflet.js](https://leafletjs.com/)
 - 📐 [H3 geospatial indexing](https://h3geo.org/)
 - 🧠 [OAuth2 uitleg](https://oauth.net/2/)
-
