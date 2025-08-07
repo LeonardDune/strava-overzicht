@@ -50,7 +50,7 @@ Een webapp die:
 
 - ✅ F1.1.1 – Implementatie van OAuth2 flow met Strava
 - 🟡 F1.1.2 – Opslaan van access en refresh tokens (access token wordt gebruikt, refresh token nog niet geïmplementeerd)
-- ❌ F1.1.3 – Ophalen van atleetprofiel en tonen in UI
+- ✅ F1.1.3 – Ophalen van atleetprofiel en tonen in UI
 
 ---
 
@@ -93,7 +93,7 @@ Een webapp die:
 - ✅ F4.1.1 – Gridgeneratie op basis van zoomniveau (quadkey/H3/custom)
 - ✅ F4.1.2 – Berekening van activiteitspresentie per tile
 - ✅ F4.1.3 – Kleurenschaal van tile (donkerder = vaker)
-- 🟡 F4.1.4 – Interactieve hover: aantal bezoeken tonen (nog niet geïmplementeerd)
+- ✅ F4.1.4 – Interactieve hover: aantal bezoeken tonen
 - ✅ F4.1.5 – Automatische tile-resolutie afhankelijk van zoom
 
 ---

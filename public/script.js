@@ -1,6 +1,10 @@
 let allActivities = [];
-let activityLayers = L.layerGroup();
+let activityLayers = L.layerGroup(); // For type-based coloring
 let heatmapLayers = L.layerGroup();
+let homeCircularLayers = L.layerGroup(); // New layer for home-based circular activities
+let normalActivityLayers = L.layerGroup(); // New layer for normal activities
+let multiDayLayers = L.layerGroup(); // Placeholder for multi-day activities
+let commuteLayers = L.layerGroup(); // New layer for commute activities
 let map;
 let activeTypeFilter = 'All';
 let activeDateFilter = 'All';
@@ -16,7 +20,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     map.createPane('heatmapPane');
     map.getPane('heatmapPane').style.zIndex = 390;
-    // REMOVED: map.getPane('heatmapPane').style.pointerEvents = 'none'; // This was the culprit
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -80,12 +83,22 @@ async function fetchAthleteProfile(token) {
 
 function setupLayerControl() {
     const overlayMaps = {
-        "<i class='fa-solid fa-route'></i> Routes": activityLayers,
-        "<i class='fa-solid fa-fire'></i> Heatmap": heatmapLayers
+        "<i class='fa-solid fa-route'></i> Routes (Type-based)": activityLayers,
+        "<i class='fa-solid fa-fire'></i> Heatmap": heatmapLayers,
+        "<i class='fa-solid fa-house'></i> Home-based Circular": homeCircularLayers,
+        "<i class='fa-solid fa-briefcase'></i> Commute Activities": commuteLayers, // New layer
+        "<i class='fa-solid fa-road'></i> Normal Activities": normalActivityLayers,
+        "<i class='fa-solid fa-mountain'></i> Multi-day Journeys": multiDayLayers // Placeholder
     };
     L.control.layers(null, overlayMaps, { collapsed: false }).addTo(map);
+    
+    // Add all layers to map by default, user can toggle them
     map.addLayer(activityLayers);
     map.addLayer(heatmapLayers);
+    map.addLayer(homeCircularLayers);
+    map.addLayer(commuteLayers); // Add new layer to map by default
+    map.addLayer(normalActivityLayers);
+    map.addLayer(multiDayLayers);
 }
 
 function setupFilters() {
@@ -134,41 +147,81 @@ function applyFiltersAndRender() {
     }
     filteredActivities = tempFiltered;
 
-    renderActivities();
+    renderAllActivityLayers(); // Render all activity layers based on filters
     renderHeatmap();
 }
 
-function renderActivities() {
+function renderAllActivityLayers() {
+    // Clear all activity-related layers
     activityLayers.clearLayers();
-    const allLatLngs = [];
+    homeCircularLayers.clearLayers();
+    normalActivityLayers.clearLayers();
+    multiDayLayers.clearLayers();
+    commuteLayers.clearLayers(); // Clear new commute layer
+
+    const allLatLngsForBounds = [];
 
     filteredActivities.forEach(activity => {
         if (activity.polyline) {
             const latLngs = polyline.decode(activity.polyline).map(c => [c[0], c[1]]);
-            const color = activityColors[activity.type] || activityColors.default;
-            const layer = L.polyline(latLngs, { color: color, weight: 2 }).bindPopup(createPopupContent(activity));
-            activityLayers.addLayer(layer);
-            allLatLngs.push(...latLngs);
+            allLatLngsForBounds.push(...latLngs);
+
+            // Render for 'Routes (Type-based)' layer
+            const typeColor = activityColors[activity.type] || activityColors.default;
+            const typeLayer = L.polyline(latLngs, { color: typeColor, weight: 2 }).bindPopup(createPopupContent(activity));
+            activityLayers.addLayer(typeLayer);
+
+            // Render for categorized layers
+            let categoryColor = typeColor; // Default to type color
+            let categoryWeight = 2;
+            let categoryDashArray = null;
+            let targetLayerGroup;
+
+            if (activity.activity_category === 'Thuisrondje') {
+                categoryColor = '#9370DB'; // Medium Purple (same as Walk, but dashed)
+                categoryWeight = 1;
+                categoryDashArray = '5, 5'; // Dashed
+                targetLayerGroup = homeCircularLayers;
+            } else if (activity.activity_category === 'Woon-werkverkeer') {
+                categoryColor = '#4CAF50'; // Green for commute
+                categoryWeight = 2;
+                targetLayerGroup = commuteLayers;
+            } else if (activity.activity_category === 'Meerdaagse tocht') {
+                categoryColor = '#0000FF'; // Blue
+                categoryWeight = 3;
+                targetLayerGroup = multiDayLayers;
+            } else { // Default to 'Gewone activiteit'
+                targetLayerGroup = normalActivityLayers;
+            }
+
+            const categorizedLayer = L.polyline(latLngs, { 
+                color: categoryColor, 
+                weight: categoryWeight, 
+                dashArray: categoryDashArray 
+            }).bindPopup(createPopupContent(activity));
+            targetLayerGroup.addLayer(categorizedLayer);
         }
     });
 
-    if (allLatLngs.length > 0) {
-        map.fitBounds(allLatLngs, { padding: [50, 50] });
+    // Fit bounds based on all currently filtered activities, regardless of which layer is active
+    if (allLatLngsForBounds.length > 0) {
+        map.fitBounds(allLatLngsForBounds, { padding: [50, 50] });
     } else {
         map.setView([51.505, -0.09], 5);
     }
 }
 
 function createPopupContent(activity) {
-    let content = `<div style="font-family: sans-serif; font-size: 14px;"><b>${activity.name}</b><br><small>${activity.type}</small><hr style="margin: 5px 0;">`;
+    let content = `<div class="popup-content"><b>${activity.name}</b><br><small>${activity.type}</small><hr>`;
     content += `<table>`;
-    if (activity.start_date) content += `<tr><td><i class="fa-solid fa-calendar-days"></i></td><td style="padding-left: 8px;">${formatDateTime(activity.start_date)}</td></tr>`;
-    if (activity.distance) content += `<tr><td><i class="fa-solid fa-road"></i></td><td style="padding-left: 8px;">${formatDistance(activity.distance)}</td></tr>`;
-    if (activity.moving_time) content += `<tr><td><i class="fa-solid fa-stopwatch"></i></td><td style="padding-left: 8px;">${formatTime(activity.moving_time)}</td></tr>`;
-    if (activity.elapsed_time) content += `<tr><td><i class="fa-solid fa-clock"></i></td><td style="padding-left: 8px;">${formatTime(activity.elapsed_time)}</td></tr>`;
-    if (activity.average_speed) content += `<tr><td><i class="fa-solid fa-gauge-high"></i></td><td style="padding-left: 8px;">${formatSpeed(activity.average_speed)}</td></tr>`;
-    if (activity.average_watts) content += `<tr><td><i class="fa-solid fa-bolt"></i></td><td style="padding-left: 8px;">${activity.average_watts.toFixed(0)} W</td></tr>`;
-    if (activity.average_heartrate) content += `<tr><td><i class="fa-solid fa-heart-pulse"></i></td><td style="padding-left: 8px;">${activity.average_heartrate.toFixed(0)} bpm (avg) / ${activity.max_heartrate ? activity.max_heartrate.toFixed(0) + ' bpm (max)' : 'N/A'}</td></tr>`;
+    if (activity.activity_category) content += `<tr><td><i class="fa-solid fa-tag"></i></td><td>Category: <b>${activity.activity_category}</b></td></tr>`;
+    if (activity.start_date) content += `<tr><td><i class="fa-solid fa-calendar-days"></i></td><td>${formatDateTime(activity.start_date)}</td></tr>`;
+    if (activity.distance) content += `<tr><td><i class="fa-solid fa-road"></i></td><td>${formatDistance(activity.distance)}</td></tr>`;
+    if (activity.moving_time) content += `<tr><td><i class="fa-solid fa-stopwatch"></i></td><td>${formatTime(activity.moving_time)}</td></tr>`;
+    if (activity.elapsed_time) content += `<tr><td><i class="fa-solid fa-clock"></i></td><td>${formatTime(activity.elapsed_time)}</td></tr>`;
+    if (activity.average_speed) content += `<tr><td><i class="fa-solid fa-gauge-high"></i></td><td>${formatSpeed(activity.average_speed)}</td></tr>`;
+    if (activity.average_watts) content += `<tr><td><i class="fa-solid fa-bolt"></i></td><td>${activity.average_watts.toFixed(0)} W</td></tr>`;
+    if (activity.average_heartrate) content += `<tr><td><i class="fa-solid fa-heart-pulse"></i></td><td>${activity.average_heartrate.toFixed(0)} bpm (avg) / ${activity.max_heartrate ? activity.max_heartrate.toFixed(0) + ' bpm (max)' : 'N/A'}</td></tr>`;
     content += `</table></div>`;
     return content;
 }
@@ -242,8 +295,7 @@ function renderHeatmap() {
             weight: 0,
             fillOpacity: 0.5,
             fillColor: color,
-            pane: 'heatmapPane',
-            // REMOVED: interactive: false // This was blocking hover events
+            pane: 'heatmapPane'
         });
         heatmapLayers.addLayer(tileLayer);
 

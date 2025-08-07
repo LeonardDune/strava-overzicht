@@ -99,3 +99,23 @@ body {
     display: none; /* Hidden by default */
     white-space: nowrap; /* Prevent text wrapping */
 }
+
+/* Popup styling */
+.leaflet-popup-content .popup-content table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.leaflet-popup-content .popup-content table td {
+    padding: 2px 0;
+    vertical-align: top;
+}
+
+.leaflet-popup-content .popup-content table td:first-child {
+    width: 20px; /* Icon column width */
+    text-align: center;
+}
+
+.leaflet-popup-content .popup-content table td:last-child {
+    padding-left: 8px; /* Spacing for text */
+}
