@@ -1,5 +1,6 @@
 let allActivities = [];
 let activityLayers = L.layerGroup();
+let heatmapLayers = L.layerGroup();
 let map;
 let activeTypeFilter = 'All';
 let activeDateFilter = 'All';
@@ -11,11 +12,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const accessToken = params.get('token');
 
     map = L.map(mapElement).setView([51.505, -0.09], 13);
+
+    // Create a custom pane for the heatmap to control its z-index
+    map.createPane('heatmapPane');
+    map.getPane('heatmapPane').style.zIndex = 390; // Just below polylines (400)
+    map.getPane('heatmapPane').style.pointerEvents = 'none'; // Don't capture mouse events
+
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
 
     activityLayers.addTo(map);
+    heatmapLayers.addTo(map);
 
     if (accessToken) {
         authElement.style.display = 'none';
@@ -52,7 +60,6 @@ async function fetchActivities(token) {
 }
 
 function setupFilters() {
-    // Type Filters
     const typeContainer = document.getElementById('type-filters');
     const activityTypes = ['All', ...new Set(allActivities.map(a => a.type))];
     typeContainer.innerHTML = `<strong>Type:</strong> ` + activityTypes.map(type => 
@@ -70,7 +77,6 @@ function setupFilters() {
     });
     typeContainer.querySelector('[data-type="All"]').classList.add('active');
 
-    // Date Filters
     const dateContainer = document.getElementById('date-filters');
     const years = ['All', ...new Set(allActivities.map(a => new Date(a.start_date).getFullYear()))].sort((a,b) => b-a);
     dateContainer.innerHTML = `<strong>Year:</strong> ` + years.map(year => 
@@ -94,11 +100,9 @@ function renderActivities() {
     const allLatLngs = [];
 
     let filteredActivities = allActivities;
-
     if (activeTypeFilter !== 'All') {
         filteredActivities = filteredActivities.filter(a => a.type === activeTypeFilter);
     }
-
     if (activeDateFilter !== 'All') {
         filteredActivities = filteredActivities.filter(a => new Date(a.start_date).getFullYear() == activeDateFilter);
     }
@@ -107,10 +111,7 @@ function renderActivities() {
         if (activity.polyline) {
             const latLngs = polyline.decode(activity.polyline).map(c => [c[0], c[1]]);
             const color = activityColors[activity.type] || activityColors.default;
-            
-            const layer = L.polyline(latLngs, { color: color, weight: 2 })
-                .bindPopup(createPopupContent(activity));
-            
+            const layer = L.polyline(latLngs, { color: color, weight: 2 }).bindPopup(createPopupContent(activity));
             activityLayers.addLayer(layer);
             allLatLngs.push(...latLngs);
         }
@@ -121,6 +122,8 @@ function renderActivities() {
     } else {
         map.setView([51.505, -0.09], 5);
     }
+
+    renderHeatmap(filteredActivities);
 }
 
 function createPopupContent(activity) {
@@ -135,4 +138,73 @@ function createPopupContent(activity) {
     if (activity.average_heartrate) content += `<tr><td><i class="fa-solid fa-heart-pulse"></i></td><td style="padding-left: 8px;">${activity.average_heartrate.toFixed(0)} bpm (avg) / ${activity.max_heartrate ? activity.max_heartrate.toFixed(0) + ' bpm (max)' : 'N/A'}</td></tr>`;
     content += `</table></div>`;
     return content;
+}
+
+// --- Heatmap Logic ---
+const HEATMAP_ZOOM = 14;
+
+function latLngToTile(lat, lng, zoom) {
+    const x = Math.floor((lng + 180) / 360 * Math.pow(2, zoom));
+    const y = Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, zoom));
+    return { x, y };
+}
+
+function tileToLatLng(x, y, zoom) {
+    const n = Math.PI - 2 * Math.PI * y / Math.pow(2, zoom);
+    const lat = 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+    const lng = x / Math.pow(2, zoom) * 360 - 180;
+    return { lat, lng };
+}
+
+function calculateHeatmapData(activities, zoom) {
+    const tileCounts = {};
+    activities.forEach(activity => {
+        if (activity.polyline) {
+            const decoded = polyline.decode(activity.polyline);
+            const uniqueTiles = new Set();
+            decoded.forEach(coord => {
+                const tile = latLngToTile(coord[0], coord[1], zoom);
+                uniqueTiles.add(`${tile.x},${tile.y}`);
+            });
+            uniqueTiles.forEach(tileKey => {
+                tileCounts[tileKey] = (tileCounts[tileKey] || 0) + 1;
+            });
+        }
+    });
+    return tileCounts;
+}
+
+function renderHeatmap(activities) {
+    heatmapLayers.clearLayers();
+    const tileCounts = calculateHeatmapData(activities, HEATMAP_ZOOM);
+
+    const counts = Object.values(tileCounts);
+    if (counts.length === 0) {
+        return; // Nothing to draw
+    }
+
+    const maxCount = Math.max(...counts);
+    if (maxCount === 0) {
+        return; // Avoid division by zero
+    }
+
+    for (const tileKey in tileCounts) {
+        const [x, y] = tileKey.split(',').map(Number);
+        const count = tileCounts[tileKey];
+
+        const northWest = tileToLatLng(x, y, HEATMAP_ZOOM);
+        const southEast = tileToLatLng(x + 1, y + 1, HEATMAP_ZOOM);
+        const bounds = [[northWest.lat, northWest.lng], [southEast.lat, southEast.lng]];
+
+        const opacity = 0.2 + (count / maxCount) * 0.5; // Scale opacity from 0.2 to 0.7
+
+        const tileLayer = L.rectangle(bounds, {
+            color: '#ff0000',
+            weight: 0,
+            fillOpacity: opacity,
+            fillColor: '#ff0000',
+            pane: 'heatmapPane' // Assign to the custom pane
+        });
+        heatmapLayers.addLayer(tileLayer);
+    }
 }
