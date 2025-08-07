@@ -106,7 +106,7 @@ Een webapp die:
 **Features:**
 
 - ✅ F5.1.1 – Filter op sporttype (run, ride, hike, etc.)
-- ❌ F5.1.2 – Filter op periode (jaar, maand, handmatig)
+- ✅ F5.1.2 – Filter op periode (jaar, maand, handmatig)
 - ❌ F5.1.3 – Tekstfilter op activiteitstitel of regio
 
 ---

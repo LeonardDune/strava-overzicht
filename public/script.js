@@ -1,6 +1,8 @@
 let allActivities = [];
 let activityLayers = L.layerGroup();
 let map;
+let activeTypeFilter = 'All';
+let activeDateFilter = 'All';
 
 document.addEventListener('DOMContentLoaded', () => {
     const mapElement = document.getElementById('map');
@@ -41,7 +43,7 @@ async function fetchActivities(token) {
         allActivities = await response.json();
         
         setupFilters();
-        renderActivities(); // Initial render with all activities
+        renderActivities();
 
     } catch (error) {
         console.error('Error:', error);
@@ -50,32 +52,56 @@ async function fetchActivities(token) {
 }
 
 function setupFilters() {
-    const filtersContainer = document.getElementById('filters');
+    // Type Filters
+    const typeContainer = document.getElementById('type-filters');
     const activityTypes = ['All', ...new Set(allActivities.map(a => a.type))];
-
-    filtersContainer.innerHTML = activityTypes.map(type => 
+    typeContainer.innerHTML = `<strong>Type:</strong> ` + activityTypes.map(type => 
         `<button class="filter-btn" data-type="${type}">${type}</button>`
     ).join('');
 
-    const filterButtons = filtersContainer.querySelectorAll('.filter-btn');
-    filterButtons.forEach(btn => {
+    const typeButtons = typeContainer.querySelectorAll('.filter-btn');
+    typeButtons.forEach(btn => {
         btn.addEventListener('click', () => {
-            filterButtons.forEach(b => b.classList.remove('active'));
+            typeButtons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            renderActivities(btn.dataset.type);
+            activeTypeFilter = btn.dataset.type;
+            renderActivities();
         });
     });
-    // Set 'All' as active by default
-    filtersContainer.querySelector('[data-type="All"]').classList.add('active');
+    typeContainer.querySelector('[data-type="All"]').classList.add('active');
+
+    // Date Filters
+    const dateContainer = document.getElementById('date-filters');
+    const years = ['All', ...new Set(allActivities.map(a => new Date(a.start_date).getFullYear()))].sort((a,b) => b-a);
+    dateContainer.innerHTML = `<strong>Year:</strong> ` + years.map(year => 
+        `<button class="filter-btn" data-year="${year}">${year}</button>`
+    ).join('');
+
+    const dateButtons = dateContainer.querySelectorAll('.filter-btn');
+    dateButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            dateButtons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            activeDateFilter = btn.dataset.year;
+            renderActivities();
+        });
+    });
+    dateContainer.querySelector('[data-year="All"]').classList.add('active');
 }
 
-function renderActivities(filterType = 'All') {
+function renderActivities() {
     activityLayers.clearLayers();
     const allLatLngs = [];
 
-    const filteredActivities = filterType === 'All' 
-        ? allActivities 
-        : allActivities.filter(a => a.type === filterType);
+    let filteredActivities = allActivities;
+
+    if (activeTypeFilter !== 'All') {
+        filteredActivities = filteredActivities.filter(a => a.type === activeTypeFilter);
+    }
+
+    if (activeDateFilter !== 'All') {
+        filteredActivities = filteredActivities.filter(a => new Date(a.start_date).getFullYear() == activeDateFilter);
+    }
 
     filteredActivities.forEach(activity => {
         if (activity.polyline) {
@@ -93,7 +119,7 @@ function renderActivities(filterType = 'All') {
     if (allLatLngs.length > 0) {
         map.fitBounds(allLatLngs, { padding: [50, 50] });
     } else {
-        map.setView([51.505, -0.09], 5); // Reset view if no activities match
+        map.setView([51.505, -0.09], 5);
     }
 }
 
