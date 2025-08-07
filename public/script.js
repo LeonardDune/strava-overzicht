@@ -1,0 +1,73 @@
+document.addEventListener('DOMContentLoaded', () => {
+    const mapElement = document.getElementById('map');
+    const authElement = document.getElementById('auth');
+    const params = new URLSearchParams(window.location.search);
+    const accessToken = params.get('token');
+
+    const map = L.map(mapElement).setView([51.505, -0.09], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    if (accessToken) {
+        authElement.style.display = 'none';
+        fetchActivities(accessToken, map);
+    } else {
+        mapElement.style.display = 'none';
+    }
+});
+
+// Helper functions for formatting data
+const formatDistance = (meters) => (meters / 1000).toFixed(2) + ' km';
+const formatTime = (seconds) => new Date(seconds * 1000).toISOString().substr(11, 8);
+const formatSpeed = (mps) => (mps * 3.6).toFixed(2) + ' km/h';
+const formatDateTime = (dateString) => new Date(dateString).toLocaleString();
+
+const activityColors = {
+    'Ride': '#FC4C02', 'Run': '#008000', 'Hike': '#8B4513', 'Walk': '#9370DB', 
+    'Swim': '#0000FF', 'AlpineSki': '#ADD8E6', 'default': '#333333'
+};
+
+async function fetchActivities(token, map) {
+    try {
+        const response = await fetch(`/activities?token=${token}`);
+        if (!response.ok) throw new Error(`Failed to fetch: ${response.statusText}`);
+        const activities = await response.json();
+
+        const allLatLngs = [];
+        activities.forEach(activity => {
+            if (activity.polyline) {
+                const latLngs = polyline.decode(activity.polyline).map(c => [c[0], c[1]]);
+                const color = activityColors[activity.type] || activityColors.default;
+                
+                L.polyline(latLngs, { color: color, weight: 2 })
+                    .addTo(map)
+                    .bindPopup(createPopupContent(activity));
+                
+                allLatLngs.push(...latLngs);
+            }
+        });
+
+        if (allLatLngs.length > 0) {
+            map.fitBounds(allLatLngs, { padding: [50, 50] });
+        }
+
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Could not load activities.');
+    }
+}
+
+function createPopupContent(activity) {
+    let content = `<div style="font-family: sans-serif; font-size: 14px;"><b>${activity.name}</b><br><small>${activity.type}</small><hr style="margin: 5px 0;">`;
+    content += `<table>`;
+    if (activity.start_date) content += `<tr><td><i class="fa-solid fa-calendar-days"></i></td><td style="padding-left: 8px;">${formatDateTime(activity.start_date)}</td></tr>`;
+    if (activity.distance) content += `<tr><td><i class="fa-solid fa-road"></i></td><td style="padding-left: 8px;">${formatDistance(activity.distance)}</td></tr>`;
+    if (activity.moving_time) content += `<tr><td><i class="fa-solid fa-stopwatch"></i></td><td style="padding-left: 8px;">${formatTime(activity.moving_time)}</td></tr>`;
+    if (activity.elapsed_time) content += `<tr><td><i class="fa-solid fa-clock"></i></td><td style="padding-left: 8px;">${formatTime(activity.elapsed_time)}</td></tr>`;
+    if (activity.average_speed) content += `<tr><td><i class="fa-solid fa-gauge-high"></i></td><td style="padding-left: 8px;">${formatSpeed(activity.average_speed)}</td></tr>`;
+    if (activity.average_watts) content += `<tr><td><i class="fa-solid fa-bolt"></i></td><td style="padding-left: 8px;">${activity.average_watts.toFixed(0)} W</td></tr>`;
+    if (activity.average_heartrate) content += `<tr><td><i class="fa-solid fa-heart-pulse"></i></td><td style="padding-left: 8px;">${activity.average_heartrate.toFixed(0)} bpm (avg) / ${activity.max_heartrate ? activity.max_heartrate.toFixed(0) + ' bpm (max)' : 'N/A'}</td></tr>`;
+    content += `</table></div>`;
+    return content;
+}

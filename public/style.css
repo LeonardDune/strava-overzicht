@@ -1,0 +1,14 @@
+body {
+    font-family: sans-serif;
+    text-align: center;
+}
+
+#map {
+    height: 600px;
+    width: 80%;
+    margin: 20px auto;
+}
+
+#auth {
+    margin: 20px;
+}
