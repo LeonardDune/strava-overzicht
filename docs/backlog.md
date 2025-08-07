@@ -90,11 +90,11 @@ Een webapp die:
 
 **Features:**
 
-- ❌ F4.1.1 – Gridgeneratie op basis van zoomniveau (quadkey/H3/custom)
-- ❌ F4.1.2 – Berekening van activiteitspresentie per tile
-- ❌ F4.1.3 – Kleurenschaal van tile (donkerder = vaker)
-- ❌ F4.1.4 – Interactieve hover: aantal bezoeken tonen
-- ❌ F4.1.5 – Automatische tile-resolutie afhankelijk van zoom
+- ✅ F4.1.1 – Gridgeneratie op basis van zoomniveau (quadkey/H3/custom)
+- ✅ F4.1.2 – Berekening van activiteitspresentie per tile
+- ✅ F4.1.3 – Kleurenschaal van tile (donkerder = vaker)
+- 🟡 F4.1.4 – Interactieve hover: aantal bezoeken tonen (nog niet geïmplementeerd)
+- ✅ F4.1.5 – Automatische tile-resolutie afhankelijk van zoom
 
 ---
 
@@ -117,7 +117,7 @@ De eerste release bevat:
 
 - ✅ EPIC 1: OAuth2-authenticatie + profiel ophalen
 - ✅ EPIC 2: Activiteiten op kaart tonen
-- ❌ EPIC 4: Tile-overlay met basiskleurfrequentie
+- ✅ EPIC 4: Tile-overlay met basiskleurfrequentie
 - ❌ EPIC 3: Basis meerdaagse routeherkenning (exclusief labeling)
 
 ---

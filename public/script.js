@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     map.createPane('heatmapPane');
     map.getPane('heatmapPane').style.zIndex = 390;
-    map.getPane('heatmapPane').style.pointerEvents = 'none';
+    // REMOVED: map.getPane('heatmapPane').style.pointerEvents = 'none'; // This was the culprit
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -25,9 +25,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (accessToken) {
         authElement.style.display = 'none';
         fetchActivities(accessToken);
+        fetchAthleteProfile(accessToken); // Fetch athlete profile
     } else {
         mapElement.style.display = 'none';
         document.getElementById('filters').style.display = 'none';
+        document.getElementById('header').style.display = 'none'; // Hide header if not logged in
     }
 });
 
@@ -59,13 +61,29 @@ async function fetchActivities(token) {
     }
 }
 
+async function fetchAthleteProfile(token) {
+    try {
+        const response = await fetch(`/athlete?token=${token}`);
+        if (!response.ok) throw new Error(`Failed to fetch profile: ${response.statusText}`);
+        const athlete = await response.json();
+
+        const profileInfoDiv = document.getElementById('profile-info');
+        profileInfoDiv.innerHTML = `
+            <img src="${athlete.profile_medium}" alt="${athlete.firstname} ${athlete.lastname}">
+            <span>${athlete.firstname} ${athlete.lastname}</span>
+        `;
+    } catch (error) {
+        console.error('Error fetching athlete profile:', error);
+        // Optionally hide profile info section or show a message
+    }
+}
+
 function setupLayerControl() {
     const overlayMaps = {
         "<i class='fa-solid fa-route'></i> Routes": activityLayers,
         "<i class='fa-solid fa-fire'></i> Heatmap": heatmapLayers
     };
     L.control.layers(null, overlayMaps, { collapsed: false }).addTo(map);
-    // Add layers to map by default
     map.addLayer(activityLayers);
     map.addLayer(heatmapLayers);
 }
@@ -207,6 +225,8 @@ function renderHeatmap() {
     const maxCount = Math.max(...counts);
     if (maxCount === 0) return;
 
+    const heatmapTooltip = document.getElementById('heatmap-tooltip');
+
     for (const tileKey in tileCounts) {
         const [x, y] = tileKey.split(',').map(Number);
         const count = tileCounts[tileKey];
@@ -222,8 +242,24 @@ function renderHeatmap() {
             weight: 0,
             fillOpacity: 0.5,
             fillColor: color,
-            pane: 'heatmapPane'
+            pane: 'heatmapPane',
+            // REMOVED: interactive: false // This was blocking hover events
         });
         heatmapLayers.addLayer(tileLayer);
+
+        // Add hover events for tooltip
+        tileLayer.on('mouseover', (e) => {
+            heatmapTooltip.style.display = 'block';
+            heatmapTooltip.innerHTML = `Visits: <b>${count}</b>`;
+            heatmapTooltip.style.left = e.originalEvent.clientX + 10 + 'px';
+            heatmapTooltip.style.top = e.originalEvent.clientY + 10 + 'px';
+        });
+        tileLayer.on('mouseout', () => {
+            heatmapTooltip.style.display = 'none';
+        });
+        tileLayer.on('mousemove', (e) => {
+            heatmapTooltip.style.left = e.originalEvent.clientX + 10 + 'px';
+            heatmapTooltip.style.top = e.originalEvent.clientY + 10 + 'px';
+        });
     }
 }

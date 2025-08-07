@@ -138,6 +138,26 @@ app.get('/activities', async (req, res) => {
     }
 });
 
+/**
+ * Fetches the authenticated athlete's profile from the Strava API.
+ */
+app.get('/athlete', async (req, res) => {
+    const { token } = req.query;
+    if (!token) {
+        return res.status(401).send('Access token is required.');
+    }
+
+    try {
+        const response = await axios.get('https://www.strava.com/api/v3/athlete', {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        res.json(response.data);
+    } catch (err) {
+        console.error('Error fetching athlete profile:', err.response ? err.response.data : err.message);
+        res.status(500).send('Failed to fetch athlete profile.');
+    }
+});
+
 app.listen(port, () => {
     console.log(`App listening at http://localhost:${port}`);
 });

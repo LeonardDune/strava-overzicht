@@ -1,16 +1,46 @@
 body {
     font-family: sans-serif;
-    text-align: center;
     margin: 0;
 }
 
+#header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 20px;
+    background-color: #f8f8f8;
+    border-bottom: 1px solid #eee;
+}
+
+#header h1 {
+    margin: 0;
+    font-size: 24px;
+}
+
+#profile-info {
+    display: flex;
+    align-items: center;
+}
+
+#profile-info img {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    margin-right: 10px;
+}
+
+#profile-info span {
+    font-weight: bold;
+}
+
 #map {
-    height: calc(100vh - 150px);
+    height: calc(100vh - 180px); /* Adjusted height for header + filters */
     width: 100%;
 }
 
 #auth {
-    margin: 20px;
+    margin: 20px auto; /* Center the auth div */
+    text-align: center; /* Center its content */
 }
 
 #filters {
@@ -19,6 +49,7 @@ body {
     display: flex;
     justify-content: center;
     gap: 20px;
+    flex-wrap: wrap; /* Allow filters to wrap on smaller screens */
 }
 
 #type-filters,
@@ -26,6 +57,14 @@ body {
     border: 1px solid #ddd;
     padding: 5px;
     border-radius: 5px;
+    display: flex; /* Make filter groups flex containers */
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+#type-filters strong,
+#date-filters strong {
+    margin-right: 10px;
 }
 
 .filter-btn {
@@ -48,8 +87,15 @@ body {
     border-color: #007bff;
 }
 
-.filter-group h3 {
-    margin: 0 0 5px 0;
-    font-size: 16px;
-    color: #555;
+#heatmap-tooltip {
+    position: absolute;
+    background-color: rgba(0,0,0,0.7);
+    color: white;
+    padding: 5px 10px;
+    border-radius: 3px;
+    font-size: 12px;
+    z-index: 1000; /* Ensure it's on top of everything */
+    pointer-events: none; /* Crucial: don't block mouse events */
+    display: none; /* Hidden by default */
+    white-space: nowrap; /* Prevent text wrapping */
 }
