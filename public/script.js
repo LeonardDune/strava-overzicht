@@ -4,6 +4,7 @@ let heatmapLayers = L.layerGroup();
 let map;
 let activeTypeFilter = 'All';
 let activeDateFilter = 'All';
+let filteredActivities = [];
 
 document.addEventListener('DOMContentLoaded', () => {
     const mapElement = document.getElementById('map');
@@ -13,17 +14,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     map = L.map(mapElement).setView([51.505, -0.09], 13);
 
-    // Create a custom pane for the heatmap to control its z-index
     map.createPane('heatmapPane');
-    map.getPane('heatmapPane').style.zIndex = 390; // Just below polylines (400)
-    map.getPane('heatmapPane').style.pointerEvents = 'none'; // Don't capture mouse events
+    map.getPane('heatmapPane').style.zIndex = 390;
+    map.getPane('heatmapPane').style.pointerEvents = 'none';
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
-
-    activityLayers.addTo(map);
-    heatmapLayers.addTo(map);
 
     if (accessToken) {
         authElement.style.display = 'none';
@@ -51,12 +48,26 @@ async function fetchActivities(token) {
         allActivities = await response.json();
         
         setupFilters();
-        renderActivities();
+        setupLayerControl();
+        applyFiltersAndRender();
+
+        map.on('zoomend', () => renderHeatmap());
 
     } catch (error) {
         console.error('Error:', error);
         alert('Could not load activities.');
     }
+}
+
+function setupLayerControl() {
+    const overlayMaps = {
+        "<i class='fa-solid fa-route'></i> Routes": activityLayers,
+        "<i class='fa-solid fa-fire'></i> Heatmap": heatmapLayers
+    };
+    L.control.layers(null, overlayMaps, { collapsed: false }).addTo(map);
+    // Add layers to map by default
+    map.addLayer(activityLayers);
+    map.addLayer(heatmapLayers);
 }
 
 function setupFilters() {
@@ -72,7 +83,7 @@ function setupFilters() {
             typeButtons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             activeTypeFilter = btn.dataset.type;
-            renderActivities();
+            applyFiltersAndRender();
         });
     });
     typeContainer.querySelector('[data-type="All"]').classList.add('active');
@@ -89,23 +100,29 @@ function setupFilters() {
             dateButtons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             activeDateFilter = btn.dataset.year;
-            renderActivities();
+            applyFiltersAndRender();
         });
     });
     dateContainer.querySelector('[data-year="All"]').classList.add('active');
 }
 
+function applyFiltersAndRender() {
+    let tempFiltered = allActivities;
+    if (activeTypeFilter !== 'All') {
+        tempFiltered = tempFiltered.filter(a => a.type === activeTypeFilter);
+    }
+    if (activeDateFilter !== 'All') {
+        tempFiltered = tempFiltered.filter(a => new Date(a.start_date).getFullYear() == activeDateFilter);
+    }
+    filteredActivities = tempFiltered;
+
+    renderActivities();
+    renderHeatmap();
+}
+
 function renderActivities() {
     activityLayers.clearLayers();
     const allLatLngs = [];
-
-    let filteredActivities = allActivities;
-    if (activeTypeFilter !== 'All') {
-        filteredActivities = filteredActivities.filter(a => a.type === activeTypeFilter);
-    }
-    if (activeDateFilter !== 'All') {
-        filteredActivities = filteredActivities.filter(a => new Date(a.start_date).getFullYear() == activeDateFilter);
-    }
 
     filteredActivities.forEach(activity => {
         if (activity.polyline) {
@@ -122,8 +139,6 @@ function renderActivities() {
     } else {
         map.setView([51.505, -0.09], 5);
     }
-
-    renderHeatmap(filteredActivities);
 }
 
 function createPopupContent(activity) {
@@ -141,8 +156,6 @@ function createPopupContent(activity) {
 }
 
 // --- Heatmap Logic ---
-const HEATMAP_ZOOM = 14;
-
 function latLngToTile(lat, lng, zoom) {
     const x = Math.floor((lng + 180) / 360 * Math.pow(2, zoom));
     const y = Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, zoom));
@@ -162,10 +175,10 @@ function calculateHeatmapData(activities, zoom) {
         if (activity.polyline) {
             const decoded = polyline.decode(activity.polyline);
             const uniqueTiles = new Set();
-            decoded.forEach(coord => {
-                const tile = latLngToTile(coord[0], coord[1], zoom);
+            for (let i = 0; i < decoded.length; i++) {
+                const tile = latLngToTile(decoded[i][0], decoded[i][1], zoom);
                 uniqueTiles.add(`${tile.x},${tile.y}`);
-            });
+            }
             uniqueTiles.forEach(tileKey => {
                 tileCounts[tileKey] = (tileCounts[tileKey] || 0) + 1;
             });
@@ -174,36 +187,42 @@ function calculateHeatmapData(activities, zoom) {
     return tileCounts;
 }
 
-function renderHeatmap(activities) {
+function getHeatmapColor(count, maxCount) {
+    const ratio = Math.min(count / maxCount, 1);
+    if (ratio > 0.8) return '#ff0000'; // Red
+    if (ratio > 0.6) return '#ff4500'; // OrangeRed
+    if (ratio > 0.4) return '#ff7f50'; // Coral
+    if (ratio > 0.2) return '#ffa500'; // Orange
+    return '#ffff00'; // Yellow
+}
+
+function renderHeatmap() {
     heatmapLayers.clearLayers();
-    const tileCounts = calculateHeatmapData(activities, HEATMAP_ZOOM);
+    const zoom = map.getZoom();
+    const tileCounts = calculateHeatmapData(filteredActivities, zoom);
 
     const counts = Object.values(tileCounts);
-    if (counts.length === 0) {
-        return; // Nothing to draw
-    }
+    if (counts.length === 0) return;
 
     const maxCount = Math.max(...counts);
-    if (maxCount === 0) {
-        return; // Avoid division by zero
-    }
+    if (maxCount === 0) return;
 
     for (const tileKey in tileCounts) {
         const [x, y] = tileKey.split(',').map(Number);
         const count = tileCounts[tileKey];
 
-        const northWest = tileToLatLng(x, y, HEATMAP_ZOOM);
-        const southEast = tileToLatLng(x + 1, y + 1, HEATMAP_ZOOM);
+        const northWest = tileToLatLng(x, y, zoom);
+        const southEast = tileToLatLng(x + 1, y + 1, zoom);
         const bounds = [[northWest.lat, northWest.lng], [southEast.lat, southEast.lng]];
 
-        const opacity = 0.2 + (count / maxCount) * 0.5; // Scale opacity from 0.2 to 0.7
+        const color = getHeatmapColor(count, maxCount);
 
         const tileLayer = L.rectangle(bounds, {
-            color: '#ff0000',
+            color: color,
             weight: 0,
-            fillOpacity: opacity,
-            fillColor: '#ff0000',
-            pane: 'heatmapPane' // Assign to the custom pane
+            fillOpacity: 0.5,
+            fillColor: color,
+            pane: 'heatmapPane'
         });
         heatmapLayers.addLayer(tileLayer);
     }
