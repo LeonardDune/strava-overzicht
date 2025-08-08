@@ -10,6 +10,24 @@ let activeTypeFilter = 'All';
 let activeDateFilter = 'All';
 let filteredActivities = [];
 
+// Color palette for multi-day journeys
+const journeyColors = [
+    '#E6B0AA', '#D7BDE2', '#A9CCE3', '#A3E4D7', '#A9DFBF', 
+    '#F9E79F', '#F5CBA7', '#D0D3D4', '#AAB7B8', '#CCD1D1',
+    '#F1948A', '#C39BD3', '#85C1E9', '#76D7C4', '#82E0AA',
+    '#FAD7A0', '#EDBB99', '#AEB6BF', '#95A5A6', '#BFC9CA'
+];
+let journeyColorMap = new Map();
+let nextJourneyColorIndex = 0;
+
+function getJourneyColor(journeyId) {
+    if (!journeyColorMap.has(journeyId)) {
+        journeyColorMap.set(journeyId, journeyColors[nextJourneyColorIndex % journeyColors.length]);
+        nextJourneyColorIndex++;
+    }
+    return journeyColorMap.get(journeyId);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const mapElement = document.getElementById('map');
     const authElement = document.getElementById('auth');
@@ -187,8 +205,8 @@ function renderAllActivityLayers() {
                 categoryWeight = 2;
                 targetLayerGroup = commuteLayers;
             } else if (activity.activity_category === 'Meerdaagse tocht') {
-                categoryColor = '#0000FF'; // Blue
-                categoryWeight = 3;
+                categoryColor = getJourneyColor(activity.journey_id); // Use unique color for each journey
+                categoryWeight = 4; // Make multi-day journeys thicker
                 targetLayerGroup = multiDayLayers;
             } else { // Default to 'Gewone activiteit'
                 targetLayerGroup = normalActivityLayers;

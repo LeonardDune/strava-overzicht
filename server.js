@@ -11,7 +11,8 @@ const STRAVA_CLIENT_ID = process.env.STRAVA_CLIENT_ID;
 const STRAVA_CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET;
 const REDIRECT_URI = `http://localhost:${port}/redirect`;
 const CACHE_FILE_PATH = path.join(__dirname, 'strava_activities.json');
-const FREQUENT_POINTS_CACHE_FILE = path.join(__dirname, 'frequent_points.json'); // New cache file
+const FREQUENT_POINTS_CACHE_FILE = path.join(__dirname, 'frequent_points.json');
+const CHAINED_JOURNEYS_CACHE_FILE = path.join(__dirname, 'chained_journeys.json'); // New cache file
 
 // Serve static files from the 'public' directory
 app.use(express.static('public'));
@@ -208,6 +209,79 @@ function markCommuteActivities(activities, frequentPoints, pointRadius = 500, mi
 }
 
 /**
+ * Identifies multi-day journeys by chaining activities.
+ * @param {Array<Object>} activities - List of activities.
+ * @param {number} [chainThreshold=500] - Max distance in meters between end of one activity and start of next to be chained.
+ * @returns {Array<Array<Object>>} - Array of arrays, where each inner array is a chained journey.
+ */
+async function chainActivities(activities, chainThreshold = 500) {
+    // Filter out home-based circular and commute activities first
+    const potentialJourneyActivities = activities.filter(act => 
+        !act.is_home_based_circular && !act.is_commute
+    ).sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime()); // Sort chronologically
+
+    const journeys = [];
+    let currentJourney = [];
+    let journeyCounter = 0; // Initialize a counter for unique journey IDs
+
+    for (let i = 0; i < potentialJourneyActivities.length; i++) {
+        const currentAct = potentialJourneyActivities[i];
+
+        if (currentJourney.length === 0) {
+            currentJourney.push(currentAct);
+            continue;
+        }
+
+        const lastActInJourney = currentJourney[currentJourney.length - 1];
+
+        // Check if current activity's start is close to last activity's end
+        // Also, add a time check to prevent chaining of commute activities that are too close in time
+        const timeDiff = new Date(currentAct.start_date).getTime() - new Date(lastActInJourney.end_date).getTime();
+        const oneHour = 60 * 60 * 1000; // 1 hour in milliseconds
+
+        if (lastActInJourney.end_latlng && currentAct.start_latlng && 
+            geoDistance(lastActInJourney.end_latlng, currentAct.start_latlng) < chainThreshold &&
+            !(lastActInJourney.is_commute && currentAct.is_commute && timeDiff < oneHour)) {
+            currentJourney.push(currentAct);
+        } else {
+            // If not chained, and current journey has more than one activity, save it
+            if (currentJourney.length > 1) {
+                journeys.push(currentJourney);
+            }
+            currentJourney = [currentAct]; // Start a new journey
+        }
+    }
+
+    // Add the last journey if it has more than one activity
+    if (currentJourney.length > 1) {
+        journeys.push(currentJourney);
+    }
+
+    // Mark activities within the main activities array and assign unique journey IDs
+    journeys.forEach(journey => {
+        journeyCounter++; // Increment for each new journey
+        const journeyId = `journey_${journeyCounter}`; // Create a unique ID
+        journey.forEach(actInJourney => {
+            const originalAct = activities.find(a => a.id === actInJourney.id);
+            if (originalAct) {
+                originalAct.is_multi_day_journey = true;
+                originalAct.journey_id = journeyId; // Assign the unique journey ID
+            }
+        });
+    });
+
+    // Cache chained journeys (optional, for debugging or future use)
+    try {
+        await fs.writeFile(CHAINED_JOURNEYS_CACHE_FILE, JSON.stringify(journeys.map(j => j.map(a => a.id)), null, 2));
+        console.log(`Identified and cached ${journeys.length} chained journeys.`);
+    } catch (e) {
+        console.error('Error caching chained journeys:', e);
+    }
+
+    return journeys;
+}
+
+/**
  * Serves activities from cache or fetches them from Strava.
  */
 app.get('/activities', async (req, res) => {
@@ -259,6 +333,7 @@ app.get('/activities', async (req, res) => {
         
         markHomeBasedCircularActivities(cachedActivities, frequentPoints); // Use frequentPoints for home-based
         markCommuteActivities(cachedActivities, frequentPoints); // Mark commute activities
+        await chainActivities(cachedActivities); // Identify multi-day journeys
         // --- End Point Identification and Activity Marking ---
 
         // We only need to send specific fields to the frontend
@@ -277,8 +352,13 @@ app.get('/activities', async (req, res) => {
             max_heartrate: activity.max_heartrate,
             is_home_based_circular: activity.is_home_based_circular || false, // Pass the new flag
             is_commute: activity.is_commute || false, // Pass the new flag
-            // Determine category based on priority
-            activity_category: activity.is_home_based_circular ? 'Thuisrondje' : (activity.is_commute ? 'Woon-werkverkeer' : 'Gewone activiteit'),
+            is_multi_day_journey: activity.is_multi_day_journey || false, // Pass the new flag
+            journey_id: activity.journey_id || null, // Pass the new journey ID
+            end_date: activity.end_date, // Add end_date to clientSideActivities
+            // Determine category based on priority: Multi-day > Home-based > Commute > Normal
+            activity_category: activity.is_multi_day_journey ? 'Meerdaagse tocht' : 
+                               (activity.is_home_based_circular ? 'Thuisrondje' : 
+                               (activity.is_commute ? 'Woon-werkverkeer' : 'Gewone activiteit')),
             start_latlng: activity.start_latlng || null, // Ensure start_latlng is always passed
             end_latlng: activity.end_latlng || null // Ensure end_latlng is always passed
         }));
