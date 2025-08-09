@@ -34,7 +34,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const params = new URLSearchParams(window.location.search);
     const accessToken = params.get('token');
 
-    map = L.map(mapElement).setView([51.505, -0.09], 13);
+    if (!map) {
+        if (!map) {
+        map = L.map(mapElement).setView([51.505, -0.09], 13);
+    }
+    }
 
     map.createPane('heatmapPane');
     map.getPane('heatmapPane').style.zIndex = 390;
@@ -99,6 +103,187 @@ async function fetchAthleteProfile(token) {
     }
 }
 
+let distanceChart = null;
+let currentStatsInterval = 'week';
+let showRollingAverage = false;
+let comparePreviousYear = false;
+
+document.addEventListener('DOMContentLoaded', () => {
+    const mapElement = document.getElementById('map');
+    const authElement = document.getElementById('auth');
+    const params = new URLSearchParams(window.location.search);
+    const accessToken = params.get('token');
+
+    if (!map) {
+        if (!map) {
+        map = L.map(mapElement).setView([51.505, -0.09], 13);
+    }
+    }
+
+    map.createPane('heatmapPane');
+    map.getPane('heatmapPane').style.zIndex = 390;
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    if (accessToken) {
+        authElement.style.display = 'none';
+        fetchActivities(accessToken);
+        fetchAthleteProfile(accessToken); // Fetch athlete profile
+
+        // Initialize stats controls and fetch initial data
+        const statsIntervalButtons = document.querySelectorAll('.stats-interval-btn');
+        statsIntervalButtons.forEach(button => {
+            button.addEventListener('click', (event) => {
+                statsIntervalButtons.forEach(btn => btn.classList.remove('active'));
+                event.target.classList.add('active');
+                currentStatsInterval = event.target.dataset.interval;
+
+                const rollingAverageToggle = document.getElementById('rolling-average-toggle');
+                if (currentStatsInterval !== 'week') {
+                    rollingAverageToggle.checked = false;
+                    showRollingAverage = false;
+                }
+
+                fetchDistanceStats(accessToken);
+            });
+        });
+
+        document.getElementById('rolling-average-toggle').addEventListener('change', (event) => {
+            showRollingAverage = event.target.checked;
+            if (showRollingAverage && currentStatsInterval !== 'week') {
+                currentStatsInterval = 'week';
+                document.querySelector('.stats-interval-btn[data-interval="week"]').click();
+            }
+            fetchDistanceStats(accessToken);
+        });
+
+        document.getElementById('compare-year-toggle').addEventListener('change', (event) => {
+            comparePreviousYear = event.target.checked;
+            fetchDistanceStats(accessToken);
+        });
+
+        fetchDistanceStats(accessToken); // Initial fetch for stats
+
+    } else {
+        mapElement.style.display = 'none';
+        document.getElementById('filters').style.display = 'none';
+        document.getElementById('header').style.display = 'none'; // Hide header if not logged in
+        document.getElementById('stats-dashboard').style.display = 'none'; // Hide stats dashboard if not logged in
+    }
+});
+
+async function fetchDistanceStats(token) {
+    try {
+        let url = `/api/stats/distance?token=${token}&interval=${currentStatsInterval}&type=${activeTypeFilter}&year=${activeDateFilter}`;
+        if (showRollingAverage) {
+            url += `&rolling=true`;
+        }
+        if (comparePreviousYear) {
+            url += `&compare=true`;
+        }
+
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Failed to fetch stats: ${response.statusText}`);
+        const statsData = await response.json();
+        renderDistanceChart(statsData);
+    } catch (error) {
+        console.error('Error fetching distance stats:', error);
+        // Optionally display an error message on the dashboard
+    }
+}
+
+function renderDistanceChart(statsData) {
+    const ctx = document.getElementById('distanceChart').getContext('2d');
+
+    if (distanceChart) {
+        distanceChart.destroy();
+    }
+
+    const labels = statsData.data.map(item => {
+        if (statsData.interval === 'week') {
+            return `${item.startDate.substring(5)} - ${item.endDate.substring(5)}`;
+        } else if (statsData.interval === 'month') {
+            return new Date(item.startDate).toLocaleString('default', { month: 'short', year: 'numeric' });
+        } else if (statsData.interval === 'year') {
+            return item.startDate;
+        }
+        return item.startDate; // Fallback
+    });
+
+    const isComparison = statsData.comparePreviousYear && statsData.comparePreviousYear.length > 0;
+    const chartType = 'bar';
+
+    const datasets = [
+        {
+            label: 'Total Distance (km)',
+            data: statsData.data.map(item => parseFloat(item.totalDistance)),
+            borderColor: '#FC4C02',
+            backgroundColor: 'rgba(252, 76, 2, 0.5)'
+        }
+    ];
+
+    if (statsData.rollingAverage && statsData.rollingAverage.length > 0) {
+        datasets.push({
+            label: '4-Week Rolling Average (km)',
+            data: statsData.rollingAverage.map(avg => avg ? parseFloat(avg) : null),
+            borderColor: '#007bff',
+            backgroundColor: 'transparent',
+            borderDash: [5, 5],
+            tension: 0.3,
+            pointRadius: 0,
+            type: 'line' // Ensure this is always a line
+        });
+    }
+
+    if (isComparison) {
+        datasets.push({
+            label: 'Previous Year (km)',
+            data: statsData.comparePreviousYear.map(dist => parseFloat(dist)),
+            borderColor: '#28a745',
+            backgroundColor: 'rgba(40, 167, 69, 0.5)',
+        });
+    }
+
+    distanceChart = new Chart(ctx, {
+        type: chartType,
+        data: {
+            labels: labels,
+            datasets: datasets
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: `Distance per ${statsData.interval}`
+                },
+                tooltip: {
+                    mode: 'index',
+                    intersect: false,
+                }
+            },
+            scales: {
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Period'
+                    }
+                },
+                y: {
+                    title: {
+                        display: true,
+                        text: 'Distance (km)'
+                    },
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+}
+
 function setupLayerControl() {
     const overlayMaps = {
         "<i class='fa-solid fa-route'></i> Routes (Type-based)": activityLayers,
@@ -120,9 +305,10 @@ function setupLayerControl() {
 }
 
 function setupFilters() {
+    const accessToken = new URLSearchParams(window.location.search).get('token');
     const typeContainer = document.getElementById('type-filters');
     const activityTypes = ['All', ...new Set(allActivities.map(a => a.type))];
-    typeContainer.innerHTML = `<strong>Type:</strong> ` + activityTypes.map(type => 
+    typeContainer.innerHTML = `<strong>Type:</strong> ` + activityTypes.map(type =>
         `<button class="filter-btn" data-type="${type}">${type}</button>`
     ).join('');
 
@@ -133,13 +319,14 @@ function setupFilters() {
             btn.classList.add('active');
             activeTypeFilter = btn.dataset.type;
             applyFiltersAndRender();
+            fetchDistanceStats(accessToken);
         });
     });
     typeContainer.querySelector('[data-type="All"]').classList.add('active');
 
     const dateContainer = document.getElementById('date-filters');
-    const years = ['All', ...new Set(allActivities.map(a => new Date(a.start_date).getFullYear()))].sort((a,b) => b-a);
-    dateContainer.innerHTML = `<strong>Year:</strong> ` + years.map(year => 
+    const years = ['All', ...new Set(allActivities.map(a => new Date(a.start_date).getFullYear()))].sort((a, b) => b - a);
+    dateContainer.innerHTML = `<strong>Year:</strong> ` + years.map(year =>
         `<button class="filter-btn" data-year="${year}">${year}</button>`
     ).join('');
 
@@ -150,6 +337,17 @@ function setupFilters() {
             btn.classList.add('active');
             activeDateFilter = btn.dataset.year;
             applyFiltersAndRender();
+            
+            const compareYearToggle = document.getElementById('compare-year-toggle');
+            if (activeDateFilter !== 'All') {
+                compareYearToggle.disabled = false;
+            } else {
+                compareYearToggle.checked = false;
+                compareYearToggle.disabled = true;
+                comparePreviousYear = false;
+            }
+
+            fetchDistanceStats(accessToken);
         });
     });
     dateContainer.querySelector('[data-year="All"]').classList.add('active');
