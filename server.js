@@ -5,6 +5,7 @@ const fs = require('fs/promises');
 const path = require('path');
 
 const statsRoutes = require('./server/routes/stats');
+const tilesRoutes = require('./server/routes/tiles');
 const { fetchAllStravaActivities, readActivitiesFromCache, writeActivitiesToCache } = require('./server/services/strava');
 const { identifyFrequentPoints, markHomeBasedCircularActivities, markCommuteActivities, chainActivities, geoDistance, roundCoords } = require('./server/utils/activityProcessing');
 
@@ -22,6 +23,7 @@ app.use(express.static('public'));
 
 // Use stats routes
 app.use('/api/stats', statsRoutes);
+app.use('/api/tiles', tilesRoutes);
 
 /**
  * Redirects the user to the Strava authorization page.
@@ -78,6 +80,7 @@ app.get('/activities', async (req, res) => {
             const uniqueActivities = Array.from(new Map(combinedActivities.map(act => [act.id, act])).values());
             await writeActivitiesToCache(uniqueActivities);
             cachedActivities = uniqueActivities;
+            tilesRoutes.invalidateCache(); // visited-tile set changed
         }
 
         // --- Point Identification and Activity Marking ---

@@ -57,13 +57,14 @@ Goedkoop, hoge waarde, blokkeert al het andere. Geen framework-migratie nodig.
 - ❌ **P0.5** Refresh-token flow (nu logt de app na ~6 uur uit). *Grotere auth-wijziging; kan doorschuiven naar begin Fase 2.*
 - ❌ **P0.6** Minimale test-harnas (Vitest) rond `aggregation.js` en `activityProcessing.js`.
 
-### FASE 1 — Gedeelde tile-module + bezochte-set server-side  `status: gepland`
+### FASE 1 — Gedeelde tile-module + bezochte-set server-side  `status: klaar`
 Nodig voor de planner én ruimt de heatmap op.
 
-- ❌ **P1.1** Tile-wiskunde (`latLngToTile`/`tileToLatLng`) naar gedeelde module `server/utils/tiles.js`.
-- ❌ **P1.2** Server-side berekening van de bezochte z14-tegelset uit de volledige historie, gecached.
-- ❌ **P1.3** Endpoint `GET /api/tiles?zoom=14` dat bezochte tegels teruggeeft.
-- ❌ **P1.4** Frontend heatmap laten leunen op gedeelde module i.p.v. eigen kopie.
+- ✅ **P1.1** Tile-wiskunde naar gedeelde UMD-module `public/shared/tiles.js` (werkt in Node én browser, één bron).
+- ✅ **P1.2** Server-side berekening van de bezochte tegelset uit de historie, gecached (`node-cache`, invalidatie bij nieuwe activiteiten).
+- ✅ **P1.3** Endpoint `GET /api/tiles?zoom=14` (ook z17); geverifieerd: 5507 squadrats / 42618 squadratinhos uit 1382 activiteiten.
+- ✅ **P1.4** Frontend heatmap gebruikt nu de gedeelde module i.p.v. eigen kopie.
+- ✅ **P1.5** Bug: activiteiten-cachepad wees naar `server/` i.p.v. projectroot (andere caches staan daar wél); hersteld zodat caching en `/api/tiles` de bestaande data zien.
 
 ### FASE 2 — Modern frontend-fundament + installeerbaarheid  `status: gepland`
 Naar voren gehaald omdat de planner-UI erom vraagt.
@@ -136,7 +137,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 - ✅ F4.1.3 — Kleurenschaal (donkerder = vaker)
 - ✅ F4.1.4 — Interactieve hover: aantal bezoeken
 - ✅ F4.1.5 — Automatische tile-resolutie o.b.v. zoom
-- ❌ F4.1.6 — Tile-logica naar gedeelde module + server-side bezochte set (→ P1.1–P1.4)
+- ✅ F4.1.6 — Tile-logica naar gedeelde module + server-side bezochte set (→ P1.1–P1.5)
 
 ### 🔎 EPIC 5 — Filtering & interactie
 **US-5.1 — Filteren op type en tijd**

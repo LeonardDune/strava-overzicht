@@ -2,7 +2,9 @@ const axios = require('axios');
 const fs = require('fs/promises');
 const path = require('path');
 
-const CACHE_FILE_PATH = path.join(__dirname, '..', 'strava_activities.json');
+// Project root (two levels up from server/services), matching the other caches
+// (frequent_points.json, chained_journeys.json) which server.js keeps at root.
+const CACHE_FILE_PATH = path.join(__dirname, '..', '..', 'strava_activities.json');
 
 /**
  * Fetches all activities from Strava, handling pagination.

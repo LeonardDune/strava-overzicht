@@ -436,29 +436,15 @@ function createPopupContent(activity) {
 }
 
 // --- Heatmap Logic ---
-function latLngToTile(lat, lng, zoom) {
-    const x = Math.floor((lng + 180) / 360 * Math.pow(2, zoom));
-    const y = Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, zoom));
-    return { x, y };
-}
-
-function tileToLatLng(x, y, zoom) {
-    const n = Math.PI - 2 * Math.PI * y / Math.pow(2, zoom);
-    const lat = 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-    const lng = x / Math.pow(2, zoom) * 360 - 180;
-    return { lat, lng };
-}
+// Tile math lives in the shared UMD module (public/shared/tiles.js), exposed
+// here as the global `TileUtils` and also used server-side.
 
 function calculateHeatmapData(activities, zoom) {
     const tileCounts = {};
     activities.forEach(activity => {
         if (activity.polyline) {
             const decoded = polyline.decode(activity.polyline);
-            const uniqueTiles = new Set();
-            for (let i = 0; i < decoded.length; i++) {
-                const tile = latLngToTile(decoded[i][0], decoded[i][1], zoom);
-                uniqueTiles.add(`${tile.x},${tile.y}`);
-            }
+            const uniqueTiles = TileUtils.polylineToTiles(decoded, zoom);
             uniqueTiles.forEach(tileKey => {
                 tileCounts[tileKey] = (tileCounts[tileKey] || 0) + 1;
             });
@@ -493,8 +479,8 @@ function renderHeatmap() {
         const [x, y] = tileKey.split(',').map(Number);
         const count = tileCounts[tileKey];
 
-        const northWest = tileToLatLng(x, y, zoom);
-        const southEast = tileToLatLng(x + 1, y + 1, zoom);
+        const northWest = TileUtils.tileToLatLng(x, y, zoom);
+        const southEast = TileUtils.tileToLatLng(x + 1, y + 1, zoom);
         const bounds = [[northWest.lat, northWest.lng], [southEast.lat, southEast.lng]];
 
         const color = getHeatmapColor(count, maxCount);

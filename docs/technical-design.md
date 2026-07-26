@@ -54,7 +54,14 @@ Dit document beschrijft het technisch ontwerp per fase uit `docs/backlog.md` (De
 - Tegel-key: `"z/x/y"` (of `"x,y"` bij vaste zoom). Squadrats = **z14**, squadratinhos = **z17**.
 - Bezochte set: `Set<string>` van tegel-keys, afgeleid uit alle activity-polylines.
 
-### Module `server/utils/tiles.js`
+> **Implementatienoot (uitgevoerd):** de gedeelde module staat als UMD-bestand op
+> `public/shared/tiles.js` i.p.v. `server/utils/tiles.js`, zodat één bron zonder
+> bundler zowel door de browser (`window.TileUtils`) als door Node (`require`) wordt
+> gebruikt. Bij de Vite-migratie (Fase 2) verhuist dit naar `src/shared/`.
+> Daarnaast bleek het activiteiten-cachepad in `services/strava.js` naar `server/`
+> te wijzen i.p.v. de projectroot (waar de andere caches staan); hersteld.
+
+### Module `public/shared/tiles.js` (was: `server/utils/tiles.js`)
 ```
 lngLatToTile(lat, lng, z) -> {x, y}
 tileToBounds(x, y, z)     -> {north, south, east, west}
