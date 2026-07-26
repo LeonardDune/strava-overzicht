@@ -28,35 +28,31 @@ function getJourneyColor(journeyId) {
     return journeyColorMap.get(journeyId);
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    const mapElement = document.getElementById('map');
-    const authElement = document.getElementById('auth');
+/**
+ * Retrieves the Strava access token.
+ *
+ * On the OAuth redirect the token arrives in the URL query string. Leaving it
+ * there leaks it into browser history, server logs and referer headers, so we
+ * move it into sessionStorage and strip it from the address bar via
+ * history.replaceState. Subsequent loads read it back from sessionStorage.
+ *
+ * @returns {string|null} The access token, or null if not authenticated.
+ */
+function getAccessToken() {
     const params = new URLSearchParams(window.location.search);
-    const accessToken = params.get('token');
+    const tokenFromUrl = params.get('token');
 
-    if (!map) {
-        if (!map) {
-        map = L.map(mapElement).setView([51.505, -0.09], 13);
+    if (tokenFromUrl) {
+        sessionStorage.setItem('strava_access_token', tokenFromUrl);
+        params.delete('token');
+        const cleanQuery = params.toString();
+        const cleanUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '') + window.location.hash;
+        window.history.replaceState({}, document.title, cleanUrl);
+        return tokenFromUrl;
     }
-    }
 
-    map.createPane('heatmapPane');
-    map.getPane('heatmapPane').style.zIndex = 390;
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(map);
-
-    if (accessToken) {
-        authElement.style.display = 'none';
-        fetchActivities(accessToken);
-        fetchAthleteProfile(accessToken); // Fetch athlete profile
-    } else {
-        mapElement.style.display = 'none';
-        document.getElementById('filters').style.display = 'none';
-        document.getElementById('header').style.display = 'none'; // Hide header if not logged in
-    }
-});
+    return sessionStorage.getItem('strava_access_token');
+}
 
 const formatDistance = (meters) => (meters / 1000).toFixed(2) + ' km';
 const formatTime = (seconds) => new Date(seconds * 1000).toISOString().substr(11, 8);
@@ -111,13 +107,10 @@ let comparePreviousYear = false;
 document.addEventListener('DOMContentLoaded', () => {
     const mapElement = document.getElementById('map');
     const authElement = document.getElementById('auth');
-    const params = new URLSearchParams(window.location.search);
-    const accessToken = params.get('token');
+    const accessToken = getAccessToken();
 
     if (!map) {
-        if (!map) {
         map = L.map(mapElement).setView([51.505, -0.09], 13);
-    }
     }
 
     map.createPane('heatmapPane');
@@ -305,7 +298,7 @@ function setupLayerControl() {
 }
 
 function setupFilters() {
-    const accessToken = new URLSearchParams(window.location.search).get('token');
+    const accessToken = getAccessToken();
     const typeContainer = document.getElementById('type-filters');
     const activityTypes = ['All', ...new Set(allActivities.map(a => a.type))];
     typeContainer.innerHTML = `<strong>Type:</strong> ` + activityTypes.map(type =>

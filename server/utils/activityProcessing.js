@@ -21,7 +21,7 @@ function geoDistance(latlng1, latlng2) {
     const φ1 = latlng1[0] * Math.PI / 180; // φ, λ in radians
     const φ2 = latlng2[0] * Math.PI / 180;
     const Δφ = (latlng2[0] - latlng1[0]) * Math.PI / 180;
-    const Δλ = (latlng2[1] - latlng2[1]) * Math.PI / 180;
+    const Δλ = (latlng2[1] - latlng1[1]) * Math.PI / 180;
 
     const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
               Math.cos(φ1) * Math.cos(φ2) *
