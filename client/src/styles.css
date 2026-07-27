@@ -695,6 +695,14 @@ body {
     padding-left: 8px;
 }
 
+.route-arrow {
+    background: transparent;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .heatmap-tooltip {
     position: absolute;
     background: rgba(0, 0, 0, 0.78);
