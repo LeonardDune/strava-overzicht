@@ -51,6 +51,9 @@ export default function MapLayers({ activities, visibility, focusMode = false }:
     // not the set captured when it was first registered (stale-closure bug).
     const activitiesRef = useRef(activities);
     activitiesRef.current = activities;
+    // Tracks the last activity set we fitted the camera to, so an opacity-only
+    // re-render (focus mode) does not recentre the map.
+    const prevActivitiesRef = useRef<Activity[] | null>(null);
 
     // One-time setup of layer groups, panes, tooltip and heatmap redraw-on-zoom.
     useEffect(() => {
@@ -182,10 +185,16 @@ export default function MapLayers({ activities, visibility, focusMode = false }:
                 .addTo(target);
         }
 
-        if (boundsPoints.length > 0) {
-            map.fitBounds(boundsPoints as L.LatLngBoundsExpression, { padding: [60, 60] });
-        } else {
-            map.setView([51.505, -0.09], 5);
+        // Only recentre the camera when the activity SET actually changes — not
+        // when focusMode merely re-renders the routes at a different opacity
+        // (otherwise switching to/from the planner would reset your zoom/pan).
+        if (prevActivitiesRef.current !== activities) {
+            prevActivitiesRef.current = activities;
+            if (boundsPoints.length > 0) {
+                map.fitBounds(boundsPoints as L.LatLngBoundsExpression, { padding: [60, 60] });
+            } else {
+                map.setView([51.505, -0.09], 5);
+            }
         }
 
         renderHeatmap();
