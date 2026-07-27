@@ -4,11 +4,15 @@ import L from 'leaflet';
 import polyline from '@mapbox/polyline';
 import TileUtils from '../lib/tiles';
 import { colorForType, getJourneyColor, createPopupContent } from '../lib/activity';
+import type { LayerKey, LayerVisibility } from '../lib/layers';
 import type { Activity } from '../types';
 
 interface Props {
     activities: Activity[];
+    visibility: LayerVisibility;
 }
+
+type Groups = Record<LayerKey, L.LayerGroup>;
 
 function getHeatmapColor(count: number, maxCount: number): string {
     const ratio = Math.min(count / maxCount, 1);
@@ -34,77 +38,58 @@ function calculateHeatmapData(activities: Activity[], zoom: number): Record<stri
 
 /**
  * Imperatively manages all activity overlays (type-based routes, categorised
- * layers, heatmap) plus the layer control, mirroring the original vanilla
- * implementation. Kept imperative for performance with ~1000s of polylines.
+ * layers, heatmap). Layer visibility is controlled from the side panel via the
+ * `visibility` prop rather than Leaflet's default layer control. Kept imperative
+ * for performance with ~1000s of polylines.
  */
-export default function MapLayers({ activities }: Props) {
+export default function MapLayers({ activities, visibility }: Props) {
     const map = useMap();
-    const layersRef = useRef<{
-        route: L.LayerGroup;
-        heatmap: L.LayerGroup;
-        home: L.LayerGroup;
-        commute: L.LayerGroup;
-        normal: L.LayerGroup;
-        multiDay: L.LayerGroup;
-        control: L.Control.Layers;
-        tooltip: HTMLDivElement;
-    } | null>(null);
+    const groupsRef = useRef<Groups | null>(null);
+    const tooltipRef = useRef<HTMLDivElement | null>(null);
 
-    // One-time setup of layer groups, control and heatmap redraw-on-zoom.
+    // One-time setup of layer groups, panes, tooltip and heatmap redraw-on-zoom.
     useEffect(() => {
         map.createPane('heatmapPane');
         const pane = map.getPane('heatmapPane');
         if (pane) pane.style.zIndex = '390';
 
-        const route = L.layerGroup().addTo(map);
-        const heatmap = L.layerGroup().addTo(map);
-        const home = L.layerGroup().addTo(map);
-        const commute = L.layerGroup().addTo(map);
-        const normal = L.layerGroup().addTo(map);
-        const multiDay = L.layerGroup().addTo(map);
-
-        const control = L.control
-            .layers(
-                undefined,
-                {
-                    "<i class='fa-solid fa-route'></i> Routes (Type-based)": route,
-                    "<i class='fa-solid fa-fire'></i> Heatmap": heatmap,
-                    "<i class='fa-solid fa-house'></i> Home-based Circular": home,
-                    "<i class='fa-solid fa-briefcase'></i> Commute Activities": commute,
-                    "<i class='fa-solid fa-road'></i> Normal Activities": normal,
-                    "<i class='fa-solid fa-mountain'></i> Multi-day Journeys": multiDay,
-                },
-                { collapsed: false }
-            )
-            .addTo(map);
+        const groups: Groups = {
+            route: L.layerGroup(),
+            heatmap: L.layerGroup(),
+            home: L.layerGroup(),
+            commute: L.layerGroup(),
+            normal: L.layerGroup(),
+            multiDay: L.layerGroup(),
+        };
+        groupsRef.current = groups;
 
         const tooltip = document.createElement('div');
         tooltip.className = 'heatmap-tooltip';
         tooltip.style.display = 'none';
         document.body.appendChild(tooltip);
-
-        layersRef.current = { route, heatmap, home, commute, normal, multiDay, control, tooltip };
+        tooltipRef.current = tooltip;
 
         const redraw = () => renderHeatmap();
         map.on('zoomend', redraw);
 
         return () => {
             map.off('zoomend', redraw);
-            [route, heatmap, home, commute, normal, multiDay].forEach((g) => {
+            Object.values(groups).forEach((g) => {
                 g.clearLayers();
-                map.removeLayer(g);
+                if (map.hasLayer(g)) map.removeLayer(g);
             });
-            control.remove();
             tooltip.remove();
-            layersRef.current = null;
+            groupsRef.current = null;
+            tooltipRef.current = null;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [map]);
 
     function renderHeatmap() {
-        const refs = layersRef.current;
-        if (!refs) return;
-        refs.heatmap.clearLayers();
+        const groups = groupsRef.current;
+        const tooltip = tooltipRef.current;
+        if (!groups || !tooltip) return;
+        groups.heatmap.clearLayers();
         const zoom = map.getZoom();
         const tileCounts = calculateHeatmapData(activities, zoom);
         const counts = Object.values(tileCounts);
@@ -125,34 +110,34 @@ export default function MapLayers({ activities }: Props) {
                 ],
                 { color, weight: 0, fillOpacity: 0.5, fillColor: color, pane: 'heatmapPane' }
             );
-            refs.heatmap.addLayer(rect);
+            groups.heatmap.addLayer(rect);
 
             rect.on('mouseover', (e: L.LeafletMouseEvent) => {
-                refs.tooltip.style.display = 'block';
-                refs.tooltip.innerHTML = `Visits: <b>${count}</b>`;
-                refs.tooltip.style.left = e.originalEvent.clientX + 10 + 'px';
-                refs.tooltip.style.top = e.originalEvent.clientY + 10 + 'px';
+                tooltip.style.display = 'block';
+                tooltip.innerHTML = `Bezoeken: <b>${count}</b>`;
+                tooltip.style.left = e.originalEvent.clientX + 10 + 'px';
+                tooltip.style.top = e.originalEvent.clientY + 10 + 'px';
             });
             rect.on('mousemove', (e: L.LeafletMouseEvent) => {
-                refs.tooltip.style.left = e.originalEvent.clientX + 10 + 'px';
-                refs.tooltip.style.top = e.originalEvent.clientY + 10 + 'px';
+                tooltip.style.left = e.originalEvent.clientX + 10 + 'px';
+                tooltip.style.top = e.originalEvent.clientY + 10 + 'px';
             });
             rect.on('mouseout', () => {
-                refs.tooltip.style.display = 'none';
+                tooltip.style.display = 'none';
             });
         }
     }
 
     // Re-render all overlays whenever the filtered activity set changes.
     useEffect(() => {
-        const refs = layersRef.current;
-        if (!refs) return;
+        const groups = groupsRef.current;
+        if (!groups) return;
 
-        refs.route.clearLayers();
-        refs.home.clearLayers();
-        refs.commute.clearLayers();
-        refs.normal.clearLayers();
-        refs.multiDay.clearLayers();
+        groups.route.clearLayers();
+        groups.home.clearLayers();
+        groups.commute.clearLayers();
+        groups.normal.clearLayers();
+        groups.multiDay.clearLayers();
 
         const boundsPoints: [number, number][] = [];
 
@@ -164,26 +149,26 @@ export default function MapLayers({ activities }: Props) {
             const typeColor = colorForType(activity.type);
             L.polyline(latLngs, { color: typeColor, weight: 2 })
                 .bindPopup(createPopupContent(activity))
-                .addTo(refs.route);
+                .addTo(groups.route);
 
             let color = typeColor;
             let weight = 2;
             let dashArray: string | undefined;
-            let target: L.LayerGroup = refs.normal;
+            let target: L.LayerGroup = groups.normal;
 
             if (activity.activity_category === 'Thuisrondje') {
                 color = '#9370DB';
                 weight = 1;
                 dashArray = '5, 5';
-                target = refs.home;
+                target = groups.home;
             } else if (activity.activity_category === 'Woon-werkverkeer') {
                 color = '#4CAF50';
                 weight = 2;
-                target = refs.commute;
+                target = groups.commute;
             } else if (activity.activity_category === 'Meerdaagse tocht' && activity.journey_id) {
                 color = getJourneyColor(activity.journey_id);
                 weight = 4;
-                target = refs.multiDay;
+                target = groups.multiDay;
             }
 
             L.polyline(latLngs, { color, weight, dashArray })
@@ -192,7 +177,7 @@ export default function MapLayers({ activities }: Props) {
         }
 
         if (boundsPoints.length > 0) {
-            map.fitBounds(boundsPoints as L.LatLngBoundsExpression, { padding: [50, 50] });
+            map.fitBounds(boundsPoints as L.LatLngBoundsExpression, { padding: [60, 60] });
         } else {
             map.setView([51.505, -0.09], 5);
         }
@@ -200,6 +185,20 @@ export default function MapLayers({ activities }: Props) {
         renderHeatmap();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activities]);
+
+    // Toggle layer-group membership on the map based on panel visibility.
+    useEffect(() => {
+        const groups = groupsRef.current;
+        if (!groups) return;
+        (Object.keys(groups) as LayerKey[]).forEach((key) => {
+            const group = groups[key];
+            if (visibility[key]) {
+                if (!map.hasLayer(group)) map.addLayer(group);
+            } else if (map.hasLayer(group)) {
+                map.removeLayer(group);
+            }
+        });
+    }, [visibility, map]);
 
     return null;
 }

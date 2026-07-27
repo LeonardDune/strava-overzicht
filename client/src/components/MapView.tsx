@@ -1,10 +1,12 @@
 import { MapContainer, TileLayer } from 'react-leaflet';
 import MapLayers from './MapLayers';
 import type { Activity } from '../types';
+import type { LayerVisibility } from '../lib/layers';
 
 interface Props {
     activities: Activity[];
     theme: 'light' | 'dark';
+    visibility: LayerVisibility;
 }
 
 const TILES = {
@@ -20,13 +22,13 @@ const TILES = {
     },
 };
 
-export default function MapView({ activities, theme }: Props) {
+export default function MapView({ activities, theme, visibility }: Props) {
     const tiles = TILES[theme];
     return (
         <div className="map-wrap">
-            <MapContainer center={[51.505, -0.09]} zoom={13} className="leaflet-map">
+            <MapContainer center={[52.09, 5.11]} zoom={8} className="leaflet-map" zoomControl>
                 <TileLayer key={theme} url={tiles.url} attribution={tiles.attribution} />
-                <MapLayers activities={activities} />
+                <MapLayers activities={activities} visibility={visibility} />
             </MapContainer>
         </div>
     );

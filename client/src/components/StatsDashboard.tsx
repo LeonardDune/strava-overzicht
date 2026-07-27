@@ -109,50 +109,53 @@ export default function StatsDashboard({ type, year }: Props) {
         },
     };
 
+    const intervalLabels: Record<StatsInterval, string> = { week: 'Week', month: 'Maand', year: 'Jaar' };
+
     return (
-        <section className="stats-dashboard">
-            <h2>Distance Statistics</h2>
-            <div className="stats-controls">
-                <div className="control-group">
-                    <strong>Interval:</strong>
+        <>
+            <section className="panel-section">
+                <h3 className="panel-section-title">Interval</h3>
+                <div className="chip-row">
                     {(['week', 'month', 'year'] as StatsInterval[]).map((iv) => (
                         <button
                             key={iv}
-                            className={`stats-interval-btn${iv === interval ? ' active' : ''}`}
+                            className={`chip${iv === interval ? ' active' : ''}`}
                             onClick={() => changeInterval(iv)}
                         >
-                            {iv.charAt(0).toUpperCase() + iv.slice(1)}
+                            {intervalLabels[iv]}
                         </button>
                     ))}
                 </div>
-                <div className="control-group">
-                    <label>
-                        <input
-                            type="checkbox"
-                            checked={rolling}
-                            disabled={interval !== 'week'}
-                            onChange={(e) => setRolling(e.target.checked)}
-                        />{' '}
-                        Rolling Average (4 weeks)
-                    </label>
+            </section>
+
+            <section className="panel-section">
+                <label className="switch-row">
+                    <input
+                        type="checkbox"
+                        checked={rolling}
+                        disabled={interval !== 'week'}
+                        onChange={(e) => setRolling(e.target.checked)}
+                    />
+                    <span>Voortschrijdend gemiddelde (4 weken)</span>
+                </label>
+                <label className="switch-row">
+                    <input
+                        type="checkbox"
+                        checked={compare && compareEnabled}
+                        disabled={!compareEnabled}
+                        onChange={(e) => setCompare(e.target.checked)}
+                    />
+                    <span>Vergelijk met vorig jaar</span>
+                </label>
+            </section>
+
+            <section className="panel-section">
+                <div className="chart-container">
+                    {isLoading && <p className="panel-msg">Laden…</p>}
+                    {isError && <p className="panel-msg">Kon statistieken niet laden.</p>}
+                    {chartData && <Chart type="bar" data={chartData} options={options} />}
                 </div>
-                <div className="control-group">
-                    <label>
-                        <input
-                            type="checkbox"
-                            checked={compare && compareEnabled}
-                            disabled={!compareEnabled}
-                            onChange={(e) => setCompare(e.target.checked)}
-                        />{' '}
-                        Compare Previous Year
-                    </label>
-                </div>
-            </div>
-            <div className="chart-container">
-                {isLoading && <p className="stats-msg">Loading…</p>}
-                {isError && <p className="stats-msg">Could not load statistics.</p>}
-                {chartData && <Chart type="bar" data={chartData} options={options} />}
-            </div>
-        </section>
+            </section>
+        </>
     );
 }

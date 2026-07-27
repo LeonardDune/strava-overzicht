@@ -73,7 +73,7 @@ Naar voren gehaald omdat de planner-UI erom vraagt.
 - ✅ **P2.2** Data-laag met TanStack Query; typed API-client (`api/client.ts`, `hooks.ts`, `types.ts`).
 - ✅ **P2.3** Web App Manifest + icoon + themekleur `#FC4C02` → installeerbaar. (SVG-icoon; multi-res PNG's zijn nog een polish-item.)
 - ✅ **P2.4** Refresh-token flow (P0.5): httpOnly-cookie-sessie op de backend, auto-refresh van het Strava-access-token bij verlopen, token volledig weg uit URL én query. Endpoints (`/activities`, `/athlete`, `/api/stats`, `/api/tiles`) achter `requireAuth`; nieuwe `GET /api/me` en `POST /api/logout`. Frontend gate't op `/api/me` met login/logout.
-- ✅ **P2.5** Responsive layout + dark mode via `prefers-color-scheme` (CSS-variabelen, donkere kaart-tiles via CARTO). Bottom-sheet-verfijning nog open.
+- ✅ **P2.5** Map-first app shell (glassmorphism): full-screen kaart, zwevende glass top-bar, zijpaneel op desktop / bottom-sheet op mobiel met tabs (Filters/Statistieken/Planner). Laag-toggles verhuisd naar het paneel (custom, i.p.v. Leaflet's default control), lucide-iconen, chips, thema-toggle (licht/donker, onthouden) + system-default, PWA-install-knop (`beforeinstallprompt`), safe-area insets.
 
 **Geverifieerd (Fase 2):** build + typecheck schoon; volledige stack geserveerd door Express (SPA, manifest, icon, `/api/tiles`=5507); ingelogde view in Chromium gerenderd met gemockte API — kaart, layer control, route-polylines, heatmap, chart en profiel renderen zonder app-errors.
 

@@ -25,31 +25,36 @@ export default function Filters({ activities, activeType, activeYear, onTypeChan
     );
 
     return (
-        <div className="filters">
-            <div className="filter-group">
-                <strong>Type:</strong>
-                {types.map((type) => (
-                    <button
-                        key={type}
-                        className={`filter-btn${type === activeType ? ' active' : ''}`}
-                        onClick={() => onTypeChange(type)}
-                    >
-                        {type}
-                    </button>
-                ))}
-            </div>
-            <div className="filter-group">
-                <strong>Year:</strong>
-                {years.map((year) => (
-                    <button
-                        key={year}
-                        className={`filter-btn${year === activeYear ? ' active' : ''}`}
-                        onClick={() => onYearChange(year)}
-                    >
-                        {year}
-                    </button>
-                ))}
-            </div>
-        </div>
+        <>
+            <section className="panel-section">
+                <h3 className="panel-section-title">Type</h3>
+                <div className="chip-row">
+                    {types.map((type) => (
+                        <button
+                            key={type}
+                            className={`chip${type === activeType ? ' active' : ''}`}
+                            onClick={() => onTypeChange(type)}
+                        >
+                            {type === 'All' ? 'Alles' : type}
+                        </button>
+                    ))}
+                </div>
+            </section>
+
+            <section className="panel-section">
+                <h3 className="panel-section-title">Jaar</h3>
+                <div className="chip-row">
+                    {years.map((year) => (
+                        <button
+                            key={year}
+                            className={`chip${year === activeYear ? ' active' : ''}`}
+                            onClick={() => onYearChange(year)}
+                        >
+                            {year === 'All' ? 'Alle jaren' : year}
+                        </button>
+                    ))}
+                </div>
+            </section>
+        </>
     );
 }

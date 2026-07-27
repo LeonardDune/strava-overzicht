@@ -1,15 +1,26 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useActivities, useMe, useTheme } from './hooks';
+import { SlidersHorizontal, BarChart3, Compass } from 'lucide-react';
+import { useActivities, useMe, useTheme, useInstallPrompt } from './hooks';
 import { logout as apiLogout } from './api/client';
-import Header from './components/Header';
-import Filters from './components/Filters';
+import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
+import AppBar from './components/AppBar';
 import MapView from './components/MapView';
+import Panel, { type PanelTab } from './components/Panel';
+import Filters from './components/Filters';
+import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import Planner from './components/Planner';
 
+const TABS: PanelTab[] = [
+    { key: 'filters', label: 'Filters', icon: SlidersHorizontal },
+    { key: 'stats', label: 'Statistieken', icon: BarChart3 },
+    { key: 'planner', label: 'Planner', icon: Compass },
+];
+
 export default function App() {
-    const theme = useTheme();
+    const { theme, toggleTheme } = useTheme();
+    const { canInstall, promptInstall } = useInstallPrompt();
     const queryClient = useQueryClient();
     const { data: me, isLoading: authLoading } = useMe();
     const authed = me?.authenticated ?? false;
@@ -18,6 +29,9 @@ export default function App() {
 
     const [activeType, setActiveType] = useState('All');
     const [activeYear, setActiveYear] = useState('All');
+    const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
+    const [activeTab, setActiveTab] = useState('filters');
+    const [expanded, setExpanded] = useState(false); // mobile bottom-sheet state
 
     const filtered = useMemo(() => {
         return activities.filter((a) => {
@@ -27,46 +41,85 @@ export default function App() {
         });
     }, [activities, activeType, activeYear]);
 
+    function toggleLayer(key: LayerKey) {
+        setVisibility((v) => ({ ...v, [key]: !v[key] }));
+    }
+
+    function selectTab(key: string) {
+        setActiveTab(key);
+        setExpanded(true); // opening a tab expands the sheet on mobile
+    }
+
     async function handleLogout() {
         await apiLogout();
-        // Flip to the logged-out state deterministically (clear() alone won't
-        // refetch active observers), and drop cached user data.
         queryClient.setQueryData(['me'], { authenticated: false });
         queryClient.removeQueries({ queryKey: ['activities'] });
         queryClient.removeQueries({ queryKey: ['stats'] });
     }
 
     if (authLoading) {
-        return <p className="status-msg">Laden…</p>;
+        return (
+            <div className="splash">
+                <div className="spinner" />
+            </div>
+        );
     }
 
     if (!authed) {
         return (
             <div className="login-screen">
-                <h1>Strava Activity Map</h1>
-                <p>Bekijk je activiteiten op de kaart, met heatmap en statistieken.</p>
-                <a className="login-btn" href="/login">
-                    Login with Strava
-                </a>
+                <div className="login-card glass">
+                    <h1>Strava Activity Map</h1>
+                    <p>Bekijk je activiteiten op de kaart, met heatmap, statistieken en (binnenkort) routeplanning.</p>
+                    <a className="login-btn" href="/login">
+                        Login with Strava
+                    </a>
+                </div>
             </div>
         );
     }
 
     return (
-        <div className="app">
-            <Header athlete={me?.athlete} onLogout={handleLogout} />
-            <Filters
-                activities={activities}
-                activeType={activeType}
-                activeYear={activeYear}
-                onTypeChange={setActiveType}
-                onYearChange={setActiveYear}
+        <div className="app-shell">
+            <MapView activities={filtered} theme={theme} visibility={visibility} />
+
+            <AppBar
+                athlete={me?.athlete}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                onLogout={handleLogout}
+                canInstall={canInstall}
+                onInstall={promptInstall}
             />
-            {isLoading && <p className="status-msg">Activiteiten laden…</p>}
-            {isError && <p className="status-msg">Kon activiteiten niet laden.</p>}
-            <MapView activities={filtered} theme={theme} />
-            <StatsDashboard type={activeType} year={activeYear} />
-            <Planner />
+
+            {isLoading && <div className="toast glass">Activiteiten laden…</div>}
+            {isError && <div className="toast glass error">Kon activiteiten niet laden.</div>}
+
+            <Panel
+                tabs={TABS}
+                activeTab={activeTab}
+                onTabChange={selectTab}
+                expanded={expanded}
+                onToggleExpanded={() => setExpanded((e) => !e)}
+            >
+                {activeTab === 'filters' && (
+                    <>
+                        <Filters
+                            activities={activities}
+                            activeType={activeType}
+                            activeYear={activeYear}
+                            onTypeChange={setActiveType}
+                            onYearChange={setActiveYear}
+                        />
+                        <section className="panel-section">
+                            <h3 className="panel-section-title">Lagen</h3>
+                            <LayerToggles visibility={visibility} onToggle={toggleLayer} />
+                        </section>
+                    </>
+                )}
+                {activeTab === 'stats' && <StatsDashboard type={activeType} year={activeYear} />}
+                {activeTab === 'planner' && <Planner />}
+            </Panel>
         </div>
     );
 }
