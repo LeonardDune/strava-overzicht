@@ -66,14 +66,16 @@ Nodig voor de planner én ruimt de heatmap op.
 - ✅ **P1.4** Frontend heatmap gebruikt nu de gedeelde module i.p.v. eigen kopie.
 - ✅ **P1.5** Bug: activiteiten-cachepad wees naar `server/` i.p.v. projectroot (andere caches staan daar wél); hersteld zodat caching en `/api/tiles` de bestaande data zien.
 
-### FASE 2 — Modern frontend-fundament + installeerbaarheid  `status: gepland`
+### FASE 2 — Modern frontend-fundament + installeerbaarheid  `status: grotendeels klaar`
 Naar voren gehaald omdat de planner-UI erom vraagt.
 
-- ❌ **P2.1** Vite + React + TypeScript; `script.js` opsplitsen in componenten (`Map`, `Heatmap`, `Filters`, `StatsDashboard`, `Planner`).
-- ❌ **P2.2** Data-laag met TanStack Query; typed API-clients.
-- ❌ **P2.3** Web App Manifest (naam, icons 192/512 + maskable, `standalone`, themekleur `#FC4C02`) → installeerbaar.
-- ❌ **P2.4** Refresh-token flow afronden indien niet in Fase 0 gedaan (P0.5).
-- ❌ **P2.5** Responsive/mobile-first layout (bottom-sheet voor filters/stats, full-screen kaart), dark mode via `prefers-color-scheme`.
+- ✅ **P2.1** Vite + React + TypeScript; `script.js` opgesplitst in componenten (`MapView`/`MapLayers`, `Filters`, `StatsDashboard`, `Header`, `Planner`-placeholder). Backend blijft Express; build naar `dist/`, door Express geserveerd met SPA-fallback.
+- ✅ **P2.2** Data-laag met TanStack Query; typed API-client (`api/client.ts`, `hooks.ts`, `types.ts`).
+- ✅ **P2.3** Web App Manifest + icoon + themekleur `#FC4C02` → installeerbaar. (SVG-icoon; multi-res PNG's zijn nog een polish-item.)
+- ❌ **P2.4** Refresh-token flow (P0.5) — bewust doorgeschoven; vereist httpOnly-cookie-sessie op de backend. Los te doen vóór Fase 3.
+- ✅ **P2.5** Responsive layout + dark mode via `prefers-color-scheme` (CSS-variabelen, donkere kaart-tiles via CARTO). Bottom-sheet-verfijning nog open.
+
+**Geverifieerd (Fase 2):** build + typecheck schoon; volledige stack geserveerd door Express (SPA, manifest, icon, `/api/tiles`=5507); ingelogde view in Chromium gerenderd met gemockte API — kaart, layer control, route-polylines, heatmap, chart en profiel renderen zonder app-errors.
 
 ### FASE 3 — Squadrats-routeplanner (MVP)  `status: gepland`  → zie EPIC 11
 De kernnieuwe capability. Zie Deel B, EPIC 11 voor detail.

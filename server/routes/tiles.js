@@ -4,7 +4,7 @@ const polyline = require('@mapbox/polyline');
 const path = require('path');
 const { readActivitiesFromCache } = require('../services/strava');
 // Single source of truth for tile math, shared with the browser (UMD module).
-const { visitedTiles } = require(path.join(__dirname, '..', '..', 'public', 'shared', 'tiles'));
+const { visitedTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
 const tilesCache = new NodeCache({ stdTTL: 3600 }); // 1 hour

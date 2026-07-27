@@ -18,8 +18,9 @@ const REDIRECT_URI = `http://localhost:${port}/redirect`;
 const FREQUENT_POINTS_CACHE_FILE = path.join(__dirname, 'frequent_points.json');
 const CHAINED_JOURNEYS_CACHE_FILE = path.join(__dirname, 'chained_journeys.json'); // New cache file
 
-// Serve static files from the 'public' directory
-app.use(express.static('public'));
+// Serve the built Vite client from 'dist' (run `pnpm build`).
+const CLIENT_DIST = path.join(__dirname, 'dist');
+app.use(express.static(CLIENT_DIST));
 
 // Use stats routes
 app.use('/api/stats', statsRoutes);
@@ -152,6 +153,11 @@ app.get('/athlete', async (req, res) => {
         console.error('Error fetching athlete profile:', err.response ? err.response.data : err.message);
         res.status(500).send('Failed to fetch athlete profile.');
     }
+});
+
+// SPA fallback: serve the client for any non-API GET route.
+app.get('*', (req, res) => {
+    res.sendFile(path.join(CLIENT_DIST, 'index.html'));
 });
 
 app.listen(port, () => {

@@ -87,6 +87,16 @@ Herbruikbaar in de frontend (bundelen in Fase 2; tot die tijd desnoods geduplice
 
 **Doel:** het fundament dat de planner-UI nodig heeft.
 
+> **Implementatienoot (uitgevoerd):** de client staat onder `client/` (Vite root),
+> bouwt naar `dist/` en wordt door Express statisch geserveerd met een SPA-fallback
+> (`app.get('*')`). Dev: `pnpm dev` (Vite, proxyt API-routes naar Express op :3000)
+> naast `pnpm dev:server`. De gedeelde UMD tile-module wordt door Rollup gebundeld
+> via `build.commonjsOptions.include`. De map-lagen (`MapLayers.tsx`) blijven
+> imperatief (Leaflet layerGroups + `L.control.layers`) binnen een react-leaflet
+> `MapContainer`, om performant te blijven bij duizenden polylines. Chart.js via
+> `react-chartjs-2` met expliciete component-registratie. Refresh-token flow (P2.4)
+> is nog niet gedaan.
+
 ### Stack
 - **Vite + React + TypeScript.** `public/script.js` opsplitsen in componenten:
   - `MapView` (Leaflet-wrapper), `HeatmapLayer`, `TileLayer` (bezochte/niet-bezochte), `Filters`, `StatsDashboard`, `Planner`, `ActivityPopup`.

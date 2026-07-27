@@ -7,7 +7,7 @@ import {
     polylineToTiles,
     visitedTiles,
     tileKey,
-} from '../public/shared/tiles.js';
+} from '../shared/tiles.js';
 
 describe('lngLatToTile', () => {
     it('computes the expected z14 tile for a known point', () => {
