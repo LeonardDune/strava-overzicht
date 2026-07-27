@@ -46,6 +46,10 @@ export default function MapLayers({ activities, visibility }: Props) {
     const map = useMap();
     const groupsRef = useRef<Groups | null>(null);
     const tooltipRef = useRef<HTMLDivElement | null>(null);
+    // The long-lived zoomend handler must always see the current activities,
+    // not the set captured when it was first registered (stale-closure bug).
+    const activitiesRef = useRef(activities);
+    activitiesRef.current = activities;
 
     // One-time setup of layer groups, panes, tooltip and heatmap redraw-on-zoom.
     useEffect(() => {
@@ -91,7 +95,7 @@ export default function MapLayers({ activities, visibility }: Props) {
         if (!groups || !tooltip) return;
         groups.heatmap.clearLayers();
         const zoom = map.getZoom();
-        const tileCounts = calculateHeatmapData(activities, zoom);
+        const tileCounts = calculateHeatmapData(activitiesRef.current, zoom);
         const counts = Object.values(tileCounts);
         if (counts.length === 0) return;
         const maxCount = Math.max(...counts);
