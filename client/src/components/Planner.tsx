@@ -7,8 +7,8 @@ interface Props {
     isPlanning: boolean;
     result: PlanResponse | null;
     error: string | null;
-    showUnvisited: boolean;
-    onToggleUnvisited: (on: boolean) => void;
+    showSquadrats: boolean;
+    onToggleSquadrats: (on: boolean) => void;
     onPlan: (params: { mode: PlannerMode; maxKm: number; tripType: TripType }) => void;
     onDownloadGpx: () => void;
 }
@@ -27,8 +27,8 @@ export default function Planner({
     isPlanning,
     result,
     error,
-    showUnvisited,
-    onToggleUnvisited,
+    showSquadrats,
+    onToggleSquadrats,
     onPlan,
     onDownloadGpx,
 }: Props) {
@@ -49,9 +49,20 @@ export default function Planner({
                     <p className="planner-hint">Klik op de kaart om je startpunt te kiezen.</p>
                 )}
                 <label className="switch-row">
-                    <input type="checkbox" checked={showUnvisited} onChange={(e) => onToggleUnvisited(e.target.checked)} />
-                    <span>Toon niet-aangetikte squadrats (vanaf zoom 11)</span>
+                    <input type="checkbox" checked={showSquadrats} onChange={(e) => onToggleSquadrats(e.target.checked)} />
+                    <span>Toon squadrats-raster</span>
                 </label>
+                {showSquadrats && (
+                    <div className="squadrats-legend">
+                        <span>
+                            <i className="sw sw-14" /> Squadrats (z14) — vanaf zoom 11
+                        </span>
+                        <span>
+                            <i className="sw sw-17" /> Squadratinhos (z17) — vanaf zoom 14
+                        </span>
+                        <span className="planner-hint">Gevuld = aangetikt · lege cellen = nog te pakken</span>
+                    </div>
+                )}
             </section>
 
             <section className="panel-section">

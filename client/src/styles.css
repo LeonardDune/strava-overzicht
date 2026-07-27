@@ -459,6 +459,34 @@ body {
     font-weight: 400;
 }
 
+.squadrats-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: var(--muted);
+}
+
+.squadrats-legend .sw {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    margin-right: 6px;
+    vertical-align: -1px;
+}
+
+.squadrats-legend .sw-14 {
+    background: rgba(99, 102, 241, 0.45);
+    border: 1px solid rgba(99, 102, 241, 0.7);
+}
+
+.squadrats-legend .sw-17 {
+    background: rgba(13, 148, 136, 0.5);
+    border: 1px solid rgba(13, 148, 136, 0.7);
+}
+
 .planner-distance {
     display: flex;
     align-items: center;

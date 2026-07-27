@@ -10,6 +10,7 @@ import type { Activity } from '../types';
 interface Props {
     activities: Activity[];
     visibility: LayerVisibility;
+    focusMode?: boolean;
 }
 
 type Groups = Record<LayerKey, L.LayerGroup>;
@@ -42,7 +43,7 @@ function calculateHeatmapData(activities: Activity[], zoom: number): Record<stri
  * `visibility` prop rather than Leaflet's default layer control. Kept imperative
  * for performance with ~1000s of polylines.
  */
-export default function MapLayers({ activities, visibility }: Props) {
+export default function MapLayers({ activities, visibility, focusMode = false }: Props) {
     const map = useMap();
     const groupsRef = useRef<Groups | null>(null);
     const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -144,6 +145,7 @@ export default function MapLayers({ activities, visibility }: Props) {
         groups.multiDay.clearLayers();
 
         const boundsPoints: [number, number][] = [];
+        const op = focusMode ? 0.18 : 1; // dim routes while planning
 
         for (const activity of activities) {
             if (!activity.polyline) continue;
@@ -151,7 +153,7 @@ export default function MapLayers({ activities, visibility }: Props) {
             boundsPoints.push(...latLngs);
 
             const typeColor = colorForType(activity.type);
-            L.polyline(latLngs, { color: typeColor, weight: 2 })
+            L.polyline(latLngs, { color: typeColor, weight: 2, opacity: op })
                 .bindPopup(createPopupContent(activity))
                 .addTo(groups.route);
 
@@ -175,7 +177,7 @@ export default function MapLayers({ activities, visibility }: Props) {
                 target = groups.multiDay;
             }
 
-            L.polyline(latLngs, { color, weight, dashArray })
+            L.polyline(latLngs, { color, weight, dashArray, opacity: op })
                 .bindPopup(createPopupContent(activity))
                 .addTo(target);
         }
@@ -188,21 +190,24 @@ export default function MapLayers({ activities, visibility }: Props) {
 
         renderHeatmap();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activities]);
+    }, [activities, focusMode]);
 
     // Toggle layer-group membership on the map based on panel visibility.
+    // Focus mode (planner active) force-hides the heatmap without touching the
+    // user's own layer toggles.
     useEffect(() => {
         const groups = groupsRef.current;
         if (!groups) return;
         (Object.keys(groups) as LayerKey[]).forEach((key) => {
             const group = groups[key];
-            if (visibility[key]) {
+            const visible = key === 'heatmap' && focusMode ? false : visibility[key];
+            if (visible) {
                 if (!map.hasLayer(group)) map.addLayer(group);
             } else if (map.hasLayer(group)) {
                 map.removeLayer(group);
             }
         });
-    }, [visibility, map]);
+    }, [visibility, focusMode, map]);
 
     return null;
 }

@@ -38,9 +38,11 @@ export default function App() {
     // --- planner state ---
     const plannerActive = activeTab === 'planner';
     const [startPoint, setStartPoint] = useState<LatLng | null>(null);
-    const [showUnvisited, setShowUnvisited] = useState(true);
-    const { data: tilesData } = useVisitedTiles(plannerActive);
-    const visitedSet = useMemo(() => (tilesData ? new Set(tilesData.tiles) : null), [tilesData]);
+    const [showSquadrats, setShowSquadrats] = useState(true);
+    const { data: tiles14 } = useVisitedTiles(plannerActive, 14);
+    const { data: tiles17 } = useVisitedTiles(plannerActive, 17);
+    const visited14 = useMemo(() => (tiles14 ? new Set(tiles14.tiles) : null), [tiles14]);
+    const visited17 = useMemo(() => (tiles17 ? new Set(tiles17.tiles) : null), [tiles17]);
     const planMutation = useMutation({ mutationFn: postPlan });
 
     const filtered = useMemo(() => {
@@ -110,8 +112,9 @@ export default function App() {
                     start: startPoint,
                     onSetStart: setStartPoint,
                     routeGeometry: planMutation.data?.route ? planMutation.data.route.geometry : null,
-                    visited: visitedSet,
-                    showUnvisited,
+                    showSquadrats,
+                    visited14,
+                    visited17,
                 }}
             />
 
@@ -156,8 +159,8 @@ export default function App() {
                         isPlanning={planMutation.isPending}
                         result={planMutation.data ?? null}
                         error={planMutation.error ? (planMutation.error as Error).message : null}
-                        showUnvisited={showUnvisited}
-                        onToggleUnvisited={setShowUnvisited}
+                        showSquadrats={showSquadrats}
+                        onToggleSquadrats={setShowSquadrats}
                         onPlan={handlePlan}
                         onDownloadGpx={handleDownloadGpx}
                     />

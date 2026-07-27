@@ -176,8 +176,9 @@ Zie ook `docs/PRD/US-1_1.md`.
 
 **US-11.1 — Nog niet-aangetikte tegels tonen**
 - ✅ F11.1.1 — Bezochte z14-set bepalen uit historie (→ Fase 1)
-- ✅ F11.1.2 — Complement (niet-aangetikt) binnen de viewport als overlay tonen (vanaf zoom 11)
-- ❌ F11.1.3 — Squadratinhos (z17) als optionele fijnere laag (Fase 4)
+- ✅ F11.1.2 — Squadrats-stijl visualisatie: aangetikte tegels gevuld (territorium), lege cellen = niet-aangetikt, met raster. z14 indigo, vanaf zoom 11.
+- ✅ F11.1.3 — Squadratinhos (z17) als fijnere laag (teal), vanaf zoom 14 — naar voren gehaald uit Fase 4.
+- ✅ F11.1.4 — Focus-modus: in de Planner worden heatmap verborgen en routelijnen sterk vervaagd, zodat de squadrats + geplande route de show stelen.
 
 **US-11.2 — Route plannen op afstandsbudget**
 *Als gebruiker wil ik een startpunt, max. km en modus opgeven en een route krijgen die zoveel mogelijk nieuwe squadrats pakt.*
