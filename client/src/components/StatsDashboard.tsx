@@ -32,7 +32,6 @@ ChartJS.register(
 );
 
 interface Props {
-    token: string;
     type: string;
     year: string;
 }
@@ -46,7 +45,7 @@ function buildLabels(stats: StatsResponse): string[] {
     });
 }
 
-export default function StatsDashboard({ token, type, year }: Props) {
+export default function StatsDashboard({ type, year }: Props) {
     const [interval, setInterval] = useState<StatsInterval>('week');
     const [rolling, setRolling] = useState(false);
     const [compare, setCompare] = useState(false);
@@ -54,7 +53,7 @@ export default function StatsDashboard({ token, type, year }: Props) {
     const compareEnabled = year !== 'All';
     const { data: stats, isLoading, isError } = useStats(
         { interval, type, year, rolling: rolling && interval === 'week', compare: compare && compareEnabled },
-        token
+        true
     );
 
     function changeInterval(next: StatsInterval) {

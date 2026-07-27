@@ -66,13 +66,13 @@ Nodig voor de planner én ruimt de heatmap op.
 - ✅ **P1.4** Frontend heatmap gebruikt nu de gedeelde module i.p.v. eigen kopie.
 - ✅ **P1.5** Bug: activiteiten-cachepad wees naar `server/` i.p.v. projectroot (andere caches staan daar wél); hersteld zodat caching en `/api/tiles` de bestaande data zien.
 
-### FASE 2 — Modern frontend-fundament + installeerbaarheid  `status: grotendeels klaar`
+### FASE 2 — Modern frontend-fundament + installeerbaarheid  `status: klaar`
 Naar voren gehaald omdat de planner-UI erom vraagt.
 
 - ✅ **P2.1** Vite + React + TypeScript; `script.js` opgesplitst in componenten (`MapView`/`MapLayers`, `Filters`, `StatsDashboard`, `Header`, `Planner`-placeholder). Backend blijft Express; build naar `dist/`, door Express geserveerd met SPA-fallback.
 - ✅ **P2.2** Data-laag met TanStack Query; typed API-client (`api/client.ts`, `hooks.ts`, `types.ts`).
 - ✅ **P2.3** Web App Manifest + icoon + themekleur `#FC4C02` → installeerbaar. (SVG-icoon; multi-res PNG's zijn nog een polish-item.)
-- ❌ **P2.4** Refresh-token flow (P0.5) — bewust doorgeschoven; vereist httpOnly-cookie-sessie op de backend. Los te doen vóór Fase 3.
+- ✅ **P2.4** Refresh-token flow (P0.5): httpOnly-cookie-sessie op de backend, auto-refresh van het Strava-access-token bij verlopen, token volledig weg uit URL én query. Endpoints (`/activities`, `/athlete`, `/api/stats`, `/api/tiles`) achter `requireAuth`; nieuwe `GET /api/me` en `POST /api/logout`. Frontend gate't op `/api/me` met login/logout.
 - ✅ **P2.5** Responsive layout + dark mode via `prefers-color-scheme` (CSS-variabelen, donkere kaart-tiles via CARTO). Bottom-sheet-verfijning nog open.
 
 **Geverifieerd (Fase 2):** build + typecheck schoon; volledige stack geserveerd door Express (SPA, manifest, icon, `/api/tiles`=5507); ingelogde view in Chromium gerenderd met gemockte API — kaart, layer control, route-polylines, heatmap, chart en profiel renderen zonder app-errors.
@@ -112,9 +112,10 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 ### 🔱 EPIC 1 — Authenticatie & API-koppeling
 **US-1.1 — Inloggen via Strava**
 - ✅ F1.1.1 — OAuth2 flow met Strava
-- 🟡 F1.1.2 — Opslaan van access/refresh tokens (access token gebruikt; refresh nog niet → P0.5/P2.4)
+- ✅ F1.1.2 — Opslaan van access/refresh tokens + auto-refresh bij verlopen (→ P2.4)
 - ✅ F1.1.3 — Ophalen van atleetprofiel en tonen in UI
-- 🔴 F1.1.4 — Token niet langer via URL doorgeven (→ P0.4)
+- ✅ F1.1.4 — Token niet langer via URL/query; httpOnly-cookie-sessie (→ P0.4/P2.4)
+- ✅ F1.1.5 — Uitloggen (`POST /api/logout`)
 
 ### 🗺 EPIC 2 — Activiteiten op kaart
 **US-2.1 — Basiskaart met activiteiten**

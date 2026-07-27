@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { getAccessToken } from './lib/auth';
-import { useActivities, useAthlete, useTheme } from './hooks';
+import { useQueryClient } from '@tanstack/react-query';
+import { useActivities, useMe, useTheme } from './hooks';
+import { logout as apiLogout } from './api/client';
 import Header from './components/Header';
 import Filters from './components/Filters';
 import MapView from './components/MapView';
@@ -8,11 +9,12 @@ import StatsDashboard from './components/StatsDashboard';
 import Planner from './components/Planner';
 
 export default function App() {
-    const [token] = useState<string | null>(() => getAccessToken());
     const theme = useTheme();
+    const queryClient = useQueryClient();
+    const { data: me, isLoading: authLoading } = useMe();
+    const authed = me?.authenticated ?? false;
 
-    const { data: activities = [], isLoading, isError } = useActivities(token);
-    const { data: athlete } = useAthlete(token);
+    const { data: activities = [], isLoading, isError } = useActivities(authed);
 
     const [activeType, setActiveType] = useState('All');
     const [activeYear, setActiveYear] = useState('All');
@@ -25,7 +27,20 @@ export default function App() {
         });
     }, [activities, activeType, activeYear]);
 
-    if (!token) {
+    async function handleLogout() {
+        await apiLogout();
+        // Flip to the logged-out state deterministically (clear() alone won't
+        // refetch active observers), and drop cached user data.
+        queryClient.setQueryData(['me'], { authenticated: false });
+        queryClient.removeQueries({ queryKey: ['activities'] });
+        queryClient.removeQueries({ queryKey: ['stats'] });
+    }
+
+    if (authLoading) {
+        return <p className="status-msg">Laden…</p>;
+    }
+
+    if (!authed) {
         return (
             <div className="login-screen">
                 <h1>Strava Activity Map</h1>
@@ -39,7 +54,7 @@ export default function App() {
 
     return (
         <div className="app">
-            <Header athlete={athlete} />
+            <Header athlete={me?.athlete} onLogout={handleLogout} />
             <Filters
                 activities={activities}
                 activeType={activeType}
@@ -50,7 +65,7 @@ export default function App() {
             {isLoading && <p className="status-msg">Activiteiten laden…</p>}
             {isError && <p className="status-msg">Kon activiteiten niet laden.</p>}
             <MapView activities={filtered} theme={theme} />
-            <StatsDashboard token={token} type={activeType} year={activeYear} />
+            <StatsDashboard type={activeType} year={activeYear} />
             <Planner />
         </div>
     );

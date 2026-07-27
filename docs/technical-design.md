@@ -36,9 +36,22 @@ Dit document beschrijft het technisch ontwerp per fase uit `docs/backlog.md` (De
 - **Fix (Fase 0, low-risk):** bij laden, als `token` in URL staat → in `sessionStorage` zetten en `history.replaceState` gebruiken om hem uit de URL te strippen; daarna token uit `sessionStorage` lezen. API-calls blijven token als query meesturen (server ongewijzigd).
 - **Niet in Fase 0:** httpOnly-cookie + server-side sessie. Dat hoort bij P0.5/P2.4.
 
-### P0.5 — Refresh-token flow (mag doorschuiven)
+### P0.5 / P2.4 — Refresh-token flow  `uitgevoerd (in Fase 2)`
 - Strava access tokens verlopen ~6 uur. Nu geen refresh → opnieuw inloggen.
-- **Ontwerp (Fase 2 of laat-Fase 0):** in `/redirect` ook `refresh_token` + `expires_at` bewaren (server-side, per sessie via httpOnly-cookie). Nieuwe helper `getValidAccessToken(session)` die vernieuwt via `POST /oauth/token` met `grant_type=refresh_token` wanneer verlopen. Endpoints halen token dan uit de sessie i.p.v. query.
+- **Uitgevoerd:** `server/services/session.js` — in-memory sessiestore (keyed op een
+  opaque `sid` in een httpOnly-cookie) met `access_token`/`refresh_token`/`expires_at`
+  en een pure `isExpired(expiresAt, now, buffer)`-helper. `server/services/strava.js`
+  kreeg `exchangeCodeForToken`, `refreshAccessToken` en `fetchAthlete`. In `server.js`
+  verwerkt `/redirect` de code → sessie → cookie (geen token in de URL). Een
+  `requireAuth`-middleware ververst het access-token bij (bijna) verlopen en zet
+  `req.accessToken`; alle data-endpoints staan erachter. Nieuwe endpoints
+  `GET /api/me` (auth-state + atleet) en `POST /api/logout`.
+- **Frontend:** `useMe()` gate't de UI (login-scherm bij 401), API-calls sturen geen
+  token meer mee (cookie via same-origin fetch), en logout flipt de state
+  deterministisch via `setQueryData(['me'], {authenticated:false})`.
+- **Aandachtspunt:** cookie staat op `secure:false` voor http-dev; zet `secure:true`
+  achter HTTPS. Sessiestore is in-memory (reset bij herstart → re-login); vervang
+  door SQLite/Redis bij behoefte aan duurzaamheid of meerdere instances.
 
 ### P0.6 — Test-harnas
 - **Vitest** toevoegen; eerste tests voor `aggregation.js` (week/maand/jaar-grouping, rolling average) en `activityProcessing.js` (`geoDistance`, `roundCoords`).

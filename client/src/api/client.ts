@@ -8,16 +8,33 @@ async function getJson<T>(url: string): Promise<T> {
     return res.json() as Promise<T>;
 }
 
-export function fetchActivities(token: string): Promise<Activity[]> {
-    return getJson<Activity[]>(`/activities?token=${encodeURIComponent(token)}`);
+export interface MeResponse {
+    authenticated: boolean;
+    athlete?: Athlete;
 }
 
-export function fetchAthlete(token: string): Promise<Athlete> {
-    return getJson<Athlete>(`/athlete?token=${encodeURIComponent(token)}`);
+/** Auth state. Returns { authenticated: false } on 401 rather than throwing. */
+export async function fetchMe(): Promise<MeResponse> {
+    const res = await fetch('/api/me');
+    if (res.status === 401) return { authenticated: false };
+    if (!res.ok) throw new Error(`Request failed (${res.status}): ${res.statusText}`);
+    return res.json() as Promise<MeResponse>;
+}
+
+export async function logout(): Promise<void> {
+    await fetch('/api/logout', { method: 'POST' });
+}
+
+// Auth travels via the httpOnly session cookie (same-origin fetch sends it).
+export function fetchActivities(): Promise<Activity[]> {
+    return getJson<Activity[]>('/activities');
+}
+
+export function fetchAthlete(): Promise<Athlete> {
+    return getJson<Athlete>('/athlete');
 }
 
 export interface StatsParams {
-    token: string;
     interval: StatsInterval;
     type: string;
     year: string;
@@ -27,7 +44,6 @@ export interface StatsParams {
 
 export function fetchStats(params: StatsParams): Promise<StatsResponse> {
     const q = new URLSearchParams({
-        token: params.token,
         interval: params.interval,
         type: params.type,
         year: params.year,
