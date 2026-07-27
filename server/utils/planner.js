@@ -116,4 +116,23 @@ function greedyTour(matrix, budgetMeters, tripType) {
     return { selected, traveledMeters: traveled };
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour };
+/**
+ * Nearest approach of a point to a path, with the distance travelled along the
+ * path to that point. Vertex-based (paths from ORS are densely sampled), which
+ * is accurate enough to place squadrats detours in route order.
+ * @param {[number,number]} point - [lat, lng]
+ * @param {Array<[number,number]>} path - [[lat, lng], ...]
+ * @returns {{dist:number, along:number}} metres
+ */
+function nearestOnPath(point, path) {
+    let best = { dist: Infinity, along: 0 };
+    let cum = 0;
+    for (let i = 0; i < path.length; i++) {
+        if (i > 0) cum += haversineMeters(path[i - 1], path[i]);
+        const d = haversineMeters(point, path[i]);
+        if (d < best.dist) best = { dist: d, along: cum };
+    }
+    return best;
+}
+
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath };

@@ -2,13 +2,14 @@ import { MapContainer, TileLayer } from 'react-leaflet';
 import MapLayers from './MapLayers';
 import PlannerLayer from './PlannerLayer';
 import SquadratsLayer from './SquadratsLayer';
-import type { Activity, LatLng } from '../types';
+import type { Activity, LatLng, Waypoint } from '../types';
 import type { LayerVisibility } from '../lib/layers';
 
 export interface PlannerMapProps {
     active: boolean;
-    start: LatLng | null;
-    onSetStart: (p: LatLng) => void;
+    points: Waypoint[];
+    onAddPoint: (p: LatLng) => void;
+    onUpdatePoint: (id: string, p: LatLng) => void;
     routeGeometry: { coordinates: [number, number][] } | null;
     showSquadrats: boolean;
     visited14: Set<string> | null;
@@ -50,8 +51,9 @@ export default function MapView({ activities, theme, visibility, planner }: Prop
                 />
                 <PlannerLayer
                     active={planner.active}
-                    start={planner.start}
-                    onSetStart={planner.onSetStart}
+                    points={planner.points}
+                    onAddPoint={planner.onAddPoint}
+                    onUpdatePoint={planner.onUpdatePoint}
                     routeGeometry={planner.routeGeometry}
                 />
             </MapContainer>

@@ -3,54 +3,60 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { tilesInBounds, pointInPolygon, radiusBounds, greedyTour, haversineMeters } = require('../utils/planner');
-const { visitedTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
+const { tilesInBounds, nearestOnPath, haversineMeters } = require('../utils/planner');
+const { visitedTiles, polylineToTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
 
 const Z = 14; // squadrats
-const MAX_CANDIDATES = 48; // keep the ORS matrix within free-tier limits
-const MAX_KM = 300;
+const MAX_COORDS = 48; // keep ORS directions within limits
+const DETOUR_RADIUS_M = 700; // corridor half-width for candidate tiles
+const MAX_DETOUR_KM = 100;
 
-function bboxOfRing(ring) {
+function bboxOfLatLngs(latlngs, pad = 0.01) {
     let north = -90;
     let south = 90;
     let east = -180;
     let west = 180;
-    for (const [lng, lat] of ring) {
+    for (const [lat, lng] of latlngs) {
         if (lat > north) north = lat;
         if (lat < south) south = lat;
         if (lng > east) east = lng;
         if (lng < west) west = lng;
     }
-    return { north, south, east, west };
+    return { north: north + pad, south: south - pad, east: east + pad, west: west - pad };
+}
+
+/** Unvisited z14 tile keys the route geometry actually passes through. */
+function newTilesOnRoute(geometry, visited) {
+    const latlngs = geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+    const onRoute = polylineToTiles(latlngs, Z);
+    return [...onRoute].filter((k) => !visited.has(k));
 }
 
 /**
  * POST /api/plan
- * Body: { start:{lat,lng}, maxKm, mode, tripType:'round'|'one-way' }
- * Plans a route that visits as many not-yet-visited squadrats (z14 tiles) as
- * possible within the distance budget, for the chosen travel mode.
+ * Body: {
+ *   points: [{lat,lng}, ...]   // ordered: start, vias..., end (>= 2)
+ *   mode, roundTrip:boolean,
+ *   squadrats:boolean,         // insert unvisited-tile detours
+ *   maxDetourKm:number         // extra budget for detours (squadrats only)
+ * }
  */
 router.post('/', async (req, res) => {
-    const { start, maxKm, mode, tripType } = req.body || {};
+    const { points, mode, roundTrip, squadrats, maxDetourKm } = req.body || {};
 
-    // --- validation ---
-    if (!start || typeof start.lat !== 'number' || typeof start.lng !== 'number') {
-        return res.status(400).json({ error: 'Een geldig startpunt (lat/lng) is verplicht.' });
+    if (!Array.isArray(points) || points.length < 2) {
+        return res.status(400).json({ error: 'Kies minstens een begin- en eindpunt.' });
+    }
+    if (points.some((p) => !p || typeof p.lat !== 'number' || typeof p.lng !== 'number')) {
+        return res.status(400).json({ error: 'Ongeldig punt (lat/lng ontbreekt).' });
     }
     const profile = routing.profileFor(mode);
     if (!profile) {
         return res.status(400).json({ error: `Modus '${mode}' wordt niet ondersteund (zwemmen kan niet worden gepland).` });
     }
-    const km = Number(maxKm);
-    if (!Number.isFinite(km) || km <= 0) {
-        return res.status(400).json({ error: 'maxKm moet een positief getal zijn.' });
-    }
-    if (km > MAX_KM) {
-        return res.status(400).json({ error: `maxKm is begrensd op ${MAX_KM}.` });
-    }
-    const round = tripType !== 'one-way';
+    const detourM = Math.min(Math.max(Number(maxDetourKm) || 0, 0), MAX_DETOUR_KM) * 1000;
 
     if (!routing.isConfigured()) {
         return res.status(503).json({
@@ -59,84 +65,69 @@ router.post('/', async (req, res) => {
     }
 
     const warnings = [];
-    const budgetMeters = km * 1000;
-    const rangeMeters = round ? budgetMeters / 2 : budgetMeters;
 
     try {
-        // --- visited tiles ---
+        // Ordered waypoints, optionally closing the loop back to start.
+        const waypoints = points.map((p) => [p.lng, p.lat]);
+        if (roundTrip) waypoints.push([points[0].lng, points[0].lat]);
+
         const activities = await readActivitiesFromCache();
         const visited = visitedTiles(activities, Z, polyline.decode);
 
-        // --- reachable region: isochrone, with a bbox fallback ---
-        let ring = null;
-        try {
-            ring = await routing.getIsochrone(start, rangeMeters, profile);
-        } catch (e) {
-            warnings.push('Isochroon niet beschikbaar; bereik geschat met een bounding-box.');
-        }
-        const bounds = ring ? bboxOfRing(ring) : radiusBounds(start, rangeMeters);
+        // Base route through the user's waypoints.
+        let route = await routing.getRoute(waypoints, profile);
+        let insertedCount = 0;
 
-        // --- candidate tiles: unvisited and within reach ---
-        let candidates = tilesInBounds(bounds, Z).filter((t) => {
-            if (visited.has(t.key)) return false;
-            if (ring) return pointInPolygon([t.center.lng, t.center.lat], ring);
-            return haversineMeters([start.lat, start.lng], [t.center.lat, t.center.lng]) <= rangeMeters;
-        });
+        // Stap B: weave unvisited tiles that lie in a corridor along the route.
+        if (squadrats && detourM > 0) {
+            const routePath = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
 
-        if (candidates.length === 0) {
-            return res.json({
-                route: null,
-                newTiles: [],
-                stats: { distanceKm: 0, newTileCount: 0, candidateCount: 0, unreachableCount: 0 },
-                warnings: [...warnings, 'Geen niet-aangetikte squadrats binnen bereik.'],
-            });
-        }
+            // Candidate unvisited tiles near the route.
+            const candidates = tilesInBounds(bboxOfLatLngs(routePath), Z)
+                .filter((t) => !visited.has(t.key))
+                .map((t) => ({ ...t, np: nearestOnPath([t.center.lat, t.center.lng], routePath) }))
+                .filter((t) => t.np.dist <= DETOUR_RADIUS_M);
 
-        // Cap to the nearest candidates to keep the distance matrix small.
-        if (candidates.length > MAX_CANDIDATES) {
-            candidates.sort(
-                (a, b) =>
-                    haversineMeters([start.lat, start.lng], [a.center.lat, a.center.lng]) -
-                    haversineMeters([start.lat, start.lng], [b.center.lat, b.center.lng])
-            );
-            candidates = candidates.slice(0, MAX_CANDIDATES);
-            warnings.push(`Veel kandidaten; beperkt tot de ${MAX_CANDIDATES} dichtstbijzijnde niet-aangetikte tegels.`);
-        }
+            // Greedy by cheapest detour (out-and-back estimate), keep them in
+            // route order, and respect the extra-distance budget and coord cap.
+            candidates.sort((a, b) => a.np.dist - b.np.dist);
+            const roomForCoords = MAX_COORDS - waypoints.length;
+            let spent = 0;
+            const chosen = [];
+            for (const t of candidates) {
+                if (chosen.length >= roomForCoords) break;
+                const cost = 2 * t.np.dist; // rough out-and-back
+                if (spent + cost > detourM) continue;
+                spent += cost;
+                chosen.push(t);
+            }
 
-        // --- distance matrix (start + candidate centres) ---
-        const locations = [[start.lng, start.lat], ...candidates.map((t) => [t.center.lng, t.center.lat])];
-        const matrix = await routing.getMatrix(locations, profile);
-        const unreachableCount = candidates.filter((_, i) => matrix[0][i + 1] == null).length;
+            if (chosen.length > 0) {
+                // Positions of the base waypoints along the route.
+                const wpAlong = waypoints.map((w) => nearestOnPath([w[1], w[0]], routePath).along);
+                const items = [
+                    ...waypoints.map((w, i) => ({ coord: w, along: wpAlong[i], base: true })),
+                    ...chosen.map((t) => ({ coord: [t.center.lng, t.center.lat], along: t.np.along, base: false })),
+                ].sort((a, b) => a.along - b.along);
 
-        // --- greedy orienteering ---
-        const { selected } = greedyTour(matrix, budgetMeters, round ? 'round' : 'one-way');
-        if (selected.length === 0) {
-            return res.json({
-                route: null,
-                newTiles: [],
-                stats: { distanceKm: 0, newTileCount: 0, candidateCount: candidates.length, unreachableCount },
-                warnings: [...warnings, 'Budget te klein om een niet-aangetikte tegel te bereiken.'],
-            });
+                const finalCoords = items.map((it) => it.coord);
+                route = await routing.getRoute(finalCoords, profile);
+                insertedCount = chosen.length;
+            } else {
+                warnings.push('Geen niet-aangetikte squadrats in een korte omweg langs deze route.');
+            }
         }
 
-        const selectedTiles = selected.map((i) => candidates[i - 1]);
-
-        // --- snap to a real on-road route ---
-        const routeCoords = [
-            [start.lng, start.lat],
-            ...selectedTiles.map((t) => [t.center.lng, t.center.lat]),
-        ];
-        if (round) routeCoords.push([start.lng, start.lat]);
-        const route = await routing.getRoute(routeCoords, profile);
+        const newTiles = newTilesOnRoute(route.geometry, visited);
 
         res.json({
             route: { geometry: route.geometry, distanceMeters: route.distanceMeters },
-            newTiles: selectedTiles.map((t) => t.key),
+            newTiles,
             stats: {
                 distanceKm: Math.round((route.distanceMeters / 1000) * 10) / 10,
-                newTileCount: selectedTiles.length,
-                candidateCount: candidates.length,
-                unreachableCount,
+                newTileCount: newTiles.length,
+                waypointCount: points.length,
+                insertedCount,
             },
             warnings,
         });

@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import type { LatLng } from '../types';
+import type { LatLng, Waypoint } from '../types';
 
 interface Props {
     active: boolean;
-    start: LatLng | null;
-    onSetStart: (p: LatLng) => void;
+    points: Waypoint[];
+    onAddPoint: (p: LatLng) => void;
+    onUpdatePoint: (id: string, p: LatLng) => void;
     routeGeometry: { coordinates: [number, number][] } | null;
 }
 
-const START = '#fc4c02'; // startpunt: Strava-oranje
-const PLAN = '#ff2d95'; // geplande route: magenta — contrasteert met activiteiten (oranje/groen) en squadrats (indigo/teal)
+const PLAN = '#ff2d95'; // route: magenta
 const ARROWS = 10;
 
 function bearing(a: [number, number], b: [number, number]): number {
@@ -42,21 +42,38 @@ function arrowIcon(deg: number): L.DivIcon {
     });
 }
 
-/** Draws the planner's start marker and planned route (with direction arrows),
- * and captures the start-point click while the planner is active. The squadrats
- * grid/territory lives in SquadratsLayer. */
-export default function PlannerLayer({ active, start, onSetStart, routeGeometry }: Props) {
+function wpIcon(label: string, color: string): L.DivIcon {
+    return L.divIcon({
+        className: 'wp-marker',
+        html: `<div class="wp-pin" style="background:${color}">${label}</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+    });
+}
+
+/** Renders draggable waypoint markers (Start/Via/Eind) and the planned route
+ * with direction arrows; clicking the map adds a waypoint while active. */
+export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint, routeGeometry }: Props) {
     const map = useMap();
-    const startRef = useRef<L.LayerGroup | null>(null);
+    const markersRef = useRef<L.LayerGroup | null>(null);
     const routeRef = useRef<L.LayerGroup | null>(null);
 
+    // Keep latest callbacks/flags in refs so the marker/click effects don't
+    // rebuild on every parent render (which would fight with dragging).
+    const activeRef = useRef(active);
+    activeRef.current = active;
+    const addRef = useRef(onAddPoint);
+    addRef.current = onAddPoint;
+    const updRef = useRef(onUpdatePoint);
+    updRef.current = onUpdatePoint;
+
     useEffect(() => {
-        const s = L.layerGroup().addTo(map);
+        const m = L.layerGroup().addTo(map);
         const r = L.layerGroup().addTo(map);
-        startRef.current = s;
+        markersRef.current = m;
         routeRef.current = r;
         return () => {
-            [s, r].forEach((g) => {
+            [m, r].forEach((g) => {
                 g.clearLayers();
                 map.removeLayer(g);
             });
@@ -65,27 +82,31 @@ export default function PlannerLayer({ active, start, onSetStart, routeGeometry 
 
     useMapEvents({
         click(e) {
-            if (active) onSetStart({ lat: e.latlng.lat, lng: e.latlng.lng });
+            if (activeRef.current) addRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
         },
     });
 
+    // Draggable waypoint markers.
     useEffect(() => {
-        const g = startRef.current;
+        const g = markersRef.current;
         if (!g) return;
         g.clearLayers();
-        if (start) {
-            L.circleMarker([start.lat, start.lng], {
-                radius: 8,
-                color: '#fff',
-                weight: 3,
-                fillColor: START,
-                fillOpacity: 1,
-            })
-                .bindTooltip('Startpunt')
-                .addTo(g);
-        }
-    }, [start]);
+        const last = points.length - 1;
+        points.forEach((p, i) => {
+            const isStart = i === 0;
+            const isEnd = i === last && points.length > 1;
+            const label = isStart ? 'S' : isEnd ? 'E' : String(i);
+            const color = isStart ? '#16a34a' : isEnd ? '#dc2626' : '#475569';
+            const marker = L.marker([p.lat, p.lng], { icon: wpIcon(label, color), draggable: true, keyboard: false });
+            marker.on('dragend', () => {
+                const ll = marker.getLatLng();
+                updRef.current(p.id, { lat: ll.lat, lng: ll.lng });
+            });
+            marker.addTo(g);
+        });
+    }, [points]);
 
+    // Planned route + direction arrows.
     useEffect(() => {
         const g = routeRef.current;
         if (!g) return;
@@ -93,11 +114,9 @@ export default function PlannerLayer({ active, start, onSetStart, routeGeometry 
         if (!routeGeometry) return;
 
         const latlngs = routeGeometry.coordinates.map(([lng, lat]) => [lat, lng]) as [number, number][];
-        // White casing under a magenta line so it pops on any background.
         L.polyline(latlngs, { color: '#ffffff', weight: 8, opacity: 0.9 }).addTo(g);
         L.polyline(latlngs, { color: PLAN, weight: 4, opacity: 1 }).addTo(g);
 
-        // Direction arrows evenly spaced by distance along the route.
         const segs = latlngs.slice(1).map((p, i) => segMeters(latlngs[i], p));
         const total = segs.reduce((s, d) => s + d, 0);
         if (total > 0) {
@@ -115,9 +134,6 @@ export default function PlannerLayer({ active, start, onSetStart, routeGeometry 
             }
         }
 
-        // Zoom to the freshly planned route so it is actually in view. Runs only
-        // when routeGeometry changes (a new plan), so it never fires on tab
-        // switches.
         if (latlngs.length > 0) {
             map.fitBounds(latlngs as L.LatLngBoundsExpression, { padding: [60, 60] });
         }

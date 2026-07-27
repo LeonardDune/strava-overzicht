@@ -57,18 +57,23 @@ export interface TilesResponse {
 }
 
 export type PlannerMode = 'walk' | 'run' | 'hike' | 'cycling' | 'race' | 'mtb';
-export type TripType = 'round' | 'one-way';
 
 export interface LatLng {
     lat: number;
     lng: number;
 }
 
+/** A planner waypoint with a stable id for reorder/drag in the UI. */
+export interface Waypoint extends LatLng {
+    id: string;
+}
+
 export interface PlanRequest {
-    start: LatLng;
-    maxKm: number;
+    points: LatLng[];
     mode: PlannerMode;
-    tripType: TripType;
+    roundTrip: boolean;
+    squadrats: boolean;
+    maxDetourKm: number;
 }
 
 export interface PlanResponse {
@@ -80,8 +85,8 @@ export interface PlanResponse {
     stats: {
         distanceKm: number;
         newTileCount: number;
-        candidateCount: number;
-        unreachableCount: number;
+        waypointCount: number;
+        insertedCount: number;
     };
     warnings: string[];
 }

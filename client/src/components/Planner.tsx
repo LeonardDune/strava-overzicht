@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { MapPin, Download, Loader2, AlertTriangle } from 'lucide-react';
-import type { LatLng, PlannerMode, TripType, PlanResponse } from '../types';
+import { Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin } from 'lucide-react';
+import type { Waypoint, PlannerMode, PlanResponse } from '../types';
 
 interface Props {
-    start: LatLng | null;
+    points: Waypoint[];
+    onMovePoint: (id: string, dir: -1 | 1) => void;
+    onRemovePoint: (id: string) => void;
+    onClearPoints: () => void;
     isPlanning: boolean;
     result: PlanResponse | null;
     error: string | null;
     showSquadrats: boolean;
     onToggleSquadrats: (on: boolean) => void;
-    onPlan: (params: { mode: PlannerMode; maxKm: number; tripType: TripType }) => void;
+    onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; maxDetourKm: number }) => void;
     onDownloadGpx: () => void;
 }
 
@@ -22,8 +25,17 @@ const MODES: { key: PlannerMode; label: string }[] = [
     { key: 'mtb', label: 'MTB' },
 ];
 
+function pointLabel(i: number, total: number): string {
+    if (i === 0) return 'Start';
+    if (i === total - 1 && total > 1) return 'Eind';
+    return `Via ${i}`;
+}
+
 export default function Planner({
-    start,
+    points,
+    onMovePoint,
+    onRemovePoint,
+    onClearPoints,
     isPlanning,
     result,
     error,
@@ -33,36 +45,55 @@ export default function Planner({
     onDownloadGpx,
 }: Props) {
     const [mode, setMode] = useState<PlannerMode>('cycling');
-    const [maxKm, setMaxKm] = useState(40);
-    const [tripType, setTripType] = useState<TripType>('round');
+    const [roundTrip, setRoundTrip] = useState(false);
+    const [squadrats, setSquadrats] = useState(true);
+    const [maxDetourKm, setMaxDetourKm] = useState(10);
+
+    const canPlan = points.length >= 2 && !isPlanning;
 
     return (
         <>
             <section className="panel-section">
-                <h3 className="panel-section-title">Startpunt</h3>
-                {start ? (
-                    <p className="planner-start">
-                        <MapPin size={15} /> {start.lat.toFixed(4)}, {start.lng.toFixed(4)}
-                        <span className="planner-hint"> — klik op de kaart om te wijzigen</span>
-                    </p>
-                ) : (
-                    <p className="planner-hint">Klik op de kaart om je startpunt te kiezen.</p>
-                )}
-                <label className="switch-row">
-                    <input type="checkbox" checked={showSquadrats} onChange={(e) => onToggleSquadrats(e.target.checked)} />
-                    <span>Toon squadrats-raster</span>
-                </label>
-                {showSquadrats && (
-                    <div className="squadrats-legend">
-                        <span>
-                            <i className="sw sw-14" /> Squadrats (z14) — vanaf zoom 11
-                        </span>
-                        <span>
-                            <i className="sw sw-17" /> Squadratinhos (z17) — vanaf zoom 14
-                        </span>
-                        <span className="planner-hint">Gevuld = aangetikt · lege cellen = nog te pakken</span>
-                    </div>
-                )}
+                <div className="panel-section-head">
+                    <h3 className="panel-section-title">Punten</h3>
+                    {points.length > 0 && (
+                        <button className="link-btn" onClick={onClearPoints}>
+                            Wis alles
+                        </button>
+                    )}
+                </div>
+                {points.length === 0 && <p className="planner-hint">Klik op de kaart om punten toe te voegen.</p>}
+                <ol className="wp-list">
+                    {points.map((p, i) => (
+                        <li key={p.id} className="wp-item">
+                            <MapPin size={14} className="wp-item-icon" />
+                            <span className="wp-item-label">{pointLabel(i, points.length)}</span>
+                            <span className="wp-item-coord">
+                                {p.lat.toFixed(3)}, {p.lng.toFixed(3)}
+                            </span>
+                            <button
+                                className="wp-btn"
+                                disabled={i === 0}
+                                onClick={() => onMovePoint(p.id, -1)}
+                                aria-label="Omhoog"
+                            >
+                                <ArrowUp size={14} />
+                            </button>
+                            <button
+                                className="wp-btn"
+                                disabled={i === points.length - 1}
+                                onClick={() => onMovePoint(p.id, 1)}
+                                aria-label="Omlaag"
+                            >
+                                <ArrowDown size={14} />
+                            </button>
+                            <button className="wp-btn" onClick={() => onRemovePoint(p.id)} aria-label="Verwijder">
+                                <X size={14} />
+                            </button>
+                        </li>
+                    ))}
+                </ol>
+                {points.length === 1 && <p className="planner-hint">Voeg nog minstens één punt toe.</p>}
             </section>
 
             <section className="panel-section">
@@ -81,44 +112,59 @@ export default function Planner({
             </section>
 
             <section className="panel-section">
-                <h3 className="panel-section-title">Afstand</h3>
-                <div className="planner-distance">
-                    <input
-                        type="range"
-                        min={5}
-                        max={200}
-                        step={5}
-                        value={maxKm}
-                        onChange={(e) => setMaxKm(Number(e.target.value))}
-                    />
-                    <span className="planner-km">{maxKm} km</span>
-                </div>
-                <div className="chip-row" style={{ marginTop: 10 }}>
-                    <button
-                        className={`chip${tripType === 'round' ? ' active' : ''}`}
-                        onClick={() => setTripType('round')}
-                    >
-                        Rondrit
-                    </button>
-                    <button
-                        className={`chip${tripType === 'one-way' ? ' active' : ''}`}
-                        onClick={() => setTripType('one-way')}
-                    >
-                        Enkele reis
-                    </button>
-                </div>
+                <h3 className="panel-section-title">Opties</h3>
+                <label className="switch-row">
+                    <input type="checkbox" checked={roundTrip} onChange={(e) => setRoundTrip(e.target.checked)} />
+                    <span>Terug naar start (rondrit)</span>
+                </label>
+                <label className="switch-row">
+                    <input type="checkbox" checked={squadrats} onChange={(e) => setSquadrats(e.target.checked)} />
+                    <span>Squadrats meepakken</span>
+                </label>
+                {squadrats && (
+                    <div className="planner-distance" style={{ marginTop: 8 }}>
+                        <input
+                            type="range"
+                            min={0}
+                            max={50}
+                            step={2}
+                            value={maxDetourKm}
+                            onChange={(e) => setMaxDetourKm(Number(e.target.value))}
+                        />
+                        <span className="planner-km">+{maxDetourKm} km</span>
+                    </div>
+                )}
+                {squadrats && <p className="planner-hint">Extra omweg-budget om onderweg tegels mee te pakken.</p>}
+            </section>
+
+            <section className="panel-section">
+                <label className="switch-row">
+                    <input type="checkbox" checked={showSquadrats} onChange={(e) => onToggleSquadrats(e.target.checked)} />
+                    <span>Toon squadrats-raster op de kaart</span>
+                </label>
+                {showSquadrats && (
+                    <div className="squadrats-legend">
+                        <span>
+                            <i className="sw sw-14" /> Squadrats (z14) — vanaf zoom 11
+                        </span>
+                        <span>
+                            <i className="sw sw-17" /> Squadratinhos (z17) — vanaf zoom 14
+                        </span>
+                        <span className="planner-hint">Gevuld = aangetikt · lege cellen = nog te pakken</span>
+                    </div>
+                )}
             </section>
 
             <section className="panel-section">
                 <button
                     className="primary-btn"
-                    disabled={!start || isPlanning}
-                    onClick={() => onPlan({ mode, maxKm, tripType })}
+                    disabled={!canPlan}
+                    onClick={() => onPlan({ mode, roundTrip, squadrats, maxDetourKm })}
                 >
                     {isPlanning ? <Loader2 size={16} className="spin" /> : null}
                     {isPlanning ? 'Route plannen…' : 'Plan route'}
                 </button>
-                {!start && <p className="planner-hint">Kies eerst een startpunt op de kaart.</p>}
+                {points.length < 2 && <p className="planner-hint">Kies minstens een begin- en eindpunt.</p>}
 
                 {error && (
                     <p className="planner-error">
@@ -126,33 +172,27 @@ export default function Planner({
                     </p>
                 )}
 
-                {result && (
+                {result?.route && (
                     <div className="planner-result">
-                        {result.route ? (
-                            <>
-                                <div className="planner-stats">
-                                    <div className="stat">
-                                        <b>{result.stats.distanceKm}</b>
-                                        <span>km</span>
-                                    </div>
-                                    <div className="stat">
-                                        <b>{result.stats.newTileCount}</b>
-                                        <span>nieuwe squadrats</span>
-                                    </div>
-                                    {result.stats.unreachableCount > 0 && (
-                                        <div className="stat">
-                                            <b>{result.stats.unreachableCount}</b>
-                                            <span>onbereikbaar</span>
-                                        </div>
-                                    )}
+                        <div className="planner-stats">
+                            <div className="stat">
+                                <b>{result.stats.distanceKm}</b>
+                                <span>km</span>
+                            </div>
+                            <div className="stat">
+                                <b>{result.stats.newTileCount}</b>
+                                <span>nieuwe squadrats</span>
+                            </div>
+                            {result.stats.insertedCount > 0 && (
+                                <div className="stat">
+                                    <b>{result.stats.insertedCount}</b>
+                                    <span>omwegen</span>
                                 </div>
-                                <button className="secondary-btn" onClick={onDownloadGpx}>
-                                    <Download size={15} /> Download GPX
-                                </button>
-                            </>
-                        ) : (
-                            <p className="planner-hint">Geen route gevonden binnen deze instellingen.</p>
-                        )}
+                            )}
+                        </div>
+                        <button className="secondary-btn" onClick={onDownloadGpx}>
+                            <Download size={15} /> Download GPX
+                        </button>
                         {result.warnings.map((w, i) => (
                             <p key={i} className="planner-warning">
                                 {w}

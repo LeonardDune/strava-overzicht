@@ -5,7 +5,7 @@ import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles } fro
 import { logout as apiLogout, postPlan } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
-import type { LatLng, PlannerMode, TripType } from './types';
+import type { LatLng, PlannerMode, Waypoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
@@ -37,7 +37,7 @@ export default function App() {
 
     // --- planner state ---
     const plannerActive = activeTab === 'planner';
-    const [startPoint, setStartPoint] = useState<LatLng | null>(null);
+    const [points, setPoints] = useState<Waypoint[]>([]);
     const [showSquadrats, setShowSquadrats] = useState(true);
     const { data: tiles14 } = useVisitedTiles(plannerActive, 14);
     const { data: tiles17 } = useVisitedTiles(plannerActive, 17);
@@ -62,9 +62,25 @@ export default function App() {
         setExpanded(true);
     }
 
-    function handlePlan(params: { mode: PlannerMode; maxKm: number; tripType: TripType }) {
-        if (!startPoint) return;
-        planMutation.mutate({ start: startPoint, ...params });
+    const addPoint = (p: LatLng) => setPoints((pts) => [...pts, { id: crypto.randomUUID(), ...p }]);
+    const updatePoint = (id: string, p: LatLng) =>
+        setPoints((pts) => pts.map((w) => (w.id === id ? { ...w, ...p } : w)));
+    const removePoint = (id: string) => setPoints((pts) => pts.filter((w) => w.id !== id));
+    const clearPoints = () => setPoints([]);
+    function movePoint(id: string, dir: -1 | 1) {
+        setPoints((pts) => {
+            const i = pts.findIndex((w) => w.id === id);
+            const j = i + dir;
+            if (i < 0 || j < 0 || j >= pts.length) return pts;
+            const next = [...pts];
+            [next[i], next[j]] = [next[j], next[i]];
+            return next;
+        });
+    }
+
+    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; maxDetourKm: number }) {
+        if (points.length < 2) return;
+        planMutation.mutate({ points: points.map(({ lat, lng }) => ({ lat, lng })), ...params });
     }
 
     function handleDownloadGpx() {
@@ -109,8 +125,9 @@ export default function App() {
                 visibility={visibility}
                 planner={{
                     active: plannerActive,
-                    start: startPoint,
-                    onSetStart: setStartPoint,
+                    points,
+                    onAddPoint: addPoint,
+                    onUpdatePoint: updatePoint,
                     routeGeometry: planMutation.data?.route ? planMutation.data.route.geometry : null,
                     showSquadrats,
                     visited14,
@@ -155,7 +172,10 @@ export default function App() {
                 {activeTab === 'stats' && <StatsDashboard type={activeType} year={activeYear} />}
                 {activeTab === 'planner' && (
                     <Planner
-                        start={startPoint}
+                        points={points}
+                        onMovePoint={movePoint}
+                        onRemovePoint={removePoint}
+                        onClearPoints={clearPoints}
                         isPlanning={planMutation.isPending}
                         result={planMutation.data ?? null}
                         error={planMutation.error ? (planMutation.error as Error).message : null}

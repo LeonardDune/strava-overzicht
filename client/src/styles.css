@@ -438,6 +438,100 @@ body {
 }
 
 /* ---------- Planner ---------- */
+.panel-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.link-btn {
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+}
+
+.wp-list {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.wp-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 4px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    font-size: 13px;
+}
+
+.wp-item-icon {
+    color: var(--muted);
+    flex-shrink: 0;
+}
+
+.wp-item-label {
+    font-weight: 600;
+    min-width: 44px;
+}
+
+.wp-item-coord {
+    color: var(--muted);
+    font-size: 11.5px;
+    flex: 1;
+}
+
+.wp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.wp-btn:hover:not(:disabled) {
+    background: var(--hover);
+}
+
+.wp-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+/* Waypoint markers on the map */
+.wp-marker {
+    background: transparent;
+    border: none;
+}
+
+.wp-pin {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+}
+
 .planner-hint {
     color: var(--muted);
     font-size: 13px;

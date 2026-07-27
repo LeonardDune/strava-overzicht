@@ -5,6 +5,7 @@ import {
     pointInPolygon,
     radiusBounds,
     haversineMeters,
+    nearestOnPath,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -73,6 +74,30 @@ describe('tilesInBounds', () => {
         const keys = tilesInBounds(bounds, 14).map((t) => t.key);
         const { x, y } = lngLatToTile(p.lat, p.lng, 14);
         expect(keys).toContain(tileKey(x, y));
+    });
+});
+
+describe('nearestOnPath', () => {
+    // A path heading east along ~52.0.
+    const path = [
+        [52.0, 5.0],
+        [52.0, 5.01],
+        [52.0, 5.02],
+        [52.0, 5.03],
+    ];
+
+    it('finds the closest vertex and its along-distance', () => {
+        const r = nearestOnPath([52.0, 5.02], path);
+        expect(r.dist).toBeLessThan(5); // essentially on the path
+        expect(r.along).toBeGreaterThan(1000); // ~2 km along (2 * ~687 m)
+        expect(r.along).toBeLessThan(1600);
+    });
+
+    it('reports the perpendicular offset for a point beside the path', () => {
+        const r = nearestOnPath([52.01, 5.0], path); // ~1.1 km north of the start
+        expect(r.dist).toBeGreaterThan(1000);
+        expect(r.dist).toBeLessThan(1200);
+        expect(r.along).toBe(0);
     });
 });
 

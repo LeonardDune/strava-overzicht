@@ -96,6 +96,14 @@ De kernnieuwe capability. Zie Deel B, EPIC 11 voor detail.
 - ❌ **P4.5** "Max square"/clustergroei als alternatieve doelfunctie.
 - ❌ **P4.6** Zware berekeningen (frequent points, chaining, tegels) naar een Web Worker.
 
+### FASE 3.5 — Komoot-achtige waypoint-planner  `status: in uitvoering`  → zie EPIC 12
+Interactieve planner: punten plaatsen, herordenen, route ertussen, met squadrats als optioneel doel.
+
+- ✅ **P3.5a (Stap A)** Waypoint-UI: begin/eind/tussenpunten plaatsen (kaartklik), sleepbare markers, herordenen/verwijderen; route door de punten; rondrit- en squadrats-doel-toggle; GPX.
+- ✅ **P3.5b (Stap B)** Squadrats-aware: niet-aangetikte tegels in een corridor (≤700 m) langs de route invlechten binnen een omweg-budget; werkelijk aangedane nieuwe tegels geteld uit de route-geometrie.
+- ❌ **P3.5c (Stap C)** Rondrit met gevarieerde terugweg (heen- en terugweg overlappen zo min mogelijk).
+- ❌ **P3.5d (Stap D)** "Langs nieuwe wegen": routeren op basis van bezoekfrequentie. Vereist een zelf-gehoste routing-engine (BRouter/Valhalla) met eigen kostenfunctie — aparte fase.
+
 ### FASE 5 — Volledige PWA offline-laag  `status: gepland`
 Als laatste: dient vooral het bekijken van kaart/historie; de planner draaide al online.
 
@@ -197,6 +205,30 @@ Zie ook `docs/PRD/US-1_1.md`.
 **US-11.4 — Doelvarianten (Fase 4)**
 - ❌ F11.4.1 — Doelfunctie "max square"/clustergroei i.p.v. losse tegels
 - ❌ F11.4.2 — Voorkeur voor aaneengesloten tegels (minder versnippering)
+
+### 🧭 EPIC 12 — Komoot-achtige waypoint-planner  `NIEUW`
+**Doel:** interactieve routeplanning zoals Komoot: punten plaatsen, herordenen, en de route ertussen kiezen — met squadrats als optioneel doel. Vervangt het "druk-op-de-knop"-model van EPIC 11.
+
+**US-12.1 — Waypoints (Stap A)**
+*Als gebruiker wil ik begin, eind en tussenpunten plaatsen en de route ertussen krijgen.*
+- ✅ F12.1.1 — Punten plaatsen door op de kaart te klikken (eerste = start, laatste = eind, rest = tussenpunt)
+- ✅ F12.1.2 — Sleepbare markers om een punt te verplaatsen
+- ✅ F12.1.3 — Punten herordenen (omhoog/omlaag) en verwijderen in het paneel
+- ✅ F12.1.4 — Route door de punten in volgorde (ORS)
+- ✅ F12.1.5 — Rondrit-optie (terug naar start; gevarieerde terugweg = Stap C)
+- ✅ F12.1.6 — Squadrats-doel aan/uit
+- ✅ F12.1.7 — GPX-export van de route
+
+**US-12.2 — Squadrats-aware (Stap B)**
+- ✅ F12.2.1 — Niet-aangetikte tegels in een corridor langs de route detecteren
+- ✅ F12.2.2 — Tegels als extra via-punten invlechten in routevolgorde, binnen een detour-budget
+- ✅ F12.2.3 — Werkelijk aangedane nieuwe squadrats tellen uit de definitieve route-geometrie
+
+**US-12.3 — Gevarieerde rondrit (Stap C)**
+- ❌ F12.3.1 — Terugweg die de heenweg zo min mogelijk overlapt (avoid-areas of lus-algoritme)
+
+**US-12.4 — Nieuw terrein (Stap D)**
+- ❌ F12.4.1 — Routeren met voorkeur voor wegen met lage bezoekfrequentie. Vereist zelf-gehoste routing-engine (BRouter/Valhalla) met heatmap-gewichten. *Bewust uitgesteld.*
 
 ---
 
