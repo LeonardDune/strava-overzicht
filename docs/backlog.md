@@ -77,14 +77,16 @@ Naar voren gehaald omdat de planner-UI erom vraagt.
 
 **Geverifieerd (Fase 2):** build + typecheck schoon; volledige stack geserveerd door Express (SPA, manifest, icon, `/api/tiles`=5507); ingelogde view in Chromium gerenderd met gemockte API — kaart, layer control, route-polylines, heatmap, chart en profiel renderen zonder app-errors.
 
-### FASE 3 — Squadrats-routeplanner (MVP)  `status: gepland`  → zie EPIC 11
+### FASE 3 — Squadrats-routeplanner (MVP)  `status: klaar`  → zie EPIC 11
 De kernnieuwe capability. Zie Deel B, EPIC 11 voor detail.
 
-- ❌ **P3.1** Niet-aangetikte-tegels-overlay (complement van bezochte set, gefixeerd op z14).
-- ❌ **P3.2** Routing-adapter met OpenRouteService (`getRoute`/`getMatrix`/`getIsochrone`), modusprofielen.
-- ❌ **P3.3** Greedy orienteering-heuristiek binnen afstandsbudget (round-trip & enkele reis).
-- ❌ **P3.4** Planner-UI: startpunt op kaart, modus, max km, round-trip/enkel; route + statistiek tonen.
-- ❌ **P3.5** GPX-export van de geplande route.
+- ✅ **P3.1** Niet-aangetikte-tegels-overlay (complement van bezochte set op z14, in de viewport, vanaf zoom 11).
+- ✅ **P3.2** Routing-adapter met OpenRouteService (`getIsochrone`/`getMatrix`/`getRoute`), modusprofielen; nette 503 als `ORS_API_KEY` ontbreekt.
+- ✅ **P3.3** Greedy orienteering-heuristiek binnen afstandsbudget (rondrit & enkele reis), pure & unit-getest.
+- ✅ **P3.4** Planner-UI: startpunt via kaartklik, modus, afstand-slider, rondrit/enkel; route + statistiek + waarschuwingen tonen.
+- ✅ **P3.5** GPX-export van de geplande route.
+
+**Geverifieerd (Fase 3):** pure planner-logica unit-getest (greedy, tegel-enumeratie, point-in-polygon); handler-guards (validatie + 503 zonder ORS) getest; planner-UI in Chromium met gemockte API (startpunt, plannen, route tekenen, stats, GPX-knop, 503-melding) zonder pageerrors. De echte ORS-calls vereisen jouw `ORS_API_KEY` en zijn lokaal te testen.
 
 ### FASE 4 — Planner v2 (kwaliteit & schaal)  `status: gepland`  → zie EPIC 11
 - ❌ **P4.1** Echte orienteering-optimalisatie (OR-Tools-microservice met drop-penalties, of GRASP/genetisch in JS).
@@ -173,23 +175,23 @@ Zie ook `docs/PRD/US-1_1.md`.
 **Doel:** plan een route die zoveel mogelijk nog niet-aangetikte squadrats (z14-tegels) aandoet, binnen een afstandsbudget vanaf een startpunt, per verplaatsingsmodus. Zie technisch ontwerp `docs/technical-design.md` §Fase 3–4.
 
 **US-11.1 — Nog niet-aangetikte tegels tonen**
-- ❌ F11.1.1 — Bezochte z14-set bepalen uit historie (→ Fase 1)
-- ❌ F11.1.2 — Complement (niet-aangetikt) binnen bereik als overlay tonen
+- ✅ F11.1.1 — Bezochte z14-set bepalen uit historie (→ Fase 1)
+- ✅ F11.1.2 — Complement (niet-aangetikt) binnen de viewport als overlay tonen (vanaf zoom 11)
 - ❌ F11.1.3 — Squadratinhos (z17) als optionele fijnere laag (Fase 4)
 
 **US-11.2 — Route plannen op afstandsbudget**
 *Als gebruiker wil ik een startpunt, max. km en modus opgeven en een route krijgen die zoveel mogelijk nieuwe squadrats pakt.*
-- ❌ F11.2.1 — Invoer: startpunt (klik op kaart), max km, modus (lopen/hardlopen/fietsen), round-trip of enkele reis
-- ❌ F11.2.2 — Bereik bepalen via isochroon/bounding-box (budget, resp. budget/2 bij round-trip)
-- ❌ F11.2.3 — Kandidaattegels = niet-aangetikt ∩ bereikbaar per modus
-- ❌ F11.2.4 — Orienteering-optimalisatie: maximaliseer nieuwe tegels binnen budget (greedy → OR-Tools)
-- ❌ F11.2.5 — Route snappen op wegennet en tekenen; statistiek tonen (km, #nieuwe tegels, #onbereikbaar)
-- ❌ F11.2.6 — GPX-export
+- ✅ F11.2.1 — Invoer: startpunt (klik op kaart), afstand-slider, modus, rondrit of enkele reis
+- ✅ F11.2.2 — Bereik bepalen via isochroon (met bounding-box-fallback; budget, resp. budget/2 bij rondrit)
+- ✅ F11.2.3 — Kandidaattegels = niet-aangetikt ∩ bereikbaar per modus (gecapt op 48 dichtstbijzijnde)
+- ✅ F11.2.4 — Orienteering-optimalisatie: greedy, maximaliseer nieuwe tegels binnen budget (OR-Tools = Fase 4)
+- ✅ F11.2.5 — Route snappen op wegennet en tekenen; statistiek tonen (km, #nieuwe tegels, #onbereikbaar)
+- ✅ F11.2.6 — GPX-export
 
 **US-11.3 — Haalbaarheid & modus**
-- ❌ F11.3.1 — Modusprofielen (voet/fiets) op routing-engine
-- ❌ F11.3.2 — Zwemmen/ontoegankelijke tegels detecteren en uitsluiten met duidelijke melding
-- ❌ F11.3.3 — Waarschuwing wanneer budget te klein is voor enige nieuwe tegel
+- ✅ F11.3.1 — Modusprofielen (voet/fiets) op routing-engine
+- ✅ F11.3.2 — Zwemmen uitgesloten (geen routeerbaar netwerk); onbereikbare tegels geteld/gemeld
+- ✅ F11.3.3 — Waarschuwing wanneer budget te klein is of geen tegels binnen bereik
 
 **US-11.4 — Doelvarianten (Fase 4)**
 - ❌ F11.4.1 — Doelfunctie "max square"/clustergroei i.p.v. losse tegels

@@ -6,6 +6,7 @@ const path = require('path');
 
 const statsRoutes = require('./server/routes/stats');
 const tilesRoutes = require('./server/routes/tiles');
+const plannerRoutes = require('./server/routes/planner');
 const {
     fetchAllStravaActivities,
     readActivitiesFromCache,
@@ -27,6 +28,7 @@ const CHAINED_JOURNEYS_CACHE_FILE = path.join(__dirname, 'chained_journeys.json'
 const SID_COOKIE = 'sid';
 
 app.use(cookieParser());
+app.use(express.json());
 
 // Serve the built Vite client from 'dist' (run `pnpm build`).
 const CLIENT_DIST = path.join(__dirname, 'dist');
@@ -62,6 +64,7 @@ async function requireAuth(req, res, next) {
 // Protected API routes.
 app.use('/api/stats', requireAuth, statsRoutes);
 app.use('/api/tiles', requireAuth, tilesRoutes);
+app.use('/api/plan', requireAuth, plannerRoutes);
 
 /**
  * Redirects the user to the Strava authorization page.

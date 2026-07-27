@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass } from 'lucide-react';
-import { useActivities, useMe, useTheme, useInstallPrompt } from './hooks';
-import { logout as apiLogout } from './api/client';
+import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles } from './hooks';
+import { logout as apiLogout, postPlan } from './api/client';
+import { routeToGpx, downloadGpx } from './lib/gpx';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
+import type { LatLng, PlannerMode, TripType } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
@@ -33,6 +35,14 @@ export default function App() {
     const [activeTab, setActiveTab] = useState('filters');
     const [expanded, setExpanded] = useState(false); // mobile bottom-sheet state
 
+    // --- planner state ---
+    const plannerActive = activeTab === 'planner';
+    const [startPoint, setStartPoint] = useState<LatLng | null>(null);
+    const [showUnvisited, setShowUnvisited] = useState(true);
+    const { data: tilesData } = useVisitedTiles(plannerActive);
+    const visitedSet = useMemo(() => (tilesData ? new Set(tilesData.tiles) : null), [tilesData]);
+    const planMutation = useMutation({ mutationFn: postPlan });
+
     const filtered = useMemo(() => {
         return activities.filter((a) => {
             if (activeType !== 'All' && a.type !== activeType) return false;
@@ -47,7 +57,17 @@ export default function App() {
 
     function selectTab(key: string) {
         setActiveTab(key);
-        setExpanded(true); // opening a tab expands the sheet on mobile
+        setExpanded(true);
+    }
+
+    function handlePlan(params: { mode: PlannerMode; maxKm: number; tripType: TripType }) {
+        if (!startPoint) return;
+        planMutation.mutate({ start: startPoint, ...params });
+    }
+
+    function handleDownloadGpx() {
+        const route = planMutation.data?.route;
+        if (route) downloadGpx(routeToGpx(route.geometry.coordinates));
     }
 
     async function handleLogout() {
@@ -70,7 +90,7 @@ export default function App() {
             <div className="login-screen">
                 <div className="login-card glass">
                     <h1>Strava Activity Map</h1>
-                    <p>Bekijk je activiteiten op de kaart, met heatmap, statistieken en (binnenkort) routeplanning.</p>
+                    <p>Bekijk je activiteiten op de kaart, met heatmap, statistieken en routeplanning.</p>
                     <a className="login-btn" href="/login">
                         Login with Strava
                     </a>
@@ -81,7 +101,19 @@ export default function App() {
 
     return (
         <div className="app-shell">
-            <MapView activities={filtered} theme={theme} visibility={visibility} />
+            <MapView
+                activities={filtered}
+                theme={theme}
+                visibility={visibility}
+                planner={{
+                    active: plannerActive,
+                    start: startPoint,
+                    onSetStart: setStartPoint,
+                    routeGeometry: planMutation.data?.route ? planMutation.data.route.geometry : null,
+                    visited: visitedSet,
+                    showUnvisited,
+                }}
+            />
 
             <AppBar
                 athlete={me?.athlete}
@@ -118,7 +150,18 @@ export default function App() {
                     </>
                 )}
                 {activeTab === 'stats' && <StatsDashboard type={activeType} year={activeYear} />}
-                {activeTab === 'planner' && <Planner />}
+                {activeTab === 'planner' && (
+                    <Planner
+                        start={startPoint}
+                        isPlanning={planMutation.isPending}
+                        result={planMutation.data ?? null}
+                        error={planMutation.error ? (planMutation.error as Error).message : null}
+                        showUnvisited={showUnvisited}
+                        onToggleUnvisited={setShowUnvisited}
+                        onPlan={handlePlan}
+                        onDownloadGpx={handleDownloadGpx}
+                    />
+                )}
             </Panel>
         </div>
     );

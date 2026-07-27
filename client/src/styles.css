@@ -437,32 +437,136 @@ body {
     width: 100%;
 }
 
-/* ---------- Planner placeholder ---------- */
-.planner-empty {
-    text-align: center;
+/* ---------- Planner ---------- */
+.planner-hint {
     color: var(--muted);
-    padding: 24px 8px;
+    font-size: 13px;
+    margin: 4px 0;
+    line-height: 1.45;
 }
 
-.planner-empty h3 {
-    margin: 12px 0 6px;
-    color: var(--text);
+.planner-start {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13.5px;
+    font-weight: 600;
+    flex-wrap: wrap;
+    margin: 4px 0;
 }
 
-.planner-empty p {
-    margin: 0 0 14px;
-    font-size: 14px;
-    line-height: 1.5;
+.planner-start .planner-hint {
+    font-weight: 400;
 }
 
-.badge {
-    display: inline-block;
-    padding: 4px 12px;
-    border-radius: 999px;
+.planner-distance {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.planner-distance input[type='range'] {
+    flex: 1;
+    accent-color: var(--accent);
+}
+
+.planner-km {
+    font-weight: 700;
+    min-width: 56px;
+    text-align: right;
+}
+
+.primary-btn {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    border: none;
+    border-radius: 12px;
     background: var(--accent);
     color: var(--accent-text);
-    font-size: 12px;
+    font-size: 15px;
     font-weight: 700;
+    cursor: pointer;
+}
+
+.primary-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.secondary-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 14px;
+    border: 1px solid var(--chip-border);
+    border-radius: 10px;
+    background: var(--chip-bg);
+    color: var(--text);
+    font-weight: 600;
+    font-size: 13.5px;
+    cursor: pointer;
+}
+
+.secondary-btn:hover {
+    border-color: var(--accent);
+}
+
+.planner-result {
+    margin-top: 14px;
+}
+
+.planner-stats {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.planner-stats .stat {
+    flex: 1;
+    min-width: 80px;
+    background: var(--surface-2);
+    border-radius: 12px;
+    padding: 10px 12px;
+    text-align: center;
+}
+
+.planner-stats .stat b {
+    display: block;
+    font-size: 22px;
+    color: var(--accent);
+    line-height: 1.1;
+}
+
+.planner-stats .stat span {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.planner-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    color: #d33;
+    font-size: 13px;
+    margin-top: 10px;
+    line-height: 1.4;
+}
+
+.planner-warning {
+    color: var(--muted);
+    font-size: 12.5px;
+    margin: 6px 0 0;
+    line-height: 1.4;
+}
+
+.spin {
+    animation: spin 0.8s linear infinite;
 }
 
 /* ---------- Toast ---------- */

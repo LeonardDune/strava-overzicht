@@ -1,4 +1,12 @@
-import type { Activity, Athlete, StatsResponse, StatsInterval, TilesResponse } from '../types';
+import type {
+    Activity,
+    Athlete,
+    StatsResponse,
+    StatsInterval,
+    TilesResponse,
+    PlanRequest,
+    PlanResponse,
+} from '../types';
 
 async function getJson<T>(url: string): Promise<T> {
     const res = await fetch(url);
@@ -55,4 +63,17 @@ export function fetchStats(params: StatsParams): Promise<StatsResponse> {
 
 export function fetchTiles(zoom = 14): Promise<TilesResponse> {
     return getJson<TilesResponse>(`/api/tiles?zoom=${zoom}`);
+}
+
+export async function postPlan(req: PlanRequest): Promise<PlanResponse> {
+    const res = await fetch('/api/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(req),
+    });
+    if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `Routeplanning mislukt (${res.status}).`);
+    }
+    return res.json() as Promise<PlanResponse>;
 }

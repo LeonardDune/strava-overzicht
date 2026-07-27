@@ -55,3 +55,33 @@ export interface TilesResponse {
     count: number;
     tiles: string[];
 }
+
+export type PlannerMode = 'walk' | 'run' | 'hike' | 'cycling' | 'race' | 'mtb';
+export type TripType = 'round' | 'one-way';
+
+export interface LatLng {
+    lat: number;
+    lng: number;
+}
+
+export interface PlanRequest {
+    start: LatLng;
+    maxKm: number;
+    mode: PlannerMode;
+    tripType: TripType;
+}
+
+export interface PlanResponse {
+    route: {
+        geometry: { type: 'LineString'; coordinates: [number, number][] };
+        distanceMeters: number;
+    } | null;
+    newTiles: string[];
+    stats: {
+        distanceKm: number;
+        newTileCount: number;
+        candidateCount: number;
+        unreachableCount: number;
+    };
+    warnings: string[];
+}

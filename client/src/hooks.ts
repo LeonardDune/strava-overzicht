@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { fetchActivities, fetchMe, fetchStats, type StatsParams } from './api/client';
+import { fetchActivities, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
 
 export function useMe() {
     return useQuery({
@@ -15,6 +15,15 @@ export function useActivities(enabled: boolean) {
     return useQuery({
         queryKey: ['activities'],
         queryFn: fetchActivities,
+        enabled,
+        staleTime: 5 * 60 * 1000,
+    });
+}
+
+export function useVisitedTiles(enabled: boolean, zoom = 14) {
+    return useQuery({
+        queryKey: ['tiles', zoom],
+        queryFn: () => fetchTiles(zoom),
         enabled,
         staleTime: 5 * 60 * 1000,
     });
