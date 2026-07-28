@@ -12,6 +12,7 @@ const Z = 14; // squadrats
 const MAX_COORDS = 48; // keep ORS directions within limits
 const DETOUR_RADIUS_M = 700; // corridor half-width for candidate tiles
 const MAX_TARGET_KM = 400;
+const SNAP_RADIUS_M = 2000; // how far a waypoint may snap to the nearest road
 
 function bboxOfLatLngs(latlngs, pad = 0.01) {
     let north = -90;
@@ -75,7 +76,17 @@ router.post('/', async (req, res) => {
         const visited = visitedTiles(activities, Z, polyline.decode);
 
         // Base route through the user's waypoints (returns to start if roundTrip).
-        const base = await routing.getRoute(waypoints, profile);
+        // Generous snap radius so a click near — but not exactly on — a road still
+        // routes (Komoot-style) instead of failing.
+        let base;
+        try {
+            base = await routing.getRoute(waypoints, profile, { radiusMeters: SNAP_RADIUS_M });
+        } catch (err) {
+            if (routing.isPointNotFound(err)) {
+                return res.status(422).json({ error: routing.routingErrorMessage(err) });
+            }
+            throw err;
+        }
         let route = base;
         let insertedCount = 0;
 
@@ -125,8 +136,16 @@ router.post('/', async (req, res) => {
                     for (const t of legTiles) finalCoords.push([t.center.lng, t.center.lat]);
                     finalCoords.push(waypoints[i + 1]);
                 }
-                route = await routing.getRoute(finalCoords, profile);
-                insertedCount = chosen.length;
+                try {
+                    route = await routing.getRoute(finalCoords, profile, { radiusMeters: SNAP_RADIUS_M });
+                    insertedCount = chosen.length;
+                } catch (err) {
+                    // A squadrats detour tile turned out to be unroutable — keep the
+                    // working base route rather than failing the whole plan.
+                    route = base;
+                    insertedCount = 0;
+                    warnings.push('Sommige squadrats-omwegen waren niet bereikbaar en zijn overgeslagen.');
+                }
             } else {
                 warnings.push('Geen niet-aangetikte squadrats in een korte omweg langs deze route.');
             }
@@ -152,7 +171,8 @@ router.post('/', async (req, res) => {
     } catch (err) {
         const detail = err.response ? JSON.stringify(err.response.data) : err.message;
         console.error('Error in /api/plan:', detail);
-        res.status(502).json({ error: 'Routeplanning mislukt (routing-service).', detail });
+        const status = routing.isPointNotFound(err) ? 422 : 502;
+        res.status(status).json({ error: routing.routingErrorMessage(err), detail });
     }
 });
 
