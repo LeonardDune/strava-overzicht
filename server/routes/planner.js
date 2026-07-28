@@ -11,7 +11,7 @@ const router = express.Router();
 const Z = 14; // squadrats
 const MAX_COORDS = 48; // keep ORS directions within limits
 const DETOUR_RADIUS_M = 700; // corridor half-width for candidate tiles
-const MAX_DETOUR_KM = 100;
+const MAX_TARGET_KM = 400;
 
 function bboxOfLatLngs(latlngs, pad = 0.01) {
     let north = -90;
@@ -40,11 +40,11 @@ function newTilesOnRoute(geometry, visited) {
  *   points: [{lat,lng}, ...]   // ordered: start, vias..., end (>= 2)
  *   mode, roundTrip:boolean,
  *   squadrats:boolean,         // insert unvisited-tile detours
- *   maxDetourKm:number         // extra budget for detours (squadrats only)
+ *   targetKm:number            // aimed total distance; detours fill up to it
  * }
  */
 router.post('/', async (req, res) => {
-    const { points, mode, roundTrip, squadrats, maxDetourKm } = req.body || {};
+    const { points, mode, roundTrip, squadrats, targetKm } = req.body || {};
 
     if (!Array.isArray(points) || points.length < 2) {
         return res.status(400).json({ error: 'Kies minstens een begin- en eindpunt.' });
@@ -56,7 +56,7 @@ router.post('/', async (req, res) => {
     if (!profile) {
         return res.status(400).json({ error: `Modus '${mode}' wordt niet ondersteund (zwemmen kan niet worden gepland).` });
     }
-    const detourM = Math.min(Math.max(Number(maxDetourKm) || 0, 0), MAX_DETOUR_KM) * 1000;
+    const targetM = Math.min(Math.max(Number(targetKm) || 0, 0), MAX_TARGET_KM) * 1000;
 
     if (!routing.isConfigured()) {
         return res.status(503).json({
@@ -74,13 +74,26 @@ router.post('/', async (req, res) => {
         const activities = await readActivitiesFromCache();
         const visited = visitedTiles(activities, Z, polyline.decode);
 
-        // Base route through the user's waypoints.
-        let route = await routing.getRoute(waypoints, profile);
+        // Base route through the user's waypoints (returns to start if roundTrip).
+        const base = await routing.getRoute(waypoints, profile);
+        let route = base;
         let insertedCount = 0;
 
-        // Stap B: weave unvisited tiles that lie in a corridor along the route.
-        if (squadrats && detourM > 0) {
-            const routePath = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+        // Stap B: fill up to the target distance with unvisited tiles that lie
+        // in a corridor along the route. Detour budget = target − base length.
+        const detourBudget = squadrats ? targetM - base.distanceMeters : 0;
+        if (squadrats && detourBudget > 0) {
+            const routePath = base.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+
+            // Monotonic along-positions of the base waypoints (handles the
+            // round-trip return, whose coordinate equals the start).
+            const wpAlong = [];
+            let cursor = 0;
+            for (const w of waypoints) {
+                const r = nearestOnPath([w[1], w[0]], routePath, cursor);
+                wpAlong.push(r.along);
+                cursor = r.idx;
+            }
 
             // Candidate unvisited tiles near the route.
             const candidates = tilesInBounds(bboxOfLatLngs(routePath), Z)
@@ -88,34 +101,39 @@ router.post('/', async (req, res) => {
                 .map((t) => ({ ...t, np: nearestOnPath([t.center.lat, t.center.lng], routePath) }))
                 .filter((t) => t.np.dist <= DETOUR_RADIUS_M);
 
-            // Greedy by cheapest detour (out-and-back estimate), keep them in
-            // route order, and respect the extra-distance budget and coord cap.
+            // Greedy by cheapest detour (out-and-back estimate) within budget/cap.
             candidates.sort((a, b) => a.np.dist - b.np.dist);
             const roomForCoords = MAX_COORDS - waypoints.length;
             let spent = 0;
             const chosen = [];
             for (const t of candidates) {
                 if (chosen.length >= roomForCoords) break;
-                const cost = 2 * t.np.dist; // rough out-and-back
-                if (spent + cost > detourM) continue;
+                const cost = 2 * t.np.dist;
+                if (spent + cost > detourBudget) continue;
                 spent += cost;
                 chosen.push(t);
             }
 
             if (chosen.length > 0) {
-                // Positions of the base waypoints along the route.
-                const wpAlong = waypoints.map((w) => nearestOnPath([w[1], w[0]], routePath).along);
-                const items = [
-                    ...waypoints.map((w, i) => ({ coord: w, along: wpAlong[i], base: true })),
-                    ...chosen.map((t) => ({ coord: [t.center.lng, t.center.lat], along: t.np.along, base: false })),
-                ].sort((a, b) => a.along - b.along);
-
-                const finalCoords = items.map((it) => it.coord);
+                // Place each chosen tile into its leg (by along-position), keeping
+                // the base waypoint order — including the return-to-start.
+                const finalCoords = [waypoints[0]];
+                for (let i = 0; i < waypoints.length - 1; i++) {
+                    const legTiles = chosen
+                        .filter((t) => t.np.along >= wpAlong[i] && t.np.along < wpAlong[i + 1])
+                        .sort((a, b) => a.np.along - b.np.along);
+                    for (const t of legTiles) finalCoords.push([t.center.lng, t.center.lat]);
+                    finalCoords.push(waypoints[i + 1]);
+                }
                 route = await routing.getRoute(finalCoords, profile);
                 insertedCount = chosen.length;
             } else {
                 warnings.push('Geen niet-aangetikte squadrats in een korte omweg langs deze route.');
             }
+        } else if (squadrats && targetM > 0 && detourBudget <= 0) {
+            warnings.push(
+                `Je route door de punten is al ~${Math.round(base.distanceMeters / 1000)} km; verhoog de streefafstand voor squadrats-omwegen.`
+            );
         }
 
         const newTiles = newTilesOnRoute(route.geometry, visited);

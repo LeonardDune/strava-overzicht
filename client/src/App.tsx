@@ -78,7 +78,7 @@ export default function App() {
         });
     }
 
-    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; maxDetourKm: number }) {
+    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number }) {
         if (points.length < 2) return;
         planMutation.mutate({ points: points.map(({ lat, lng }) => ({ lat, lng })), ...params });
     }

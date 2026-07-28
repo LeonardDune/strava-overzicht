@@ -73,7 +73,7 @@ export interface PlanRequest {
     mode: PlannerMode;
     roundTrip: boolean;
     squadrats: boolean;
-    maxDetourKm: number;
+    targetKm: number;
 }
 
 export interface PlanResponse {

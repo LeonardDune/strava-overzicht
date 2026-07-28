@@ -118,19 +118,28 @@ function greedyTour(matrix, budgetMeters, tripType) {
 
 /**
  * Nearest approach of a point to a path, with the distance travelled along the
- * path to that point. Vertex-based (paths from ORS are densely sampled), which
- * is accurate enough to place squadrats detours in route order.
+ * path to that point and the vertex index. Vertex-based (paths from ORS are
+ * densely sampled), which is accurate enough to place squadrats detours in
+ * route order.
+ *
+ * `fromIdx` restricts the search to vertices at or after that index — pass the
+ * previous waypoint's index to get *monotonic* along-values, so a round trip
+ * whose return equals the start still resolves to the end of the route rather
+ * than collapsing back to along 0.
+ *
  * @param {[number,number]} point - [lat, lng]
  * @param {Array<[number,number]>} path - [[lat, lng], ...]
- * @returns {{dist:number, along:number}} metres
+ * @param {number} [fromIdx=0]
+ * @returns {{dist:number, along:number, idx:number}} metres / vertex index
  */
-function nearestOnPath(point, path) {
-    let best = { dist: Infinity, along: 0 };
+function nearestOnPath(point, path, fromIdx = 0) {
+    let best = { dist: Infinity, along: 0, idx: fromIdx };
     let cum = 0;
     for (let i = 0; i < path.length; i++) {
         if (i > 0) cum += haversineMeters(path[i - 1], path[i]);
+        if (i < fromIdx) continue;
         const d = haversineMeters(point, path[i]);
-        if (d < best.dist) best = { dist: d, along: cum };
+        if (d < best.dist) best = { dist: d, along: cum, idx: i };
     }
     return best;
 }

@@ -12,7 +12,7 @@ interface Props {
     error: string | null;
     showSquadrats: boolean;
     onToggleSquadrats: (on: boolean) => void;
-    onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; maxDetourKm: number }) => void;
+    onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number }) => void;
     onDownloadGpx: () => void;
 }
 
@@ -47,7 +47,7 @@ export default function Planner({
     const [mode, setMode] = useState<PlannerMode>('cycling');
     const [roundTrip, setRoundTrip] = useState(false);
     const [squadrats, setSquadrats] = useState(true);
-    const [maxDetourKm, setMaxDetourKm] = useState(10);
+    const [targetKm, setTargetKm] = useState(40);
 
     const canPlan = points.length >= 2 && !isPlanning;
 
@@ -122,19 +122,24 @@ export default function Planner({
                     <span>Squadrats meepakken</span>
                 </label>
                 {squadrats && (
-                    <div className="planner-distance" style={{ marginTop: 8 }}>
-                        <input
-                            type="range"
-                            min={0}
-                            max={50}
-                            step={2}
-                            value={maxDetourKm}
-                            onChange={(e) => setMaxDetourKm(Number(e.target.value))}
-                        />
-                        <span className="planner-km">+{maxDetourKm} km</span>
-                    </div>
+                    <>
+                        <div className="planner-distance" style={{ marginTop: 8 }}>
+                            <input
+                                type="range"
+                                min={5}
+                                max={200}
+                                step={5}
+                                value={targetKm}
+                                onChange={(e) => setTargetKm(Number(e.target.value))}
+                            />
+                            <span className="planner-km">{targetKm} km</span>
+                        </div>
+                        <p className="planner-hint">
+                            Streefafstand voor de hele rit. De route gaat door je punten en wordt aangevuld met
+                            squadrats-omwegen tot ongeveer deze afstand.
+                        </p>
+                    </>
                 )}
-                {squadrats && <p className="planner-hint">Extra omweg-budget om onderweg tegels mee te pakken.</p>}
             </section>
 
             <section className="panel-section">
@@ -159,7 +164,7 @@ export default function Planner({
                 <button
                     className="primary-btn"
                     disabled={!canPlan}
-                    onClick={() => onPlan({ mode, roundTrip, squadrats, maxDetourKm })}
+                    onClick={() => onPlan({ mode, roundTrip, squadrats, targetKm })}
                 >
                     {isPlanning ? <Loader2 size={16} className="spin" /> : null}
                     {isPlanning ? 'Route plannen…' : 'Plan route'}
