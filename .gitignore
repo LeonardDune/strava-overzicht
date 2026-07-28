@@ -1,6 +1,9 @@
 node_modules
 .env
+dist
 
 strava_activities.json
 chained_journeys.json
 frequent_points.json
+sessions.json
+.data

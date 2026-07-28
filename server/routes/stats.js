@@ -12,14 +12,11 @@ const router = express.Router();
 const statsCache = new NodeCache({ stdTTL: 3600 }); // Cache for 1 hour
 
 router.get('/distance', async (req, res) => {
-    const { token, interval: queryInterval, compare: queryCompare, rolling: queryRolling, type, year } = req.query;
+    const { interval: queryInterval, compare: queryCompare, rolling: queryRolling, type, year } = req.query;
     const interval = queryInterval || 'week'; // default to week
     const compare = queryCompare === 'true';
     const rolling = queryRolling === 'true';
-
-    if (!token) {
-        return res.status(401).send('Access token is required.');
-    }
+    const token = req.accessToken; // provided by requireAuth middleware
 
     try {
         let allActivities = statsCache.get('allActivities');

@@ -1,0 +1,66 @@
+import { describe, it, expect } from 'vitest';
+import polyline from '@mapbox/polyline';
+import {
+    lngLatToTile,
+    tileToBounds,
+    tileCenter,
+    polylineToTiles,
+    visitedTiles,
+    tileKey,
+} from '../shared/tiles.js';
+
+describe('lngLatToTile', () => {
+    it('computes the expected z14 tile for a known point', () => {
+        // Utrecht-ish (52.0, 5.0) at zoom 14.
+        expect(lngLatToTile(52.0, 5.0, 14)).toEqual({ x: 8419, y: 5411 });
+    });
+
+    it('round-trips: a tile centre maps back to the same tile', () => {
+        const z = 14;
+        const { x, y } = lngLatToTile(52.09, 5.12, z);
+        const c = tileCenter(x, y, z);
+        expect(lngLatToTile(c.lat, c.lng, z)).toEqual({ x, y });
+    });
+});
+
+describe('tileToBounds', () => {
+    it('produces a box that contains its own centre', () => {
+        const z = 14;
+        const { x, y } = lngLatToTile(52.09, 5.12, z);
+        const b = tileToBounds(x, y, z);
+        const c = tileCenter(x, y, z);
+        expect(c.lat).toBeLessThan(b.north);
+        expect(c.lat).toBeGreaterThan(b.south);
+        expect(c.lng).toBeGreaterThan(b.west);
+        expect(c.lng).toBeLessThan(b.east);
+    });
+});
+
+describe('polylineToTiles', () => {
+    it('deduplicates repeated points within the same tile', () => {
+        const latlngs = [[52.0, 5.0], [52.0, 5.0], [52.00001, 5.00001]];
+        const tiles = polylineToTiles(latlngs, 14);
+        expect(tiles.size).toBe(1);
+        expect(tiles.has(tileKey(8419, 5411))).toBe(true);
+    });
+});
+
+describe('visitedTiles', () => {
+    it('unions tiles across activities and reads both polyline shapes', () => {
+        const line = polyline.encode([[52.0, 5.0], [52.02, 5.05]]);
+        const activities = [
+            { polyline: line },                       // client shape
+            { map: { summary_polyline: line } },      // raw Strava shape
+            { name: 'no gps' },                        // skipped
+        ];
+        const set = visitedTiles(activities, 14, polyline.decode);
+        expect(set.size).toBeGreaterThan(0);
+        // Both activities describe the same line, so the union equals one line's tiles.
+        const single = polylineToTiles(polyline.decode(line), 14);
+        expect(set.size).toBe(single.size);
+    });
+
+    it('throws without a decode function when no global is present', () => {
+        expect(() => visitedTiles([{ polyline: 'abc' }], 14)).toThrow();
+    });
+});

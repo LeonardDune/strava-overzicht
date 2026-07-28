@@ -1,392 +1,292 @@
-# 🗂️ Project Requirements Document – Strava Map Insight App
+# 🗂️ Backlog & Roadmap — Strava Map Insight App
+
+> Dit document is de centrale backlog. Het bestaat uit twee delen:
+> - **Deel A — Roadmap**: de fasering richting een moderne PWA, inclusief de Squadrats-routeplanner. Dit is de leidende volgorde van ontwikkeling.
+> - **Deel B — Feature-backlog per epic**: de gedetailleerde epics/user stories/features met status. Dit is de "voorraadkast" waaruit fases gevuld worden.
+>
+> Statuslegenda: ✅ klaar · 🟡 deels · ❌ nog niet · 🔴 blokkerend/bug
 
 ---
 
 ## 1. Context
 
-Veel sporters gebruiken Strava om hun activiteiten te loggen, maar missen een geografisch overzicht en betekenisvolle context. Met name:
+Veel sporters gebruiken Strava om hun activiteiten te loggen, maar missen een geografisch overzicht en betekenisvolle context:
 
-- Meerdaagse routes zoals het Pieterpad worden als losse activiteiten weergegeven, zonder narratieve samenhang.
+- Meerdaagse routes (bv. het Pieterpad) worden als losse activiteiten weergegeven, zonder narratieve samenhang.
 - Gebruikers hebben geen inzicht in waar ze al zijn geweest of welke gebieden nog onontdekt zijn.
-- De standaard visualisatie van Strava is beperkt tot individuele activiteiten of algemene heatmaps, zonder interactie of personalisatie.
-
----
+- De standaardvisualisatie van Strava is beperkt, zonder interactie of personalisatie.
+- Tegel-spellen zoals **Squadrats** (zoomniveau-14-tegels) en **VeloViewer** motiveren om nieuwe gebieden te ontdekken, maar bieden geen routeplanning naar nog niet-aangetikte tegels.
 
 ## 2. Projectidee
 
-Een webapp die:
+Een (uiteindelijk installeerbare PWA-)webapp die:
 
 - Alle Strava-activiteiten van een gebruiker ophaalt via de API.
-- Deze weergeeft op een interactieve kaart.
+- Deze weergeeft op een interactieve kaart met filters, heatmap en statistieken.
 - Meerdaagse routes detecteert op basis van geografische opeenvolging.
 - Een tile-based overlay toont van waar en hoe vaak de gebruiker geweest is.
-- Uitbreidbaar is met filters, tijdslijnen, gamification en persoonlijke inzichten.
+- **Routes plant richting nog niet-aangetikte squadrats**, binnen een afstandsbudget en per verplaatsingsmodus.
+
+## 3. Huidige technische basis (as-is)
+
+| Component        | Nu                                   | Doel                                  |
+|------------------|--------------------------------------|---------------------------------------|
+| Backend          | Node.js + Express (`server.js`)      | Idem, uitgebreid met planner-service  |
+| Frontend         | Vanilla JS/HTML/CSS (`public/`)      | Vite + React + TypeScript             |
+| Kaart            | Leaflet.js (CDN)                     | Leaflet (evt. deck.gl bij >5k tracks) |
+| Grafieken        | Chart.js (CDN)                       | Chart.js via bundler                  |
+| Auth             | Strava OAuth2 (token in URL)         | OAuth2 + refresh-flow, token niet in URL |
+| Opslag           | JSON-bestanden + `node-cache`        | IndexedDB (client) / SQLite (server)  |
+| Tilesysteem      | Custom slippy-map grid (dynamisch z) | Gedeelde module, z14 (squadrats)/z17  |
+| Routing          | —                                    | OpenRouteService → later BRouter/OSRM |
+| PWA              | —                                    | Manifest + service worker + offline   |
 
 ---
 
-## 3. Technische basis
+# DEEL A — ROADMAP (twee sporen)
 
-| Component            | Technologie                 |
-|---------------------|-----------------------------|
-| Frontend            | React (Vite of Next.js)     |
-| Kaart               | Leaflet.js of deck.gl       |
-| Tilesysteem         | Custom grid, S2 of H3       |
-| Dataopslag (optie)  | IndexedDB / Serverless      |
-| Authenticatie       | Strava OAuth2               |
-| Development stack   | VS Code + Cline + Vibe      |
+Fase 0–3.5 vormden een afhankelijkheidsketen (correctheid → tile-module → React-fundament → planner) en zijn **af**. Wat resteert valt uiteen in **twee parallelle sporen** die onafhankelijk van elkaar opgepakt kunnen worden — de nummering impliceert géén strikte volgorde meer:
+
+- **🏗 Infrastructuur-spoor** — de app écht bruikbaar maken: hosten (Fase 6) en installeerbaar/offline (Fase 5). Deze horen bij elkaar: een PWA is pas volwaardig bruikbaar (installeren op je telefoon, delen naar apps) ónder HTTPS-hosting.
+- **✨ Feature-spoor** — de app slimmer/rijker maken: betere routes (Fase 4), planner-reststappen (EPIC 12 C/D), opgeslagen routes (EPIC 13), delen (EPIC 14), analyse-uitbreidingen (EPIC 6–10).
+
+De sporen zijn technisch onafhankelijk; kies op waarde.
 
 ---
 
-## 4. Backlog – Epics, User Stories en Features
+## Afgerond fundament (Fase 0–3.5)  `status: klaar`
+
+### FASE 0 — Fundament & correctheid  `status: klaar`
+Goedkoop, hoge waarde, blokkeerde al het andere. Geen framework-migratie nodig.
+
+- 🔴 **P0.1** Privacy-lek dichten: `strava_activities.json` en `frequent_points.json` (bevat thuiscoördinaten) uit git-tracking halen; adviseren over history-scrub.
+- 🔴 **P0.2** Bug in `geoDistance` (`server/utils/activityProcessing.js`): lengtegraad-term valt weg (`latlng2[1] - latlng2[1]`), moet `latlng2[1] - latlng1[1]`. Beïnvloedt alle geo-detectie.
+- 🟡 **P0.3** Dubbele `DOMContentLoaded`-handler en dubbele kaartinitialisatie in `public/script.js` samenvoegen.
+- 🟡 **P0.4** Access token uit de URL halen (naar `sessionStorage`, `history.replaceState`), zodat hij niet in history/logs/referer belandt.
+- ❌ **P0.5** Refresh-token flow (nu logt de app na ~6 uur uit). *Grotere auth-wijziging; kan doorschuiven naar begin Fase 2.*
+- ❌ **P0.6** Minimale test-harnas (Vitest) rond `aggregation.js` en `activityProcessing.js`.
+
+### FASE 1 — Gedeelde tile-module + bezochte-set server-side  `status: klaar`
+Nodig voor de planner én ruimt de heatmap op.
+
+- ✅ **P1.1** Tile-wiskunde naar gedeelde UMD-module `public/shared/tiles.js` (werkt in Node én browser, één bron).
+- ✅ **P1.2** Server-side berekening van de bezochte tegelset uit de historie, gecached (`node-cache`, invalidatie bij nieuwe activiteiten).
+- ✅ **P1.3** Endpoint `GET /api/tiles?zoom=14` (ook z17); geverifieerd: 5507 squadrats / 42618 squadratinhos uit 1382 activiteiten.
+- ✅ **P1.4** Frontend heatmap gebruikt nu de gedeelde module i.p.v. eigen kopie.
+- ✅ **P1.5** Bug: activiteiten-cachepad wees naar `server/` i.p.v. projectroot (andere caches staan daar wél); hersteld zodat caching en `/api/tiles` de bestaande data zien.
+
+### FASE 2 — Modern frontend-fundament + installeerbaarheid  `status: klaar`
+Naar voren gehaald omdat de planner-UI erom vraagt.
+
+- ✅ **P2.1** Vite + React + TypeScript; `script.js` opgesplitst in componenten (`MapView`/`MapLayers`, `Filters`, `StatsDashboard`, `Header`, `Planner`-placeholder). Backend blijft Express; build naar `dist/`, door Express geserveerd met SPA-fallback.
+- ✅ **P2.2** Data-laag met TanStack Query; typed API-client (`api/client.ts`, `hooks.ts`, `types.ts`).
+- ✅ **P2.3** Web App Manifest + icoon + themekleur `#FC4C02` → installeerbaar. (SVG-icoon; multi-res PNG's zijn nog een polish-item.)
+- ✅ **P2.4** Refresh-token flow (P0.5): httpOnly-cookie-sessie op de backend, auto-refresh van het Strava-access-token bij verlopen, token volledig weg uit URL én query. Endpoints (`/activities`, `/athlete`, `/api/stats`, `/api/tiles`) achter `requireAuth`; nieuwe `GET /api/me` en `POST /api/logout`. Frontend gate't op `/api/me` met login/logout.
+- ✅ **P2.5** Map-first app shell (glassmorphism): full-screen kaart, zwevende glass top-bar, zijpaneel op desktop / bottom-sheet op mobiel met tabs (Filters/Statistieken/Planner). Laag-toggles verhuisd naar het paneel (custom, i.p.v. Leaflet's default control), lucide-iconen, chips, thema-toggle (licht/donker, onthouden) + system-default, PWA-install-knop (`beforeinstallprompt`), safe-area insets.
+
+**Geverifieerd (Fase 2):** build + typecheck schoon; volledige stack geserveerd door Express (SPA, manifest, icon, `/api/tiles`=5507); ingelogde view in Chromium gerenderd met gemockte API — kaart, layer control, route-polylines, heatmap, chart en profiel renderen zonder app-errors.
+
+### FASE 3 — Squadrats-routeplanner (MVP)  `status: klaar`  → zie EPIC 11
+De kernnieuwe capability. Zie Deel B, EPIC 11 voor detail.
+
+- ✅ **P3.1** Niet-aangetikte-tegels-overlay (complement van bezochte set op z14, in de viewport, vanaf zoom 11).
+- ✅ **P3.2** Routing-adapter met OpenRouteService (`getIsochrone`/`getMatrix`/`getRoute`), modusprofielen; nette 503 als `ORS_API_KEY` ontbreekt.
+- ✅ **P3.3** Greedy orienteering-heuristiek binnen afstandsbudget (rondrit & enkele reis), pure & unit-getest.
+- ✅ **P3.4** Planner-UI: startpunt via kaartklik, modus, afstand-slider, rondrit/enkel; route + statistiek + waarschuwingen tonen.
+- ✅ **P3.5** GPX-export van de geplande route.
+
+**Geverifieerd (Fase 3):** pure planner-logica unit-getest (greedy, tegel-enumeratie, point-in-polygon); handler-guards (validatie + 503 zonder ORS) getest; planner-UI in Chromium met gemockte API (startpunt, plannen, route tekenen, stats, GPX-knop, 503-melding) zonder pageerrors. De echte ORS-calls vereisen jouw `ORS_API_KEY` en zijn lokaal te testen.
+
+### FASE 3.5 — Komoot-achtige waypoint-planner  `status: A+B klaar · C/D → Feature-spoor`  → zie EPIC 12
+Interactieve planner: punten plaatsen, herordenen, route ertussen, met squadrats als optioneel doel.
+
+- ✅ **P3.5a (Stap A)** Waypoint-UI: begin/eind/tussenpunten plaatsen (kaartklik), sleepbare markers, herordenen/verwijderen; route door de punten; rondrit- en squadrats-doel-toggle; GPX.
+- ✅ **P3.5b (Stap B)** Squadrats-aware: niet-aangetikte tegels in een corridor (≤700 m) langs de route invlechten tot een streefafstand; werkelijk aangedane nieuwe tegels geteld uit de route-geometrie.
+- ❌ **P3.5c (Stap C)** Rondrit met gevarieerde terugweg *(→ Feature-spoor / Fase 4)*.
+- ❌ **P3.5d (Stap D)** "Langs nieuwe wegen" o.b.v. bezoekfrequentie; vereist zelf-gehoste routing-engine *(→ Feature-spoor / Fase 4)*.
 
 ---
 
-### 🔱 EPIC 1 – Authenticatie & API-koppeling
+## 🏗 Infrastructuur-spoor
+De app van localhost af en installeerbaar maken. Fase 6 en 5 horen bij elkaar: een PWA is pas volwaardig bruikbaar onder HTTPS-hosting.
 
-#### US-1.1 – Inloggen via Strava
-*Als gebruiker wil ik kunnen inloggen met mijn Strava-account zodat mijn activiteiten opgehaald kunnen worden.*
+### FASE 6 — Deployment & hosting (van localhost af)  `status: in uitvoering`  → zie EPIC 15
+Doelplatform: **VPS met Coolify**; CI via GitHub Actions; deploy op push naar `main`. Zie `DEPLOYMENT.md`. Een PWA vervangt de frontend, niet de backend: OAuth (met `STRAVA_CLIENT_SECRET`) en de ORS-sleutel blijven server-side.
 
-**Features:**
+- 🚧 **P6.1** Backend deploy-klaar: multi-stage `Dockerfile` + `.dockerignore`; `PORT`/`REDIRECT_URI`/`DATA_DIR`/`NODE_ENV` uit environment; `GET /healthz`. **Resteert (gebruiker):** Coolify-app koppelen (repo, branch `main`, volume op `/data`, env).
+- 🚧 **P6.2** HTTPS-gereed: `trust proxy` + `secure` cookie in productie (code klaar). **Resteert (gebruiker):** domein + `REDIRECT_URI` en Strava callback-domein instellen.
+- 🚧 **P6.3** CI/CD: GitHub Actions (`.github/workflows/ci.yml`) draait typecheck+test+build op branches/PR's; Coolify deployt op push naar `main`. **Resteert (gebruiker):** Coolify auto-deploy activeren.
+- ✅ **P6.4** Persistente sessies: bestand-gebaseerde store (`sessions.json`) op het `/data`-volume met atomische flush — je blijft ingelogd na een redeploy. Caches liggen ook op het volume.
+- ❌ **P6.5** Gedeelde store (SQLite/Redis/KV) voor meerdere instances / echt serverless (Express-routes → functions). Grotere refactor.
 
-- ✅ F1.1.1 – Implementatie van OAuth2 flow met Strava
-- 🟡 F1.1.2 – Opslaan van access en refresh tokens (access token wordt gebruikt, refresh token nog niet geïmplementeerd)
-- ✅ F1.1.3 – Ophalen van atleetprofiel en tonen in UI
+### FASE 5 — Installeerbaar & offline (PWA-laag)  `status: gepland`
+Dient vooral het bekijken van kaart/historie; de planner blijft online.
 
----
-
-### 🗺 EPIC 2 – Activiteiten op kaart
-
-#### US-2.1 – Basiskaart met activiteiten
-*Als gebruiker wil ik mijn activiteiten op een kaart zien zodat ik overzicht heb waar ik ben geweest.*
-
-**Features:**
-
-- ✅ F2.1.1 – Ophalen van activiteiten via `/athlete/activities` (inclusief paginatie en caching)
-- ✅ F2.1.2 – Converteren naar GeoJSON (data wordt direct naar Leaflet-formaat geconverteerd)
-- ✅ F2.1.3 – Visualisatie op Leaflet-kaart (inclusief pop-ups met details)
-- ✅ F2.1.4 – Kleurcodering per type activiteit (lopen, fietsen, etc.)
+- ❌ **P5.1** Service worker (Workbox): app-shell cache-first, kaart-tiles stale-while-revalidate met cap.
+- ❌ **P5.2** Activiteiten in IndexedDB; "laatst gesynct"-indicator; kaart offline bruikbaar.
+- ❌ **P5.3** Background Sync voor nieuwe activiteiten.
+- ❌ **P5.4** Web Share API (deel kaart/statistiek/route → EPIC 14).
+- ❌ **P5.5** Push-notificaties (sluit aan op EPIC 6: "X jaar geleden", jubilea).
 
 ---
 
-### 🧩 EPIC 3 – Meerdaagse routes
+## ✨ Feature-spoor
+De app slimmer en rijker maken. Technisch onafhankelijk van het infra-spoor.
 
-#### US-3.1 – Groepering van meerdaagse etappes
-*Als gebruiker wil ik dat etappes die elkaar geografisch opvolgen gegroepeerd en herkenbaar worden weergegeven.*
+### FASE 4 — Planner v2 (kwaliteit & schaal)  `status: gepland`  → zie EPIC 11/12
+- ❌ **P4.1** Echte orienteering-optimalisatie (OR-Tools-microservice met drop-penalties, of GRASP/genetisch in JS).
+- ❌ **P4.2** Zelf-gehoste routing (BRouter voor fiets / OSRM / Valhalla) achter dezelfde adapter — basis voor "langs nieuwe wegen" (Stap D).
+- ❌ **P4.3** Gevarieerde rondrit-terugweg (Stap C).
+- ❌ **P4.4** Onbereikbaar-detectie (tegels zonder routeerbaar punt / water).
+- ❌ **P4.5** "Max square"/clustergroei als alternatieve doelfunctie.
+- ❌ **P4.6** Zware berekeningen (frequent points, chaining, tegels) naar een Web Worker.
 
-**Features:**
-
-- ✅ F3.1.1 – Herkenning van geografische chaining (afstand A.end ≈ B.start ≤ 500m)
-- ✅ F3.1.2 – Tijdsperiode negeren (mag maanden/jaren tussen zitten)
-- ✅ F3.1.3 – Visuele groepering (kleur/label) van gegroepeerde etappes
-- ✅ F3.1.4 – Uitsluiten van "vanuit huis" routes via clustering rond thuisadres
-- ✅ F3.1.5 – Unieke ID’s genereren voor gegroepeerde trajecten (bv. “Pieterpad”)
-
----
-
-### 🟦 EPIC 4 – Tile-overlay & heatmap
-
-#### US-4.1 – Tilesysteem met bezoekfrequentie
-*Als gebruiker wil ik een heatmap zien van bezochte gebieden zodat ik mijn exploratie kan volgen.*
-
-**Features:**
-
-- ✅ F4.1.1 – Gridgeneratie op basis van zoomniveau (quadkey/H3/custom)
-- ✅ F4.1.2 – Berekening van activiteitspresentie per tile
-- ✅ F4.1.3 – Kleurenschaal van tile (donkerder = vaker)
-- ✅ F4.1.4 – Interactieve hover: aantal bezoeken tonen
-- ✅ F4.1.5 – Automatische tile-resolutie afhankelijk van zoom
+**Verdere features** (detail in Deel B): opgeslagen routes (EPIC 13), delen/export (EPIC 14), en analyse/segmenten/fitness (EPIC 6–10).
 
 ---
 
-### 🔎 EPIC 5 – Filtering & interactie
+# DEEL B — FEATURE-BACKLOG PER EPIC
 
-#### US-5.1 – Filteren op type en tijd
-*Als gebruiker wil ik kunnen filteren op sporttype en periode zodat ik gericht kan kijken.*
+Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande epics behouden hun status.
 
-**Features:**
+### 🔱 EPIC 1 — Authenticatie & API-koppeling
+**US-1.1 — Inloggen via Strava**
+- ✅ F1.1.1 — OAuth2 flow met Strava
+- ✅ F1.1.2 — Opslaan van access/refresh tokens + auto-refresh bij verlopen (→ P2.4)
+- ✅ F1.1.3 — Ophalen van atleetprofiel en tonen in UI
+- ✅ F1.1.4 — Token niet langer via URL/query; httpOnly-cookie-sessie (→ P0.4/P2.4)
+- ✅ F1.1.5 — Uitloggen (`POST /api/logout`)
 
-- ✅ F5.1.1 – Filter op sporttype (run, ride, hike, etc.)
-- ✅ F5.1.2 – Filter op periode (jaar, maand, handmatig)
-- ❌ F5.1.3 – Tekstfilter op activiteitstitel of regio
+### 🗺 EPIC 2 — Activiteiten op kaart
+**US-2.1 — Basiskaart met activiteiten**
+- ✅ F2.1.1 — Ophalen activiteiten via `/athlete/activities` (paginatie + caching)
+- ✅ F2.1.2 — Converteren naar Leaflet-formaat
+- ✅ F2.1.3 — Visualisatie op Leaflet-kaart (incl. pop-ups)
+- ✅ F2.1.4 — Kleurcodering per type activiteit
 
----
+### 🧩 EPIC 3 — Meerdaagse routes
+**US-3.1 — Groepering van meerdaagse etappes**
+- ✅ F3.1.1 — Geografische chaining (A.end ≈ B.start ≤ 500 m)
+- ✅ F3.1.2 — Tijdsperiode negeren
+- ✅ F3.1.3 — Visuele groepering (kleur/label)
+- ✅ F3.1.4 — Uitsluiten van "vanuit huis"-routes via clustering
+- ✅ F3.1.5 — Unieke ID's per traject
+- 🔴 F3.1.6 — Afhankelijk van correcte `geoDistance` (→ P0.2)
 
-## 5. MVP-scope
+### 🟦 EPIC 4 — Tile-overlay & heatmap
+**US-4.1 — Tilesysteem met bezoekfrequentie**
+- ✅ F4.1.1 — Gridgeneratie op basis van zoomniveau
+- ✅ F4.1.2 — Berekening activiteitspresentie per tile
+- ✅ F4.1.3 — Kleurenschaal (donkerder = vaker)
+- ✅ F4.1.4 — Interactieve hover: aantal bezoeken
+- ✅ F4.1.5 — Automatische tile-resolutie o.b.v. zoom
+- ✅ F4.1.6 — Tile-logica naar gedeelde module + server-side bezochte set (→ P1.1–P1.5)
 
-De eerste release bevat:
+### 🔎 EPIC 5 — Filtering & interactie
+**US-5.1 — Filteren op type en tijd**
+- ✅ F5.1.1 — Filter op sporttype
+- ✅ F5.1.2 — Filter op periode (jaar)
+- ❌ F5.1.3 — Tekstfilter op titel of regio
 
-- ✅ EPIC 1: OAuth2-authenticatie + profiel ophalen
-- ✅ EPIC 2: Activiteiten op kaart tonen
-- ✅ EPIC 4: Tile-overlay met basiskleurfrequentie
-- ✅ EPIC 3: Basis meerdaagse routeherkenning (exclusief labeling)
+### 📊 EPIC 6 — Analyse & dashboard (uitbreiding)
+Zie ook `docs/PRD/US-1_1.md`.
+**US-6.1 — Statistische tijdlijnen** (afstand over tijd)
+- ✅ 1.1.1–1.1.5 — Afstand per week/maand/jaar, rolling average, vergelijking vorig jaar
+**US-6.2 — Tijdsbesteding**
+- ❌ 1.2.1 Tijd per sessie (gem/max/min) · ❌ 1.2.2 Totale tijd per periode · ❌ 1.2.3 Actief vs inactief
+**US-6.3 — Persoonlijke patronen**
+- ❌ 2.1 Heatmap/sessies/starttijd per weekdag · ❌ 2.2 Seizoensgebonden gedrag
+**US-6.4 — Ruimtelijke analyse**
+- ❌ 3.1 Radiussen 10/50/100 km vanaf huis, gem. afstand, verste punt · ❌ 3.2 Unieke tiles per maand, top-10, ratio herhaling vs ontdekking
+**US-6.5 — Consistentie & doelen**
+- ❌ 4.1 Streaks/kalender · ❌ 4.2 Instelbare jaardoelen + voortgang
+**US-6.6 — Vergelijkingen & trends** · **US-6.7 — Narratief & reflectie** ("X jaar geleden", jubilea → P5.5)
+**US-6.8 — Suggesties** · **US-6.9 — Beleving** (animaties)
 
----
+### 🏁 EPIC 7 — Segmentanalyse & PR-targeting
+- ❌ 9.1 PR-overzicht · ❌ 9.2 Targetbare PR's · ❌ 9.3 Segmentprogressie
 
-## 6. Uitbreidingen
+### 🧬 EPIC 8 — Fitnessanalyse & trainingsbelasting
+- ❌ 10.1 Volume · ❌ 10.2 Hartslag/zones/TRIMP · ❌ 10.3 Vermogen/FTP · ❌ 10.4 CTL/ATL/TSB · ❌ 10.5 Efficiëntie · ❌ 10.6 Lange-termijn-trends · ❌ 10.7 Creatieve inzichten
 
-# 🧭 Product Requirements Document (PRD)
-## Analyse- en Dashboardfunctionaliteit — Strava Map App
+### 🧭 EPIC 11 — Squadrats-routeplanner  `NIEUW`
+**Doel:** plan een route die zoveel mogelijk nog niet-aangetikte squadrats (z14-tegels) aandoet, binnen een afstandsbudget vanaf een startpunt, per verplaatsingsmodus. Zie technisch ontwerp `docs/technical-design.md` §Fase 3–4.
 
-### Doel
-Deze uitbreiding biedt de gebruiker diepgaande inzichten in hun sportieve gedrag, patronen en voortgang, als alternatief voor betaalde Strava-functies.
+**US-11.1 — Nog niet-aangetikte tegels tonen**
+- ✅ F11.1.1 — Bezochte z14-set bepalen uit historie (→ Fase 1)
+- ✅ F11.1.2 — Squadrats-stijl visualisatie: aangetikte tegels gevuld (territorium), lege cellen = niet-aangetikt, met raster. z14 indigo, vanaf zoom 11.
+- ✅ F11.1.3 — Squadratinhos (z17) als fijnere laag (teal), vanaf zoom 14 — naar voren gehaald uit Fase 4.
+- ✅ F11.1.4 — Focus-modus: in de Planner worden heatmap verborgen en routelijnen sterk vervaagd, zodat de squadrats + geplande route de show stelen.
 
----
+**US-11.2 — Route plannen op afstandsbudget**
+*Als gebruiker wil ik een startpunt, max. km en modus opgeven en een route krijgen die zoveel mogelijk nieuwe squadrats pakt.*
+- ✅ F11.2.1 — Invoer: startpunt (klik op kaart), afstand-slider, modus, rondrit of enkele reis
+- ✅ F11.2.2 — Bereik bepalen via isochroon (met bounding-box-fallback; budget, resp. budget/2 bij rondrit)
+- ✅ F11.2.3 — Kandidaattegels = niet-aangetikt ∩ bereikbaar per modus (gecapt op 48 dichtstbijzijnde)
+- ✅ F11.2.4 — Orienteering-optimalisatie: greedy, maximaliseer nieuwe tegels binnen budget (OR-Tools = Fase 4)
+- ✅ F11.2.5 — Route snappen op wegennet en tekenen; statistiek tonen (km, #nieuwe tegels, #onbereikbaar)
+- ✅ F11.2.6 — GPX-export
 
-## 📊 EPIC 1 — Statistische Tijdlijnen
+**US-11.3 — Haalbaarheid & modus**
+- ✅ F11.3.1 — Modusprofielen (voet/fiets) op routing-engine
+- ✅ F11.3.2 — Zwemmen uitgesloten (geen routeerbaar netwerk); onbereikbare tegels geteld/gemeld
+- ✅ F11.3.3 — Waarschuwing wanneer budget te klein is of geen tegels binnen bereik
 
-### 1.1 User Story
-**Als gebruiker wil ik mijn afstand over tijd zien, zodat ik mijn voortgang kan volgen.**
+**US-11.4 — Doelvarianten (Fase 4)**
+- ❌ F11.4.1 — Doelfunctie "max square"/clustergroei i.p.v. losse tegels
+- ❌ F11.4.2 — Voorkeur voor aaneengesloten tegels (minder versnippering)
 
-- ✅ **1.1.1 Grafiek van afstand per week:** Geïmplementeerd als staafdiagram.
-- ✅ **1.1.2 Grafiek van afstand per maand:** Geïmplementeerd als staafdiagram.
-- ✅ **1.1.3 Grafiek van afstand per jaar:** Geïmplementeerd als staafdiagram.
-- ✅ **1.1.4 Rolling average lijn over 4 weken:** Geïmplementeerd als lijn over de staven, alleen beschikbaar in week-weergave.
-- ✅ **1.1.5 Vergelijking met voorgaand jaar (overlay):** Geïmplementeerd. Alleen beschikbaar wanneer een specifiek jaar is geselecteerd in de hoofdfilters. Toont data van het voorgaande jaar als een tweede staaf voor directe vergelijking.
-- ✅ **Bonus:** De filters voor jaartal en activiteitstype worden nu ook toegepast op de grafiek, waardoor de data consistent is met de kaart.
-- ✅ **Bonus:** Caching-probleem opgelost, waardoor de API-calls naar Strava drastisch zijn verminderd en de applicatie sneller laadt.
+### 🧭 EPIC 12 — Komoot-achtige waypoint-planner  `NIEUW`
+**Doel:** interactieve routeplanning zoals Komoot: punten plaatsen, herordenen, en de route ertussen kiezen — met squadrats als optioneel doel. Vervangt het "druk-op-de-knop"-model van EPIC 11.
 
-### 1.2 User Story
-**Als gebruiker wil ik weten hoeveel tijd ik besteed aan mijn activiteiten.**
+**US-12.1 — Waypoints (Stap A)**
+*Als gebruiker wil ik begin, eind en tussenpunten plaatsen en de route ertussen krijgen.*
+- ✅ F12.1.1 — Punten plaatsen door op de kaart te klikken (eerste = start, laatste = eind, rest = tussenpunt)
+- ✅ F12.1.2 — Sleepbare markers om een punt te verplaatsen
+- ✅ F12.1.3 — Punten herordenen (omhoog/omlaag) en verwijderen in het paneel
+- ✅ F12.1.4 — Route door de punten in volgorde (ORS)
+- ✅ F12.1.5 — Rondrit-optie (terug naar start; gevarieerde terugweg = Stap C)
+- ✅ F12.1.6 — Squadrats-doel aan/uit
+- ✅ F12.1.7 — GPX-export van de route
 
-- 1.2.1 Tijd per sessie (gemiddeld, max, min)  
-- 1.2.2 Totale tijd per week, maand, jaar  
-- 1.2.3 Verdeling actieve vs inactieve dagen per week
+**US-12.2 — Squadrats-aware (Stap B)**
+- ✅ F12.2.1 — Niet-aangetikte tegels in een corridor langs de route detecteren
+- ✅ F12.2.2 — Tegels als extra via-punten invlechten in routevolgorde, binnen een detour-budget
+- ✅ F12.2.3 — Werkelijk aangedane nieuwe squadrats tellen uit de definitieve route-geometrie
 
----
+**US-12.3 — Gevarieerde rondrit (Stap C)**
+- ❌ F12.3.1 — Terugweg die de heenweg zo min mogelijk overlapt (avoid-areas of lus-algoritme)
 
-## 🧠 EPIC 2 — Persoonlijke Patronen
+**US-12.4 — Nieuw terrein (Stap D)**
+- ❌ F12.4.1 — Routeren met voorkeur voor wegen met lage bezoekfrequentie. Vereist zelf-gehoste routing-engine (BRouter/Valhalla) met heatmap-gewichten. *Bewust uitgesteld.*
 
-### 2.1 User Story
-**Als gebruiker wil ik zien op welke dagen van de week ik het actiefst ben.**
+### 💾 EPIC 13 — Opgeslagen routes  `NIEUW`
+**Doel:** geplande routes bewaren, terugvinden en opnieuw openen.
+- ❌ F13.1 — Route opslaan met naam, afstand, modus, datum, waypoints en geometrie
+- ❌ F13.2 — Lijst met opgeslagen routes; openen (terug op de kaart), hernoemen, verwijderen
+- ❌ F13.3 — Opslag-strategie: client-side (IndexedDB, werkt offline) als MVP; server-side (per atleet, DB) zodra gehost — sluit aan op Fase 6
+- ❌ F13.4 — Opnieuw plannen/aanpassen vanaf een opgeslagen route
 
-- 2.1.1 Heatmap per weekdag  
-- 2.1.2 Aantal sessies per weekdag  
-- 2.1.3 Gemiddelde starttijd per dag
+### 📤 EPIC 14 — Delen & export  `NIEUW`
+**Doel:** een geplande route uit de app krijgen naar Komoot/Strava/Garmin/horloge.
+*Realiteit: de meeste platforms bieden geen open API om een route aan te maken. GPX + share-sheet is de universele weg.*
+- ❌ F14.1 — GPX-export (✅ al aanwezig in de planner) hergebruiken als deelbron
+- ❌ F14.2 — Web Share API (`navigator.share` met GPX-bestand): op mobiel delen naar élke app die GPX accepteert (Komoot, Garmin Connect, …) — de universele oplossing
+- ❌ F14.3 — Strava: **geen** API om routes aan te maken (Routes-API is alleen-lezen) → alleen handmatige GPX-import; in UI zo communiceren
+- ❌ F14.4 — Komoot: geen openbare create-tour API → alleen GPX-import
+- ❌ F14.5 — Garmin: Courses-API kan een course naar Garmin Connect pushen, maar vereist toelating tot Garmin's developer-programma + OAuth — aparte, grotere integratie
+- ❌ F14.6 — Deel-links/afbeelding van een route (optioneel)
 
-### 2.2 User Story
-**Als gebruiker wil ik mijn seizoensgebonden gedrag analyseren.**
-
-- 2.2.1 Grafiek per seizoen  
-- 2.2.2 Tile-kleur per seizoen  
-- 2.2.3 Correlatie met temperatuur (optioneel)
-
----
-
-## 🗺 EPIC 3 — Ruimtelijke Analyse & Exploratie
-
-### 3.1 User Story
-**Als gebruiker wil ik zien hoe ver ik me vanaf huis begeef.**
-
-- 3.1.1 Radiussen van 10km, 50km, 100km om thuislocatie  
-- 3.1.2 Gemiddelde afstand vanaf thuis per activiteit  
-- 3.1.3 Meest verre punt ooit bereikt
-
-### 3.2 User Story
-**Als gebruiker wil ik mijn bezochte gebieden zien.**
-
-- 3.2.1 Tile-overlay van bezochte gebieden  
-- 3.2.2 Aantal unieke tiles per maand  
-- 3.2.3 Top 10 meest bezochte tiles  
-- 3.2.4 Ratio herhaling vs ontdekking
-
----
-
-## 📌 EPIC 4 — Consistentie & Doelgerichtheid
-
-### 4.1 User Story
-**Als gebruiker wil ik weten of ik consistent bezig ben.**
-
-- 4.1.1 Aantal actieve weken op rij  
-- 4.1.2 Langste streak  
-- 4.1.3 Kalenderweergave met actieve dagen
-
-### 4.2 User Story
-**Als gebruiker wil ik mijn doelen en progressie volgen.**
-
-- 4.2.1 Instelbare jaardoelen (afstand/tijd)  
-- 4.2.2 Voortgangsbalken per doel  
-- 4.2.3 “Op schema / achter / voor” melding
-
----
-
-## 🔁 EPIC 5 — Vergelijkingen en Trends
-
-### 5.1 User Story
-**Als gebruiker wil ik verschillende jaren kunnen vergelijken.**
-
-- 5.1.1 Vergelijking km per maand over jaren  
-- 5.1.2 Verschillen in gemiddeld tempo  
-- 5.1.3 Tempo-over-tijd grafieken
-
-### 5.2 User Story
-**Als gebruiker wil ik inzicht in mijn activiteitentypes.**
-
-- 5.2.1 Verdeling lopen / fietsen / wandelen  
-- 5.2.2 Tijd en afstand per type  
-- 5.2.3 Frequente wissels tussen types markeren
-
----
-
-## ✨ EPIC 6 — Narratief en Reflectie
-
-### 6.1 User Story
-**Als gebruiker wil ik mijn sportieve hoogtepunten zien.**
-
-- 6.1.1 Langste afstand ooit  
-- 6.1.2 Grootste hoogtemeters  
-- 6.1.3 Langste sessie per type
-
-### 6.2 User Story
-**Als gebruiker wil ik persoonlijke herinneringen krijgen.**
-
-- 6.2.1 “Vandaag X jaar geleden”-notificaties  
-- 6.2.2 Herinnering aan start van bekende routes  
-- 6.2.3 Jubilea (100e activiteit, 1000e km, etc.)
+### ☁️ EPIC 15 — Deployment & hosting  `NIEUW`  → zie Fase 6
+**Doel:** van localhost af, onder HTTPS, met blijvende opslag. Zie Fase 6 (P6.1–P6.4) voor de stappen en afwegingen (eigen server hosten vs. echt serverless).
 
 ---
 
-## 🧭 EPIC 7 — Suggesties & Slimme Analyse
+## 4. MVP-historie (reeds gerealiseerd)
+- ✅ EPIC 1 (OAuth + profiel) · ✅ EPIC 2 (kaart) · ✅ EPIC 3 (meerdaagse routes) · ✅ EPIC 4 (heatmap) · ✅ EPIC 5 (filters, m.u.v. tekstfilter) · ✅ EPIC 6 US-6.1 (afstand-tijdlijnen)
 
-### 7.1 User Story
-**Als gebruiker wil ik slimme suggesties krijgen voor nieuwe routes.**
-
-- 7.1.1 Detectie van frequent gebruikte routes  
-- 7.1.2 Suggestie voor onontdekte tiles  
-- 7.1.3 “Probeer deze uitbreiding van je standaardrondje”
-
-### 7.2 User Story
-**Als gebruiker wil ik voorspellingen en tips krijgen.**
-
-- 7.2.1 Voorspelling afstand deze maand o.b.v. vorige  
-- 7.2.2 Suggestie voor opbouw na rustperiode  
-- 7.2.3 Detectie van blessuregevoelige periodes
-
----
-
-## 🎥 EPIC 8 — Visualisatie & Beleving
-
-### 8.1 User Story
-**Als gebruiker wil ik mijn geschiedenis visueel beleven.**
-
-- 8.1.1 Animatie van tile-overlay per jaar  
-- 8.1.2 Route-animatie (stippende lijn over tijd)  
-- 8.1.3 Muzikale weergave: toonhoogte per km/week
-
----
-
-# 📋 Backlog — Segmentanalyse & Fitnessanalyse (Strava Map App)
-
----
-
-## 🏁 EPIC 9 — Segmentanalyse & PR-targeting
-
-### 9.1 User Story – PR-overzicht
-**Als gebruiker wil ik een overzicht van mijn segment-PR’s met details, zodat ik strategisch mijn prestaties kan verbeteren.**
-
-- 9.1.1 Toon lijst met alle segmenten waarop ik een PR heb
-- 9.1.2 Toon datum waarop PR is behaald
-- 9.1.3 Toon aantal pogingen per segment
-- 9.1.4 Toon mijn positie in de KOM-ranking per segment
-- 9.1.5 Toon tijdsverschil tot de KOM of volgende positie
-- 9.1.6 Voeg sorteeropties toe:
-  - op aantal pogingen (aflopend)
-  - op PR-datum (oudste eerst)
-  - op frequentie van bezoek aan het segment
-
-### 9.2 User Story – Targetbare PR’s
-**Als gebruiker wil ik snel zien welke oude PR's ik opnieuw zou kunnen aanvallen.**
-
-- 9.2.1 Detecteer PR’s ouder dan X maanden
-- 9.2.2 Detecteer of ik recent vaak over het segment ben gegaan
-- 9.2.3 Markeer segmenten die voldoen aan beide condities als “targetable”
-- 9.2.4 Toon lijst van “targetable PR’s”
-- 9.2.5 Koppeling naar bijbehorende activiteiten
-- 9.2.6 Mogelijkheid om segmenten te "markeren als doel"
-
-### 9.3 User Story – Segmentprogressie
-**Als gebruiker wil ik zien hoe mijn prestaties op segmenten zich ontwikkelen.**
-
-- 9.3.1 Genereer tijdreeks van pogingen per segment
-- 9.3.2 Grafiek met PR-tijd versus datum
-- 9.3.3 Toon optioneel metadata: gebruikte fiets/schoenen, gevoel, notities
-
----
-
-## 🧬 EPIC 10 — Fitnessanalyse & Trainingsbelasting
-
-### 10.1 User Story – Basisdata over tijd
-**Als gebruiker wil ik mijn trainingsvolume kunnen volgen over weken, maanden en jaren.**
-
-- 10.1.1 Toon km per week/maand/jaar
-- 10.1.2 Toon duur per week/maand/jaar
-- 10.1.3 Toon aantal activiteiten per type (lopen/fietsen/etc.)
-
-### 10.2 User Story – Hartslaganalyse (indien beschikbaar)
-**Als gebruiker wil ik zien hoe mijn hartslag zich ontwikkelt om mijn cardiovasculaire belasting te volgen.**
-
-- 10.2.1 Gemiddelde/max hartslag per activiteit
-- 10.2.2 Tijd in hartslagzones (indien zones ingesteld)
-- 10.2.3 TRIMP-achtige trainingsbelasting score
-- 10.2.4 Detectie van hartslagdrift (efficiëntieverlies bij duurlopen)
-- 10.2.5 Grafiek hartslagbelasting per week
-
-### 10.3 User Story – Vermogensanalyse (indien powermeter)
-**Als fietser wil ik mijn vermogen kunnen analyseren zodat ik mijn output kan optimaliseren.**
-
-- 10.3.1 Toon power duration curve (5s – 60min)
-- 10.3.2 Schat FTP op basis van max 20-min vermogen
-- 10.3.3 Genereer vermogen-gewichtsverhouding over tijd
-- 10.3.4 Efficiëntie-index: vermogen t.o.v. hartslag
-
-### 10.4 User Story – Trainingsbelasting en herstel
-**Als gebruiker wil ik zien hoe zwaar mijn trainingen zijn en of ik voldoende herstel neem.**
-
-- 10.4.1 TRIMP- of TSS-benadering via afstand en intensiteit
-- 10.4.2 Sessie-RPE optie (manueel)
-- 10.4.3 Grafiek met CTL / ATL / TSB (fitness, fatigue, form)
-- 10.4.4 Kalenderweergave van zware weken
-
-### 10.5 User Story – Efficiëntie & tempo-indicatoren
-**Als loper of fietser wil ik weten hoe efficiënt ik beweeg bij verschillende omstandigheden.**
-
-- 10.5.1 Gemiddeld tempo per hartslagzone
-- 10.5.2 Analyse stijgingspercentage vs tempo
-- 10.5.3 Cadans-analyse (lopen)
-- 10.5.4 Berekening energieverbruik (geschat)
-
-### 10.6 User Story – Lange termijn trends
-**Als gebruiker wil ik trends over jaren zien om progressie of plateaus te herkennen.**
-
-- 10.6.1 Jaarlijkse progressie in PR’s, max vermogen, max HR, etc.
-- 10.6.2 Detectie van stagnatie (geen vooruitgang over 3-6 maanden)
-- 10.6.3 Highlight maanden met uitzonderlijke prestaties
-
-### 10.7 User Story – Creatieve inzichten
-**Als gebruiker wil ik nieuwe inzichten uit mijn data halen die ik anders over het hoofd zie.**
-
-- 10.7.1 Polarisatie-analyse (rustig vs intensief %)
-- 10.7.2 “Zwaarste trainingen ooit” op basis van gecombineerde metrics
-- 10.7.3 Trainingen clusteren op patroon
-- 10.7.4 Heatmaps van intensiteit over routes (bv. hartslagkleur op segment)
-
-
-
-## ✅ MVP Feature Suggestie
-
-**Selectie voor eerste release:**
-
-- 1.1.1 Grafiek van afstand per week  
-- 1.2.2 Totale tijd per maand  
-- 2.1.1 Heatmap per weekdag  
-- 3.2.1 Tile-overlay met kleur op intensiteit  
-- 4.2.1 Instelbare jaardoelen  
-- 5.2.1 Verdeling activiteitentypes  
-- 6.1.1 Langste rit ooit
-
----
-
-## Toekomstige uitbreidingsopties
+## 5. Toekomstige uitbreidingsopties
 - Integratie met weerdata en gevoelstemperatuur
-- Export als PDF of afbeelding
-- Upload naar Mastodon / social media
+- Export als PDF of afbeelding · Upload naar Mastodon / social media
 - AI-commentaar op voortgang
+- Integratie/afstemming met officiële Squadrats-data (indien API beschikbaar)

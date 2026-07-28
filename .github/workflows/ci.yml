@@ -1,0 +1,38 @@
+name: CI
+
+# Continuous integration only. Deployment is handled by Coolify, which builds
+# and deploys on push to `main`. Keep `main` green by merging via PRs that pass.
+#
+# Branching model (zie DEPLOYMENT.md):
+#   feature-subbranch -> epic/fase-branch -> main (productie)
+# CI draait op elke push (behalve main) en op elke PR (naar epic/fase óf main),
+# zodat zowel de feature->epic als de epic->main merge groen getest wordt.
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build

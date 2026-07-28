@@ -1,27 +1,81 @@
 require('dotenv').config();
 const express = require('express');
-const axios = require('axios');
+const cookieParser = require('cookie-parser');
 const fs = require('fs/promises');
 const path = require('path');
 
 const statsRoutes = require('./server/routes/stats');
-const { fetchAllStravaActivities, readActivitiesFromCache, writeActivitiesToCache } = require('./server/services/strava');
+const tilesRoutes = require('./server/routes/tiles');
+const plannerRoutes = require('./server/routes/planner');
+const {
+    fetchAllStravaActivities,
+    readActivitiesFromCache,
+    writeActivitiesToCache,
+    exchangeCodeForToken,
+    refreshAccessToken,
+    fetchAthlete,
+} = require('./server/services/strava');
+const { createSession, getSession, updateSession, deleteSession, isExpired } = require('./server/services/session');
 const { identifyFrequentPoints, markHomeBasedCircularActivities, markCommuteActivities, chainActivities, geoDistance, roundCoords } = require('./server/utils/activityProcessing');
 
 const app = express();
-const port = 3000;
+const port = process.env.PORT || 3000;
+const isProd = process.env.NODE_ENV === 'production';
+
+// Behind Coolify/Traefik the app is proxied and TLS-terminated; trust the proxy
+// so secure cookies and req.secure work.
+if (isProd) app.set('trust proxy', 1);
 
 const STRAVA_CLIENT_ID = process.env.STRAVA_CLIENT_ID;
-const STRAVA_CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET;
-const REDIRECT_URI = `http://localhost:${port}/redirect`;
-const FREQUENT_POINTS_CACHE_FILE = path.join(__dirname, 'frequent_points.json');
-const CHAINED_JOURNEYS_CACHE_FILE = path.join(__dirname, 'chained_journeys.json'); // New cache file
+// Overridable for hosting: set REDIRECT_URI=https://<domain>/redirect in prod.
+const REDIRECT_URI = process.env.REDIRECT_URI || `http://localhost:${port}/redirect`;
+// Writable data dir for the JSON caches (mount a persistent volume in prod).
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+const FREQUENT_POINTS_CACHE_FILE = path.join(DATA_DIR, 'frequent_points.json');
+const CHAINED_JOURNEYS_CACHE_FILE = path.join(DATA_DIR, 'chained_journeys.json');
+const SID_COOKIE = 'sid';
 
-// Serve static files from the 'public' directory
-app.use(express.static('public'));
+app.use(cookieParser());
+app.use(express.json());
 
-// Use stats routes
-app.use('/api/stats', statsRoutes);
+// Health check for Coolify / load balancers.
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+// Serve the built Vite client from 'dist' (run `pnpm build`).
+const CLIENT_DIST = path.join(__dirname, 'dist');
+app.use(express.static(CLIENT_DIST));
+
+/**
+ * Auth middleware. Reads the session from the httpOnly cookie, transparently
+ * refreshes the Strava access token when it is (nearly) expired, and exposes a
+ * valid token as req.accessToken. Responds 401 when there is no usable session.
+ */
+async function requireAuth(req, res, next) {
+    const sid = req.cookies[SID_COOKIE];
+    const session = getSession(sid);
+    if (!session) {
+        return res.status(401).json({ error: 'Not authenticated' });
+    }
+    try {
+        if (isExpired(session.expires_at)) {
+            const refreshed = await refreshAccessToken(session.refresh_token);
+            updateSession(sid, refreshed);
+            req.accessToken = refreshed.access_token;
+        } else {
+            req.accessToken = session.access_token;
+        }
+        req.sessionId = sid;
+        next();
+    } catch (err) {
+        console.error('Token refresh failed:', err.response ? err.response.data : err.message);
+        return res.status(401).json({ error: 'Session expired, please log in again.' });
+    }
+}
+
+// Protected API routes.
+app.use('/api/stats', requireAuth, statsRoutes);
+app.use('/api/tiles', requireAuth, tilesRoutes);
+app.use('/api/plan', requireAuth, plannerRoutes);
 
 /**
  * Redirects the user to the Strava authorization page.
@@ -32,7 +86,9 @@ app.get('/login', (req, res) => {
 });
 
 /**
- * Handles the redirect from Strava after authorization.
+ * Handles the redirect from Strava after authorization. Exchanges the code for
+ * tokens, stores them in a server-side session, and sets an httpOnly cookie.
+ * No token is ever placed in the URL.
  */
 app.get('/redirect', async (req, res) => {
     const { code, error } = req.query;
@@ -40,27 +96,44 @@ app.get('/redirect', async (req, res) => {
         return res.send('An error occurred during authentication.');
     }
     try {
-        const response = await axios.post('https://www.strava.com/oauth/token', {
-            client_id: STRAVA_CLIENT_ID,
-            client_secret: STRAVA_CLIENT_SECRET,
-            code: code,
-            grant_type: 'authorization_code',
+        const tokens = await exchangeCodeForToken(code);
+        const sid = createSession(tokens);
+        res.cookie(SID_COOKIE, sid, {
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: isProd, // HTTPS-only cookie in production
+            maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
         });
-        res.redirect(`/?token=${response.data.access_token}`);
+        res.redirect('/');
     } catch (err) {
         console.error('Error exchanging auth code:', err.response ? err.response.data : err.message);
         res.send('Failed to authenticate with Strava.');
     }
 });
 
+/** Returns the current auth state and athlete profile, or 401 when logged out. */
+app.get('/api/me', requireAuth, async (req, res) => {
+    try {
+        const athlete = await fetchAthlete(req.accessToken);
+        res.json({ authenticated: true, athlete });
+    } catch (err) {
+        console.error('Error fetching athlete profile:', err.response ? err.response.data : err.message);
+        res.status(500).json({ error: 'Failed to fetch athlete profile.' });
+    }
+});
+
+/** Logs out: clears the server-side session and the cookie. */
+app.post('/api/logout', (req, res) => {
+    deleteSession(req.cookies[SID_COOKIE]);
+    res.clearCookie(SID_COOKIE);
+    res.json({ authenticated: false });
+});
+
 /**
  * Serves activities from cache or fetches them from Strava.
  */
-app.get('/activities', async (req, res) => {
-    const { token } = req.query;
-    if (!token) {
-        return res.status(401).send('Access token is required.');
-    }
+app.get('/activities', requireAuth, async (req, res) => {
+    const token = req.accessToken;
 
     try {
         let cachedActivities = await readActivitiesFromCache();
@@ -78,6 +151,7 @@ app.get('/activities', async (req, res) => {
             const uniqueActivities = Array.from(new Map(combinedActivities.map(act => [act.id, act])).values());
             await writeActivitiesToCache(uniqueActivities);
             cachedActivities = uniqueActivities;
+            tilesRoutes.invalidateCache(); // visited-tile set changed
         }
 
         // --- Point Identification and Activity Marking ---
@@ -134,21 +208,19 @@ app.get('/activities', async (req, res) => {
 /**
  * Fetches the authenticated athlete's profile from the Strava API.
  */
-app.get('/athlete', async (req, res) => {
-    const { token } = req.query;
-    if (!token) {
-        return res.status(401).send('Access token is required.');
-    }
-
+app.get('/athlete', requireAuth, async (req, res) => {
     try {
-        const response = await axios.get('https://www.strava.com/api/v3/athlete', {
-            headers: { Authorization: `Bearer ${token}` },
-        });
-        res.json(response.data);
+        const athlete = await fetchAthlete(req.accessToken);
+        res.json(athlete);
     } catch (err) {
         console.error('Error fetching athlete profile:', err.response ? err.response.data : err.message);
         res.status(500).send('Failed to fetch athlete profile.');
     }
+});
+
+// SPA fallback: serve the client for any non-API GET route.
+app.get('*', (req, res) => {
+    res.sendFile(path.join(CLIENT_DIST, 'index.html'));
 });
 
 app.listen(port, () => {

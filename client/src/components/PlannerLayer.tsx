@@ -1,0 +1,144 @@
+import { useEffect, useRef } from 'react';
+import { useMap, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
+import type { LatLng, Waypoint } from '../types';
+
+interface Props {
+    active: boolean;
+    points: Waypoint[];
+    onAddPoint: (p: LatLng) => void;
+    onUpdatePoint: (id: string, p: LatLng) => void;
+    routeGeometry: { coordinates: [number, number][] } | null;
+}
+
+const PLAN = '#ff2d95'; // route: magenta
+const ARROWS = 10;
+
+function bearing(a: [number, number], b: [number, number]): number {
+    const φ1 = (a[0] * Math.PI) / 180;
+    const φ2 = (b[0] * Math.PI) / 180;
+    const Δλ = ((b[1] - a[1]) * Math.PI) / 180;
+    const y = Math.sin(Δλ) * Math.cos(φ2);
+    const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+    return (Math.atan2(y, x) * 180) / Math.PI;
+}
+
+function segMeters(a: [number, number], b: [number, number]): number {
+    const R = 6371e3;
+    const φ1 = (a[0] * Math.PI) / 180;
+    const φ2 = (b[0] * Math.PI) / 180;
+    const dφ = ((b[0] - a[0]) * Math.PI) / 180;
+    const dλ = ((b[1] - a[1]) * Math.PI) / 180;
+    const h = Math.sin(dφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(dλ / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function arrowIcon(deg: number): L.DivIcon {
+    return L.divIcon({
+        className: 'route-arrow',
+        html: `<svg width="18" height="18" viewBox="0 0 16 16" style="transform:rotate(${deg}deg)"><path d="M8 1 L13 13 L8 10 L3 13 Z" fill="${PLAN}" stroke="#fff" stroke-width="1.5"/></svg>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+    });
+}
+
+function wpIcon(label: string, color: string): L.DivIcon {
+    return L.divIcon({
+        className: 'wp-marker',
+        html: `<div class="wp-pin" style="background:${color}">${label}</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+    });
+}
+
+/** Renders draggable waypoint markers (Start/Via/Eind) and the planned route
+ * with direction arrows; clicking the map adds a waypoint while active. */
+export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint, routeGeometry }: Props) {
+    const map = useMap();
+    const markersRef = useRef<L.LayerGroup | null>(null);
+    const routeRef = useRef<L.LayerGroup | null>(null);
+
+    // Keep latest callbacks/flags in refs so the marker/click effects don't
+    // rebuild on every parent render (which would fight with dragging).
+    const activeRef = useRef(active);
+    activeRef.current = active;
+    const addRef = useRef(onAddPoint);
+    addRef.current = onAddPoint;
+    const updRef = useRef(onUpdatePoint);
+    updRef.current = onUpdatePoint;
+
+    useEffect(() => {
+        const m = L.layerGroup().addTo(map);
+        const r = L.layerGroup().addTo(map);
+        markersRef.current = m;
+        routeRef.current = r;
+        return () => {
+            [m, r].forEach((g) => {
+                g.clearLayers();
+                map.removeLayer(g);
+            });
+        };
+    }, [map]);
+
+    useMapEvents({
+        click(e) {
+            if (activeRef.current) addRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+        },
+    });
+
+    // Draggable waypoint markers.
+    useEffect(() => {
+        const g = markersRef.current;
+        if (!g) return;
+        g.clearLayers();
+        const last = points.length - 1;
+        points.forEach((p, i) => {
+            const isStart = i === 0;
+            const isEnd = i === last && points.length > 1;
+            const label = isStart ? 'S' : isEnd ? 'E' : String(i);
+            const color = isStart ? '#16a34a' : isEnd ? '#dc2626' : '#475569';
+            const marker = L.marker([p.lat, p.lng], { icon: wpIcon(label, color), draggable: true, keyboard: false });
+            marker.on('dragend', () => {
+                const ll = marker.getLatLng();
+                updRef.current(p.id, { lat: ll.lat, lng: ll.lng });
+            });
+            marker.addTo(g);
+        });
+    }, [points]);
+
+    // Planned route + direction arrows.
+    useEffect(() => {
+        const g = routeRef.current;
+        if (!g) return;
+        g.clearLayers();
+        if (!routeGeometry) return;
+
+        const latlngs = routeGeometry.coordinates.map(([lng, lat]) => [lat, lng]) as [number, number][];
+        L.polyline(latlngs, { color: '#ffffff', weight: 8, opacity: 0.9 }).addTo(g);
+        L.polyline(latlngs, { color: PLAN, weight: 4, opacity: 1 }).addTo(g);
+
+        const segs = latlngs.slice(1).map((p, i) => segMeters(latlngs[i], p));
+        const total = segs.reduce((s, d) => s + d, 0);
+        if (total > 0) {
+            for (let k = 1; k <= ARROWS; k++) {
+                const target = (total * k) / (ARROWS + 1);
+                let acc = 0;
+                let idx = 0;
+                while (idx < segs.length && acc + segs[idx] < target) acc += segs[idx++];
+                if (idx >= segs.length) break;
+                const a = latlngs[idx];
+                const b = latlngs[idx + 1];
+                const t = (target - acc) / segs[idx];
+                const pos: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+                L.marker(pos, { icon: arrowIcon(bearing(a, b)), interactive: false, keyboard: false }).addTo(g);
+            }
+        }
+
+        if (latlngs.length > 0) {
+            map.fitBounds(latlngs as L.LatLngBoundsExpression, { padding: [60, 60] });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [routeGeometry]);
+
+    return null;
+}
