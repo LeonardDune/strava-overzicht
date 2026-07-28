@@ -248,6 +248,7 @@ Zie ook `docs/PRD/US-1_1.md`.
 - ✅ F12.1.5 — Rondrit-optie (terug naar start; gevarieerde terugweg = Stap C)
 - ✅ F12.1.6 — Squadrats-doel aan/uit
 - ✅ F12.1.7 — GPX-export van de route
+- ✅ F12.1.8 — Thuislocatie (instelbaar, localStorage per device) + huidige GPS-locatie als snelknop-startpunt; kaart opent gecentreerd op GPS (fallback thuis) op zoom 11; "naar mijn locatie"-knop. *(Server-side thuis-sync over apparaten = latere optie.)*
 
 **US-12.2 — Squadrats-aware (Stap B)**
 - ✅ F12.2.1 — Niet-aangetikte tegels in een corridor langs de route detecteren
