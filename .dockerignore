@@ -5,9 +5,11 @@ dist
 *.log
 .env
 .env.*
-# Runtime caches (regenerated; also live on the mounted volume in prod)
+# Runtime caches + session store (live on the mounted volume in prod)
 strava_activities.json
 frequent_points.json
 chained_journeys.json
+sessions.json
+.data
 # Docs / scratch not needed in the image
 docs

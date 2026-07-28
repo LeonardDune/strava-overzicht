@@ -1,13 +1,54 @@
+const fs = require('fs');
+const fsp = require('fs/promises');
+const path = require('path');
 const crypto = require('crypto');
 
 /**
- * In-memory session store keyed by an opaque session id (carried in an httpOnly
- * cookie). Each session holds the Strava access/refresh tokens and the access
- * token's expiry. Good enough for this single-user app; sessions reset on
- * server restart, which simply prompts a re-login. Swap for a persistent store
- * (SQLite/Redis) if multi-instance or durable sessions are ever needed.
+ * Session store for the Strava tokens, keyed by an opaque session id (carried
+ * in an httpOnly cookie). Persisted to a JSON file on DATA_DIR so sessions
+ * survive server restarts and redeploys (mount a persistent volume at DATA_DIR
+ * in production). Held in memory for fast synchronous reads; every mutation is
+ * flushed to disk atomically.
+ *
+ * Good enough for this single-/few-user app. For multi-instance hosting move to
+ * a shared store (SQLite/Redis) behind the same interface.
  */
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '..');
+const STORE_FILE = path.join(DATA_DIR, 'sessions.json');
+
 const sessions = new Map();
+
+// Load persisted sessions once at startup (sync: happens before serving).
+try {
+    const obj = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
+    for (const [id, tokens] of Object.entries(obj)) sessions.set(id, tokens);
+} catch (e) {
+    if (e.code !== 'ENOENT') console.warn('Could not load session store:', e.message);
+}
+
+// Coalesced, atomic flush (write to a temp file, then rename).
+let flushing = false;
+let dirty = false;
+async function flush() {
+    if (flushing) {
+        dirty = true;
+        return;
+    }
+    flushing = true;
+    try {
+        const tmp = `${STORE_FILE}.tmp`;
+        await fsp.writeFile(tmp, JSON.stringify(Object.fromEntries(sessions)), 'utf8');
+        await fsp.rename(tmp, STORE_FILE);
+    } catch (e) {
+        console.error('Could not persist session store:', e.message);
+    } finally {
+        flushing = false;
+        if (dirty) {
+            dirty = false;
+            flush();
+        }
+    }
+}
 
 /**
  * @param {{access_token: string, refresh_token: string, expires_at: number}} tokens
@@ -16,6 +57,7 @@ const sessions = new Map();
 function createSession(tokens) {
     const id = crypto.randomUUID();
     sessions.set(id, { ...tokens });
+    flush();
     return id;
 }
 
@@ -25,11 +67,14 @@ function getSession(id) {
 
 function updateSession(id, tokens) {
     const existing = sessions.get(id);
-    if (existing) sessions.set(id, { ...existing, ...tokens });
+    if (existing) {
+        sessions.set(id, { ...existing, ...tokens });
+        flush();
+    }
 }
 
 function deleteSession(id) {
-    if (id) sessions.delete(id);
+    if (id && sessions.delete(id)) flush();
 }
 
 /**

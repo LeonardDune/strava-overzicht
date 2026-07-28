@@ -116,8 +116,8 @@ Doelplatform: **VPS met Coolify**; CI via GitHub Actions; deploy op push naar `m
 - 🚧 **P6.1** Backend deploy-klaar: multi-stage `Dockerfile` + `.dockerignore`; `PORT`/`REDIRECT_URI`/`DATA_DIR`/`NODE_ENV` uit environment; `GET /healthz`. **Resteert (gebruiker):** Coolify-app koppelen (repo, branch `main`, volume op `/data`, env).
 - 🚧 **P6.2** HTTPS-gereed: `trust proxy` + `secure` cookie in productie (code klaar). **Resteert (gebruiker):** domein + `REDIRECT_URI` en Strava callback-domein instellen.
 - 🚧 **P6.3** CI/CD: GitHub Actions (`.github/workflows/ci.yml`) draait typecheck+test+build op branches/PR's; Coolify deployt op push naar `main`. **Resteert (gebruiker):** Coolify auto-deploy activeren.
-- ❌ **P6.4** Persistente sessie-/cache-store (SQLite/Redis/KV) i.p.v. in-memory sessie + JSON-cache — nodig voor serverless/meerdere instances; nu overleven caches via een gemount volume, sessies (nog) niet.
-- ❌ **P6.5** (Optie) Echt serverless: Express-routes → functions (Vercel/Netlify/Cloudflare Workers), stateless; vereist P6.4.
+- ✅ **P6.4** Persistente sessies: bestand-gebaseerde store (`sessions.json`) op het `/data`-volume met atomische flush — je blijft ingelogd na een redeploy. Caches liggen ook op het volume.
+- ❌ **P6.5** Gedeelde store (SQLite/Redis/KV) voor meerdere instances / echt serverless (Express-routes → functions). Grotere refactor.
 
 ### FASE 5 — Installeerbaar & offline (PWA-laag)  `status: gepland`
 Dient vooral het bekijken van kaart/historie; de planner blijft online.
