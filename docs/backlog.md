@@ -113,6 +113,14 @@ Als laatste: dient vooral het bekijken van kaart/historie; de planner draaide al
 - ❌ **P5.4** Web Share API (deel kaart/statistiek/route).
 - ❌ **P5.5** Push-notificaties (sluit aan op EPIC 6: "X jaar geleden", jubilea).
 
+### FASE 6 — Deployment & hosting (van localhost af)  `status: gepland`  → zie EPIC 15
+Een PWA vervangt de frontend, niet de backend: OAuth-tokenexchange/-refresh (met `STRAVA_CLIENT_SECRET`) en de ORS-sleutel moeten server-side blijven. Doel: van localhost af, onder HTTPS.
+
+- ❌ **P6.1** Backend hosten (eigen server of PaaS: Render/Railway/Fly.io/VPS); frontend als static of via dezelfde host. *Kleinste stap — deployt wat er is.*
+- ❌ **P6.2** HTTPS + cookie `secure:true`; Strava redirect-URI naar het echte domein; ORS-sleutel server-side.
+- ❌ **P6.3** Persistente opslag i.p.v. in-memory sessie + JSON-cache (SQLite/Redis/KV) — nodig voor serverless/meerdere instances, aan te raden voor duurzaamheid.
+- ❌ **P6.4** (Optie) Echt serverless: Express-routes → functions (Vercel/Netlify/Cloudflare Workers), stateless, schaalt naar nul. Grotere refactor; vereist P6.3.
+
 ---
 
 # DEEL B — FEATURE-BACKLOG PER EPIC
@@ -229,6 +237,26 @@ Zie ook `docs/PRD/US-1_1.md`.
 
 **US-12.4 — Nieuw terrein (Stap D)**
 - ❌ F12.4.1 — Routeren met voorkeur voor wegen met lage bezoekfrequentie. Vereist zelf-gehoste routing-engine (BRouter/Valhalla) met heatmap-gewichten. *Bewust uitgesteld.*
+
+### 💾 EPIC 13 — Opgeslagen routes  `NIEUW`
+**Doel:** geplande routes bewaren, terugvinden en opnieuw openen.
+- ❌ F13.1 — Route opslaan met naam, afstand, modus, datum, waypoints en geometrie
+- ❌ F13.2 — Lijst met opgeslagen routes; openen (terug op de kaart), hernoemen, verwijderen
+- ❌ F13.3 — Opslag-strategie: client-side (IndexedDB, werkt offline) als MVP; server-side (per atleet, DB) zodra gehost — sluit aan op Fase 6
+- ❌ F13.4 — Opnieuw plannen/aanpassen vanaf een opgeslagen route
+
+### 📤 EPIC 14 — Delen & export  `NIEUW`
+**Doel:** een geplande route uit de app krijgen naar Komoot/Strava/Garmin/horloge.
+*Realiteit: de meeste platforms bieden geen open API om een route aan te maken. GPX + share-sheet is de universele weg.*
+- ❌ F14.1 — GPX-export (✅ al aanwezig in de planner) hergebruiken als deelbron
+- ❌ F14.2 — Web Share API (`navigator.share` met GPX-bestand): op mobiel delen naar élke app die GPX accepteert (Komoot, Garmin Connect, …) — de universele oplossing
+- ❌ F14.3 — Strava: **geen** API om routes aan te maken (Routes-API is alleen-lezen) → alleen handmatige GPX-import; in UI zo communiceren
+- ❌ F14.4 — Komoot: geen openbare create-tour API → alleen GPX-import
+- ❌ F14.5 — Garmin: Courses-API kan een course naar Garmin Connect pushen, maar vereist toelating tot Garmin's developer-programma + OAuth — aparte, grotere integratie
+- ❌ F14.6 — Deel-links/afbeelding van een route (optioneel)
+
+### ☁️ EPIC 15 — Deployment & hosting  `NIEUW`  → zie Fase 6
+**Doel:** van localhost af, onder HTTPS, met blijvende opslag. Zie Fase 6 (P6.1–P6.4) voor de stappen en afwegingen (eigen server hosten vs. echt serverless).
 
 ---
 
