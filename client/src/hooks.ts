@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchActivities, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
+import type { LatLng } from './types';
 
 export function useMe() {
     return useQuery({
@@ -18,6 +19,61 @@ export function useActivities(enabled: boolean) {
         enabled,
         staleTime: 5 * 60 * 1000,
     });
+}
+
+export interface GeoState {
+    location: LatLng | null;
+    resolved: boolean; // true once we have a fix or a definitive failure
+    error: string | null;
+}
+
+/** Current GPS location via the browser Geolocation API. */
+export function useGeolocation(): GeoState & { refresh: () => void } {
+    const [state, setState] = useState<GeoState>({ location: null, resolved: false, error: null });
+
+    const refresh = useCallback(() => {
+        if (!('geolocation' in navigator)) {
+            setState({ location: null, resolved: true, error: 'unsupported' });
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (pos) =>
+                setState({ location: { lat: pos.coords.latitude, lng: pos.coords.longitude }, resolved: true, error: null }),
+            (err) => setState({ location: null, resolved: true, error: err.message }),
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+        );
+    }, []);
+
+    useEffect(() => {
+        refresh();
+    }, [refresh]);
+
+    return { ...state, refresh };
+}
+
+const HOME_KEY = 'home_location';
+
+/** A user's "home" start location, persisted in localStorage (per device). */
+export function useHome(): { home: LatLng | null; setHome: (p: LatLng) => void; clearHome: () => void } {
+    const [home, setHomeState] = useState<LatLng | null>(() => {
+        try {
+            const raw = localStorage.getItem(HOME_KEY);
+            return raw ? (JSON.parse(raw) as LatLng) : null;
+        } catch {
+            return null;
+        }
+    });
+
+    const setHome = (p: LatLng) => {
+        localStorage.setItem(HOME_KEY, JSON.stringify(p));
+        setHomeState(p);
+    };
+    const clearHome = () => {
+        localStorage.removeItem(HOME_KEY);
+        setHomeState(null);
+    };
+
+    return { home, setHome, clearHome };
 }
 
 export function useVisitedTiles(enabled: boolean, zoom = 14) {

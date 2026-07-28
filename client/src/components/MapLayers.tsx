@@ -11,6 +11,7 @@ interface Props {
     activities: Activity[];
     visibility: LayerVisibility;
     focusMode?: boolean;
+    autoFit?: boolean;
 }
 
 type Groups = Record<LayerKey, L.LayerGroup>;
@@ -43,7 +44,7 @@ function calculateHeatmapData(activities: Activity[], zoom: number): Record<stri
  * `visibility` prop rather than Leaflet's default layer control. Kept imperative
  * for performance with ~1000s of polylines.
  */
-export default function MapLayers({ activities, visibility, focusMode = false }: Props) {
+export default function MapLayers({ activities, visibility, focusMode = false, autoFit = false }: Props) {
     const map = useMap();
     const groupsRef = useRef<Groups | null>(null);
     const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -185,17 +186,14 @@ export default function MapLayers({ activities, visibility, focusMode = false }:
                 .addTo(target);
         }
 
-        // Only recentre the camera when the activity SET actually changes — not
-        // when focusMode merely re-renders the routes at a different opacity
-        // (otherwise switching to/from the planner would reset your zoom/pan).
-        if (prevActivitiesRef.current !== activities) {
-            prevActivitiesRef.current = activities;
-            if (boundsPoints.length > 0) {
-                map.fitBounds(boundsPoints as L.LatLngBoundsExpression, { padding: [60, 60] });
-            } else {
-                map.setView([51.505, -0.09], 5);
-            }
+        // Fit the camera to the filtered activities only when a filter is active
+        // (autoFit) and the set actually changed. The default (unfiltered) view is
+        // owned by the initial GPS/home centring, so we don't fight it here — and
+        // an opacity-only re-render (focusMode) never moves the camera.
+        if (autoFit && prevActivitiesRef.current !== activities && boundsPoints.length > 0) {
+            map.fitBounds(boundsPoints as L.LatLngBoundsExpression, { padding: [60, 60] });
         }
+        prevActivitiesRef.current = activities;
 
         renderHeatmap();
         // eslint-disable-next-line react-hooks/exhaustive-deps

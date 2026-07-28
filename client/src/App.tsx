@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { SlidersHorizontal, BarChart3, Compass } from 'lucide-react';
-import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles } from './hooks';
+import { SlidersHorizontal, BarChart3, Compass, LocateFixed } from 'lucide-react';
+import type { Map as LeafletMap } from 'leaflet';
+import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useGeolocation, useHome } from './hooks';
 import { logout as apiLogout, postPlan } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
@@ -34,6 +35,26 @@ export default function App() {
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     const [activeTab, setActiveTab] = useState('filters');
     const [expanded, setExpanded] = useState(false); // mobile bottom-sheet state
+
+    // --- location: GPS, home, and the map instance for recentre / set-home ---
+    const { location: gps, resolved: gpsResolved } = useGeolocation();
+    const { home, setHome, clearHome } = useHome();
+    const [mapInstance, setMapInstance] = useState<LeafletMap | null>(null);
+
+    const autoFit = activeType !== 'All' || activeYear !== 'All';
+
+    function recenterOnGps() {
+        if (mapInstance && gps) mapInstance.setView([gps.lat, gps.lng], 11);
+    }
+    function setHomeToCurrent() {
+        if (gps) setHome(gps);
+    }
+    function setHomeToMapCenter() {
+        if (mapInstance) {
+            const c = mapInstance.getCenter();
+            setHome({ lat: c.lat, lng: c.lng });
+        }
+    }
 
     // --- planner state ---
     const plannerActive = activeTab === 'planner';
@@ -123,6 +144,11 @@ export default function App() {
                 activities={filtered}
                 theme={theme}
                 visibility={visibility}
+                autoFit={autoFit}
+                gps={gps}
+                gpsResolved={gpsResolved}
+                home={home}
+                onMapReady={setMapInstance}
                 planner={{
                     active: plannerActive,
                     points,
@@ -143,6 +169,12 @@ export default function App() {
                 canInstall={canInstall}
                 onInstall={promptInstall}
             />
+
+            {gps && (
+                <button className="locate-btn glass" onClick={recenterOnGps} title="Naar mijn locatie" aria-label="Naar mijn locatie">
+                    <LocateFixed size={20} />
+                </button>
+            )}
 
             {isLoading && <div className="toast glass">Activiteiten laden…</div>}
             {isError && <div className="toast glass error">Kon activiteiten niet laden.</div>}
@@ -173,6 +205,12 @@ export default function App() {
                 {activeTab === 'planner' && (
                     <Planner
                         points={points}
+                        gps={gps}
+                        home={home}
+                        onAddPoint={addPoint}
+                        onSetHomeToCurrent={setHomeToCurrent}
+                        onSetHomeToMapCenter={setHomeToMapCenter}
+                        onClearHome={clearHome}
                         onMovePoint={movePoint}
                         onRemovePoint={removePoint}
                         onClearPoints={clearPoints}

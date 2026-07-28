@@ -1,9 +1,13 @@
-import { MapContainer, TileLayer } from 'react-leaflet';
+import { useEffect, useRef } from 'react';
+import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import type { Map as LeafletMap } from 'leaflet';
 import MapLayers from './MapLayers';
 import PlannerLayer from './PlannerLayer';
 import SquadratsLayer from './SquadratsLayer';
 import type { Activity, LatLng, Waypoint } from '../types';
 import type { LayerVisibility } from '../lib/layers';
+
+const DEFAULT_ZOOM = 11;
 
 export interface PlannerMapProps {
     active: boolean;
@@ -20,7 +24,12 @@ interface Props {
     activities: Activity[];
     theme: 'light' | 'dark';
     visibility: LayerVisibility;
+    autoFit: boolean;
     planner: PlannerMapProps;
+    gps: LatLng | null;
+    gpsResolved: boolean;
+    home: LatLng | null;
+    onMapReady: (map: LeafletMap) => void;
 }
 
 const TILES = {
@@ -36,13 +45,59 @@ const TILES = {
     },
 };
 
-export default function MapView({ activities, theme, visibility, planner }: Props) {
+/** Exposes the map instance and applies the initial view once: GPS location if
+ * available, else home, at zoom 11. Waits for GPS to resolve before falling
+ * back to home so GPS always wins when granted (no double jump). */
+function MapController({
+    gps,
+    gpsResolved,
+    home,
+    onMapReady,
+}: {
+    gps: LatLng | null;
+    gpsResolved: boolean;
+    home: LatLng | null;
+    onMapReady: (map: LeafletMap) => void;
+}) {
+    const map = useMap();
+    const appliedRef = useRef(false);
+
+    useEffect(() => {
+        onMapReady(map);
+    }, [map, onMapReady]);
+
+    useEffect(() => {
+        if (appliedRef.current) return;
+        if (gps) {
+            map.setView([gps.lat, gps.lng], DEFAULT_ZOOM);
+            appliedRef.current = true;
+        } else if (gpsResolved && home) {
+            map.setView([home.lat, home.lng], DEFAULT_ZOOM);
+            appliedRef.current = true;
+        }
+    }, [gps, gpsResolved, home, map]);
+
+    return null;
+}
+
+export default function MapView({
+    activities,
+    theme,
+    visibility,
+    autoFit,
+    planner,
+    gps,
+    gpsResolved,
+    home,
+    onMapReady,
+}: Props) {
     const tiles = TILES[theme];
     return (
         <div className="map-wrap">
-            <MapContainer center={[52.09, 5.11]} zoom={8} className="leaflet-map" zoomControl>
+            <MapContainer center={[52.1, 5.1]} zoom={DEFAULT_ZOOM} className="leaflet-map" zoomControl>
                 <TileLayer key={theme} url={tiles.url} attribution={tiles.attribution} />
-                <MapLayers activities={activities} visibility={visibility} focusMode={planner.active} />
+                <MapController gps={gps} gpsResolved={gpsResolved} home={home} onMapReady={onMapReady} />
+                <MapLayers activities={activities} visibility={visibility} focusMode={planner.active} autoFit={autoFit} />
                 <SquadratsLayer
                     active={planner.active}
                     show={planner.showSquadrats}

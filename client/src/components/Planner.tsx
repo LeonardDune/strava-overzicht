@@ -1,9 +1,15 @@
 import { useState } from 'react';
-import { Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlanResponse } from '../types';
+import { Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed } from 'lucide-react';
+import type { Waypoint, PlannerMode, PlanResponse, LatLng } from '../types';
 
 interface Props {
     points: Waypoint[];
+    gps: LatLng | null;
+    home: LatLng | null;
+    onAddPoint: (p: LatLng) => void;
+    onSetHomeToCurrent: () => void;
+    onSetHomeToMapCenter: () => void;
+    onClearHome: () => void;
     onMovePoint: (id: string, dir: -1 | 1) => void;
     onRemovePoint: (id: string) => void;
     onClearPoints: () => void;
@@ -33,6 +39,12 @@ function pointLabel(i: number, total: number): string {
 
 export default function Planner({
     points,
+    gps,
+    home,
+    onAddPoint,
+    onSetHomeToCurrent,
+    onSetHomeToMapCenter,
+    onClearHome,
     onMovePoint,
     onRemovePoint,
     onClearPoints,
@@ -62,7 +74,25 @@ export default function Planner({
                         </button>
                     )}
                 </div>
-                {points.length === 0 && <p className="planner-hint">Klik op de kaart om punten toe te voegen.</p>}
+                {(gps || home) && (
+                    <div className="quick-add">
+                        {gps && (
+                            <button className="chip" onClick={() => onAddPoint(gps)}>
+                                <LocateFixed size={14} /> Huidige locatie
+                            </button>
+                        )}
+                        {home && (
+                            <button className="chip" onClick={() => onAddPoint(home)}>
+                                <Home size={14} /> Thuis
+                            </button>
+                        )}
+                    </div>
+                )}
+                {points.length === 0 && (
+                    <p className="planner-hint">
+                        Klik op de kaart om punten toe te voegen{gps || home ? ', of gebruik een snelknop hierboven' : ''}.
+                    </p>
+                )}
                 <ol className="wp-list">
                     {points.map((p, i) => (
                         <li key={p.id} className="wp-item">
@@ -94,6 +124,26 @@ export default function Planner({
                     ))}
                 </ol>
                 {points.length === 1 && <p className="planner-hint">Voeg nog minstens één punt toe.</p>}
+
+                <div className="home-config">
+                    <span className="home-label">
+                        <Home size={13} />{' '}
+                        {home ? `Thuis: ${home.lat.toFixed(3)}, ${home.lng.toFixed(3)}` : 'Thuis: niet ingesteld'}
+                    </span>
+                    <div className="home-actions">
+                        <button className="link-btn" onClick={onSetHomeToCurrent} disabled={!gps}>
+                            Huidige locatie
+                        </button>
+                        <button className="link-btn" onClick={onSetHomeToMapCenter}>
+                            Kaartmidden
+                        </button>
+                        {home && (
+                            <button className="link-btn" onClick={onClearHome}>
+                                Wis
+                            </button>
+                        )}
+                    </div>
+                </div>
             </section>
 
             <section className="panel-section">
