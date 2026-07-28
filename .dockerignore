@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.github
+*.log
+.env
+.env.*
+# Runtime caches (regenerated; also live on the mounted volume in prod)
+strava_activities.json
+frequent_points.json
+chained_journeys.json
+# Docs / scratch not needed in the image
+docs

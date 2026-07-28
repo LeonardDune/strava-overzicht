@@ -2,9 +2,11 @@ const axios = require('axios');
 const fs = require('fs/promises');
 const path = require('path');
 
-// Project root (two levels up from server/services), matching the other caches
-// (frequent_points.json, chained_journeys.json) which server.js keeps at root.
-const CACHE_FILE_PATH = path.join(__dirname, '..', '..', 'strava_activities.json');
+// Writable data dir for the activity cache. Defaults to the project root
+// (matching the other caches); override with DATA_DIR when hosting (mount a
+// persistent volume there so the cache survives redeploys).
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '..');
+const CACHE_FILE_PATH = path.join(DATA_DIR, 'strava_activities.json');
 
 /**
  * Fetches all activities from Strava, handling pagination.

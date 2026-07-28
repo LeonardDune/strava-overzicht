@@ -43,12 +43,21 @@ Een (uiteindelijk installeerbare PWA-)webapp die:
 
 ---
 
-# DEEL A — ROADMAP (leidende volgorde)
+# DEEL A — ROADMAP (twee sporen)
 
-De volgorde is bewust: eerst goedkope correctheid, dan het fundament dat de complexe planner-UI nodig heeft, dán de planner, en pas als laatste de zware offline-PWA-laag (want de planner is inherent online).
+Fase 0–3.5 vormden een afhankelijkheidsketen (correctheid → tile-module → React-fundament → planner) en zijn **af**. Wat resteert valt uiteen in **twee parallelle sporen** die onafhankelijk van elkaar opgepakt kunnen worden — de nummering impliceert géén strikte volgorde meer:
 
-### 🚧 FASE 0 — Fundament & correctheid  `status: in uitvoering`
-Goedkoop, hoge waarde, blokkeert al het andere. Geen framework-migratie nodig.
+- **🏗 Infrastructuur-spoor** — de app écht bruikbaar maken: hosten (Fase 6) en installeerbaar/offline (Fase 5). Deze horen bij elkaar: een PWA is pas volwaardig bruikbaar (installeren op je telefoon, delen naar apps) ónder HTTPS-hosting.
+- **✨ Feature-spoor** — de app slimmer/rijker maken: betere routes (Fase 4), planner-reststappen (EPIC 12 C/D), opgeslagen routes (EPIC 13), delen (EPIC 14), analyse-uitbreidingen (EPIC 6–10).
+
+De sporen zijn technisch onafhankelijk; kies op waarde.
+
+---
+
+## Afgerond fundament (Fase 0–3.5)  `status: klaar`
+
+### FASE 0 — Fundament & correctheid  `status: klaar`
+Goedkoop, hoge waarde, blokkeerde al het andere. Geen framework-migratie nodig.
 
 - 🔴 **P0.1** Privacy-lek dichten: `strava_activities.json` en `frequent_points.json` (bevat thuiscoördinaten) uit git-tracking halen; adviseren over history-scrub.
 - 🔴 **P0.2** Bug in `geoDistance` (`server/utils/activityProcessing.js`): lengtegraad-term valt weg (`latlng2[1] - latlng2[1]`), moet `latlng2[1] - latlng1[1]`. Beïnvloedt alle geo-detectie.
@@ -88,38 +97,51 @@ De kernnieuwe capability. Zie Deel B, EPIC 11 voor detail.
 
 **Geverifieerd (Fase 3):** pure planner-logica unit-getest (greedy, tegel-enumeratie, point-in-polygon); handler-guards (validatie + 503 zonder ORS) getest; planner-UI in Chromium met gemockte API (startpunt, plannen, route tekenen, stats, GPX-knop, 503-melding) zonder pageerrors. De echte ORS-calls vereisen jouw `ORS_API_KEY` en zijn lokaal te testen.
 
-### FASE 4 — Planner v2 (kwaliteit & schaal)  `status: gepland`  → zie EPIC 11
-- ❌ **P4.1** Echte orienteering-optimalisatie (OR-Tools-microservice met drop-penalties, of GRASP/genetisch in JS).
-- ❌ **P4.2** Zelf-gehoste routing (BRouter voor fiets / OSRM / Valhalla) achter dezelfde adapter.
-- ❌ **P4.3** Squadratinhos (z17) als optioneel fijnmaziger doel.
-- ❌ **P4.4** Onbereikbaar-detectie (tegels zonder routeerbaar punt / water) en modus-validatie (zwemmen uitgesloten).
-- ❌ **P4.5** "Max square"/clustergroei als alternatieve doelfunctie.
-- ❌ **P4.6** Zware berekeningen (frequent points, chaining, tegels) naar een Web Worker.
-
-### FASE 3.5 — Komoot-achtige waypoint-planner  `status: in uitvoering`  → zie EPIC 12
+### FASE 3.5 — Komoot-achtige waypoint-planner  `status: A+B klaar · C/D → Feature-spoor`  → zie EPIC 12
 Interactieve planner: punten plaatsen, herordenen, route ertussen, met squadrats als optioneel doel.
 
 - ✅ **P3.5a (Stap A)** Waypoint-UI: begin/eind/tussenpunten plaatsen (kaartklik), sleepbare markers, herordenen/verwijderen; route door de punten; rondrit- en squadrats-doel-toggle; GPX.
-- ✅ **P3.5b (Stap B)** Squadrats-aware: niet-aangetikte tegels in een corridor (≤700 m) langs de route invlechten binnen een omweg-budget; werkelijk aangedane nieuwe tegels geteld uit de route-geometrie.
-- ❌ **P3.5c (Stap C)** Rondrit met gevarieerde terugweg (heen- en terugweg overlappen zo min mogelijk).
-- ❌ **P3.5d (Stap D)** "Langs nieuwe wegen": routeren op basis van bezoekfrequentie. Vereist een zelf-gehoste routing-engine (BRouter/Valhalla) met eigen kostenfunctie — aparte fase.
+- ✅ **P3.5b (Stap B)** Squadrats-aware: niet-aangetikte tegels in een corridor (≤700 m) langs de route invlechten tot een streefafstand; werkelijk aangedane nieuwe tegels geteld uit de route-geometrie.
+- ❌ **P3.5c (Stap C)** Rondrit met gevarieerde terugweg *(→ Feature-spoor / Fase 4)*.
+- ❌ **P3.5d (Stap D)** "Langs nieuwe wegen" o.b.v. bezoekfrequentie; vereist zelf-gehoste routing-engine *(→ Feature-spoor / Fase 4)*.
 
-### FASE 5 — Volledige PWA offline-laag  `status: gepland`
-Als laatste: dient vooral het bekijken van kaart/historie; de planner draaide al online.
+---
+
+## 🏗 Infrastructuur-spoor
+De app van localhost af en installeerbaar maken. Fase 6 en 5 horen bij elkaar: een PWA is pas volwaardig bruikbaar onder HTTPS-hosting.
+
+### FASE 6 — Deployment & hosting (van localhost af)  `status: in uitvoering`  → zie EPIC 15
+Doelplatform: **VPS met Coolify**; CI via GitHub Actions; deploy op push naar `main`. Zie `DEPLOYMENT.md`. Een PWA vervangt de frontend, niet de backend: OAuth (met `STRAVA_CLIENT_SECRET`) en de ORS-sleutel blijven server-side.
+
+- 🚧 **P6.1** Backend deploy-klaar: multi-stage `Dockerfile` + `.dockerignore`; `PORT`/`REDIRECT_URI`/`DATA_DIR`/`NODE_ENV` uit environment; `GET /healthz`. **Resteert (gebruiker):** Coolify-app koppelen (repo, branch `main`, volume op `/data`, env).
+- 🚧 **P6.2** HTTPS-gereed: `trust proxy` + `secure` cookie in productie (code klaar). **Resteert (gebruiker):** domein + `REDIRECT_URI` en Strava callback-domein instellen.
+- 🚧 **P6.3** CI/CD: GitHub Actions (`.github/workflows/ci.yml`) draait typecheck+test+build op branches/PR's; Coolify deployt op push naar `main`. **Resteert (gebruiker):** Coolify auto-deploy activeren.
+- ❌ **P6.4** Persistente sessie-/cache-store (SQLite/Redis/KV) i.p.v. in-memory sessie + JSON-cache — nodig voor serverless/meerdere instances; nu overleven caches via een gemount volume, sessies (nog) niet.
+- ❌ **P6.5** (Optie) Echt serverless: Express-routes → functions (Vercel/Netlify/Cloudflare Workers), stateless; vereist P6.4.
+
+### FASE 5 — Installeerbaar & offline (PWA-laag)  `status: gepland`
+Dient vooral het bekijken van kaart/historie; de planner blijft online.
 
 - ❌ **P5.1** Service worker (Workbox): app-shell cache-first, kaart-tiles stale-while-revalidate met cap.
 - ❌ **P5.2** Activiteiten in IndexedDB; "laatst gesynct"-indicator; kaart offline bruikbaar.
 - ❌ **P5.3** Background Sync voor nieuwe activiteiten.
-- ❌ **P5.4** Web Share API (deel kaart/statistiek/route).
+- ❌ **P5.4** Web Share API (deel kaart/statistiek/route → EPIC 14).
 - ❌ **P5.5** Push-notificaties (sluit aan op EPIC 6: "X jaar geleden", jubilea).
 
-### FASE 6 — Deployment & hosting (van localhost af)  `status: gepland`  → zie EPIC 15
-Een PWA vervangt de frontend, niet de backend: OAuth-tokenexchange/-refresh (met `STRAVA_CLIENT_SECRET`) en de ORS-sleutel moeten server-side blijven. Doel: van localhost af, onder HTTPS.
+---
 
-- ❌ **P6.1** Backend hosten (eigen server of PaaS: Render/Railway/Fly.io/VPS); frontend als static of via dezelfde host. *Kleinste stap — deployt wat er is.*
-- ❌ **P6.2** HTTPS + cookie `secure:true`; Strava redirect-URI naar het echte domein; ORS-sleutel server-side.
-- ❌ **P6.3** Persistente opslag i.p.v. in-memory sessie + JSON-cache (SQLite/Redis/KV) — nodig voor serverless/meerdere instances, aan te raden voor duurzaamheid.
-- ❌ **P6.4** (Optie) Echt serverless: Express-routes → functions (Vercel/Netlify/Cloudflare Workers), stateless, schaalt naar nul. Grotere refactor; vereist P6.3.
+## ✨ Feature-spoor
+De app slimmer en rijker maken. Technisch onafhankelijk van het infra-spoor.
+
+### FASE 4 — Planner v2 (kwaliteit & schaal)  `status: gepland`  → zie EPIC 11/12
+- ❌ **P4.1** Echte orienteering-optimalisatie (OR-Tools-microservice met drop-penalties, of GRASP/genetisch in JS).
+- ❌ **P4.2** Zelf-gehoste routing (BRouter voor fiets / OSRM / Valhalla) achter dezelfde adapter — basis voor "langs nieuwe wegen" (Stap D).
+- ❌ **P4.3** Gevarieerde rondrit-terugweg (Stap C).
+- ❌ **P4.4** Onbereikbaar-detectie (tegels zonder routeerbaar punt / water).
+- ❌ **P4.5** "Max square"/clustergroei als alternatieve doelfunctie.
+- ❌ **P4.6** Zware berekeningen (frequent points, chaining, tegels) naar een Web Worker.
+
+**Verdere features** (detail in Deel B): opgeslagen routes (EPIC 13), delen/export (EPIC 14), en analyse/segmenten/fitness (EPIC 6–10).
 
 ---
 

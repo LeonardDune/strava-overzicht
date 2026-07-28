@@ -19,16 +19,27 @@ const { createSession, getSession, updateSession, deleteSession, isExpired } = r
 const { identifyFrequentPoints, markHomeBasedCircularActivities, markCommuteActivities, chainActivities, geoDistance, roundCoords } = require('./server/utils/activityProcessing');
 
 const app = express();
-const port = 3000;
+const port = process.env.PORT || 3000;
+const isProd = process.env.NODE_ENV === 'production';
+
+// Behind Coolify/Traefik the app is proxied and TLS-terminated; trust the proxy
+// so secure cookies and req.secure work.
+if (isProd) app.set('trust proxy', 1);
 
 const STRAVA_CLIENT_ID = process.env.STRAVA_CLIENT_ID;
-const REDIRECT_URI = `http://localhost:${port}/redirect`;
-const FREQUENT_POINTS_CACHE_FILE = path.join(__dirname, 'frequent_points.json');
-const CHAINED_JOURNEYS_CACHE_FILE = path.join(__dirname, 'chained_journeys.json'); // New cache file
+// Overridable for hosting: set REDIRECT_URI=https://<domain>/redirect in prod.
+const REDIRECT_URI = process.env.REDIRECT_URI || `http://localhost:${port}/redirect`;
+// Writable data dir for the JSON caches (mount a persistent volume in prod).
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+const FREQUENT_POINTS_CACHE_FILE = path.join(DATA_DIR, 'frequent_points.json');
+const CHAINED_JOURNEYS_CACHE_FILE = path.join(DATA_DIR, 'chained_journeys.json');
 const SID_COOKIE = 'sid';
 
 app.use(cookieParser());
 app.use(express.json());
+
+// Health check for Coolify / load balancers.
+app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 // Serve the built Vite client from 'dist' (run `pnpm build`).
 const CLIENT_DIST = path.join(__dirname, 'dist');
@@ -90,8 +101,7 @@ app.get('/redirect', async (req, res) => {
         res.cookie(SID_COOKIE, sid, {
             httpOnly: true,
             sameSite: 'lax',
-            // Set secure:true when served over HTTPS in production.
-            secure: false,
+            secure: isProd, // HTTPS-only cookie in production
             maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
         });
         res.redirect('/');
