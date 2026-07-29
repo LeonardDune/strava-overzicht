@@ -117,6 +117,17 @@ function greedyTour(matrix, budgetMeters, tripType) {
 }
 
 /**
+ * Which side of the directed segment a→b the point p lies on.
+ * @param {[number,number]} a - [lng, lat]
+ * @param {[number,number]} b - [lng, lat]
+ * @param {[number,number]} p - [lng, lat]
+ * @returns {number} +1 (left), -1 (right) or 0 (on the line)
+ */
+function sideOfSegment(a, b, p) {
+    return Math.sign((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+}
+
+/**
  * Choose unvisited detour tiles to pad a base route toward a distance budget.
  *
  * Spreads the chosen tiles evenly along the route (one per along-bucket) and
@@ -193,4 +204,4 @@ function nearestOnPath(point, path, fromIdx = 0) {
     return best;
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles };
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment };
