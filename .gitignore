@@ -7,4 +7,6 @@ chained_journeys.json
 frequent_points.json
 sessions.json
 sessions.json.tmp
+routes.json
+routes.json.tmp
 .data
