@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -35,7 +36,59 @@ function sharedUmdEsmInterop() {
 
 export default defineConfig({
     root: clientDir,
-    plugins: [react(), sharedUmdEsmInterop()],
+    plugins: [
+        react(),
+        sharedUmdEsmInterop(),
+        VitePWA({
+            // The updated service worker activates itself and refreshes open tabs;
+            // no user prompt needed for this single-user app.
+            registerType: 'autoUpdate',
+            includeAssets: ['icon.svg'],
+            manifest: {
+                name: 'Strava Activity Map',
+                short_name: 'Strava Map',
+                description:
+                    'Visualiseer je Strava-activiteiten op de kaart, met heatmap, statistieken en Squadrats-routeplanning.',
+                lang: 'nl',
+                start_url: '/',
+                scope: '/',
+                display: 'standalone',
+                background_color: '#ffffff',
+                theme_color: '#FC4C02',
+                icons: [
+                    { src: '/pwa-192.png', sizes: '192x192', type: 'image/png' },
+                    { src: '/pwa-512.png', sizes: '512x512', type: 'image/png' },
+                    { src: '/pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+                    { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' },
+                ],
+            },
+            workbox: {
+                // Precache the built app shell (JS/CSS/HTML) so it opens offline.
+                globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+                // SPA: unknown navigations fall back to the cached index.html,
+                // except API/OAuth routes which must always hit the server.
+                navigateFallback: '/index.html',
+                navigateFallbackDenylist: [/^\/api/, /^\/activities/, /^\/athlete/, /^\/login/, /^\/redirect/, /^\/healthz/],
+                runtimeCaching: [
+                    {
+                        // Basemap tiles (OpenStreetMap light + CARTO dark): serve from
+                        // cache instantly, refresh in the background, cap the store so
+                        // it never grows without bound. Makes the map usable offline
+                        // for areas you've already looked at.
+                        urlPattern: ({ url }) =>
+                            /(^|\.)tile\.openstreetmap\.org$/.test(url.hostname) ||
+                            /(^|\.)basemaps\.cartocdn\.com$/.test(url.hostname),
+                        handler: 'StaleWhileRevalidate',
+                        options: {
+                            cacheName: 'map-tiles',
+                            expiration: { maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 30 },
+                            cacheableResponse: { statuses: [0, 200] },
+                        },
+                    },
+                ],
+            },
+        }),
+    ],
     build: {
         outDir: path.resolve(projectRoot, 'dist'),
         emptyOutDir: true,

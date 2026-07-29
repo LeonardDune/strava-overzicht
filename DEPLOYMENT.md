@@ -124,6 +124,29 @@ docker run --rm -p 3000:3000 --network host \
 
 Wil je alleen ORS blijven gebruiken: laat `VALHALLA_URL` leeg (of `ROUTING_ENGINE=ors`).
 
+## PWA (installeerbaar & offline)
+
+De client is een **installeerbare PWA** (`vite-plugin-pwa`/Workbox). De build
+genereert `dist/sw.js`, `dist/manifest.webmanifest` en de iconen; Express serveert
+die als statische bestanden (staan vóór de SPA-fallback, dus `/sw.js` en het
+manifest worden correct geserveerd).
+
+- **Installeerbaar** onder HTTPS: de browser toont "Installeer app" (of gebruik de
+  install-knop in de app-bar). Vereist dus het domein met Let's Encrypt uit Fase 6 —
+  op `http://localhost` werkt de install-prompt beperkt.
+- **App-shell** wordt geprecached; **basemap-tiles** (OSM + CARTO) worden
+  stale-while-revalidate gecachet (max 500 tiles / 30 dagen), zodat eerder bekeken
+  gebieden offline zichtbaar blijven.
+- **Data offline:** de TanStack-Query-cache (activiteiten, atleet, tegels, stats)
+  wordt in **IndexedDB** bewaard. De app opent direct met de laatst gesynchroniseerde
+  data; de app-bar toont "Gesynct … geleden" of "Offline". De **planner** heeft de
+  routing-engine nodig en werkt alleen online.
+- **Updates:** de service worker staat op `autoUpdate` — een nieuwe deploy activeert
+  zichzelf en ververst open tabs. Geen actie nodig.
+
+> Bouw je lokaal en test je de PWA, doe dat op de **productiebuild** (`pnpm build`
+> + de server), niet op `vite dev`: de service worker is in dev bewust uit.
+
 ## Wat er in de repo al deploy-klaar is
 
 - `Dockerfile` + `.dockerignore` (multi-stage build; kleine runtime-image).

@@ -119,11 +119,11 @@ Doelplatform: **VPS met Coolify**; CI via GitHub Actions; deploy op push naar `m
 - ✅ **P6.4** Persistente sessies: bestand-gebaseerde store (`sessions.json`) op het `/data`-volume met atomische flush — je blijft ingelogd na een redeploy. Caches liggen ook op het volume.
 - ❌ **P6.5** Gedeelde store (SQLite/Redis/KV) voor meerdere instances / echt serverless (Express-routes → functions). Grotere refactor.
 
-### FASE 5 — Installeerbaar & offline (PWA-laag)  `status: gepland`
+### FASE 5 — Installeerbaar & offline (PWA-laag)  `status: kern gereed`
 Dient vooral het bekijken van kaart/historie; de planner blijft online.
 
-- ❌ **P5.1** Service worker (Workbox): app-shell cache-first, kaart-tiles stale-while-revalidate met cap.
-- ❌ **P5.2** Activiteiten in IndexedDB; "laatst gesynct"-indicator; kaart offline bruikbaar.
+- ✅ **P5.1** Service worker via `vite-plugin-pwa`/Workbox: app-shell geprecached, basemap-tiles (OSM + CARTO) stale-while-revalidate met cap (500 tiles / 30 dagen). Manifest + PNG/maskable-iconen → installeerbaar.
+- ✅ **P5.2** Query-cache (activiteiten, atleet, tegels, stats) persistent in IndexedDB; "laatst gesynct"-/offline-indicator in de app-bar; kaart en historie offline bruikbaar.
 - ❌ **P5.3** Background Sync voor nieuwe activiteiten.
 - ❌ **P5.4** Web Share API (deel kaart/statistiek/route → EPIC 14).
 - ❌ **P5.5** Push-notificaties (sluit aan op EPIC 6: "X jaar geleden", jubilea).
