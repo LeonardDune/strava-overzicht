@@ -109,34 +109,51 @@ Valhalla draait als **eigen container**, los van de app. In de repo staat
    `valhalla_tiles`; latere boots zijn snel. Extracts gewijzigd? Zet `force_rebuild`
    één keer op `True` en daarna terug.
 4. **Stabiele verbinding app ↔ Valhalla** (zie hieronder). Zet `VALHALLA_URL=http://valhalla:8002`.
-5. `GET /status` op poort 8002 is de health check van Valhalla.
+5. **Health check:** de Valhalla-image bevat géén `curl`/`wget`, dus een HTTP-check
+   faalt met "not found" → Coolify markeert de container unhealthy terwijl hij prima
+   draait. De compose gebruikt daarom een **bash-poortcheck** (`/dev/tcp`) i.p.v. een
+   HTTP-client. Draai je een oudere versie van deze compose met een `wget`-check, dan
+   is dát je "health check is failing"; pull de nieuwste compose en herdeploy.
 
 #### Stabiele hostnaam (app ↔ Valhalla)
 
-De app en Valhalla zijn **twee losse Coolify-resources**. Coolify geeft elke
-container een naam met een willekeurig suffix die **per deploy verandert** — gebruik
-die dus nooit als adres. Stabiel is de **compose-servicenaam** `valhalla`: die wordt
-als netwerk-alias geregistreerd en blijft constant.
+De container-naam die Coolify genereert heeft een willekeurig suffix dat **per deploy
+verandert** — gebruik die nooit als adres. Stabiel is de **compose-servicenaam**
+`valhalla`, die als netwerk-alias wordt geregistreerd.
 
-Twee dingen nodig:
+`docker-compose.valhalla.yml` sluit de service zelf al aan op Coolify's gedeelde
+`coolify`-netwerk met de vaste alias `valhalla`:
 
-1. **Zelfde netwerk.** Coolify isoleert resources standaard. Zet **"Connect To
-   Predefined Network" aan bij zowel de app- als de Valhalla-resource** — dan zitten
-   ze allebei op het gedeelde `coolify`-netwerk. `docker-compose.valhalla.yml`
-   registreert daarop expliciet de alias `valhalla` (ongeacht de container-naam).
-2. **Adres = servicenaam.** Zet op de app-resource `VALHALLA_URL=http://valhalla:8002`.
-   Niet de container-naam uit `docker ps`.
+```yaml
+    networks:
+      default: {}
+      coolify: { aliases: [valhalla] }
+networks:
+  coolify: { external: true }
+```
 
-Verifiëren vanuit de **terminal van de app-container** (in Coolify):
+Je hoeft dus **geen "Connect To Predefined Network"-schakelaar** te zoeken (die staat
+in jouw Coolify-versie mogelijk ergens anders of heet anders) — de compose regelt de
+Valhalla-kant. De **app** zit al op het `coolify`-netwerk omdat Traefik hem daar
+bereikt. Zet op de app enkel `VALHALLA_URL=http://valhalla:8002`.
+
+**Verifiëren** vanuit de **terminal van de app-container** (in Coolify):
 
 ```bash
 getent hosts valhalla              # geeft een IP → naam resolvet
-curl http://valhalla:8002/status   # JSON → Valhalla bereikbaar én tiles klaar
+# de image heeft geen curl; test met bash:
+bash -c 'echo -e "GET /status HTTP/1.0\r\n\r\n" >/dev/tcp/valhalla/8002; cat <&0' 2>/dev/null || \
+  timeout 3 bash -c '</dev/tcp/valhalla/8002' && echo 'poort open'
 ```
 
-Lukt dat, dan verdwijnen de `[routing] engine 'valhalla' failed … falling back to
-'ors'`-regels bij de volgende rit en loopt routing echt via Valhalla. `EAI_AGAIN
-valhalla` in de app-logs betekent juist dat stap 1 of 2 nog niet klopt.
+Resolvet `valhalla` **niet** (geen IP, `EAI_AGAIN`), dan zitten app en Valhalla niet
+op hetzelfde netwerk. Zet in dat geval op de Valhalla-resource een **Custom Container
+Name = `valhalla`** (het "je verliest rolling updates"-nadeel is voor een tile-server
+prima) en herdeploy; of, als het netwerk-gedoe blijft, draai app + Valhalla in **één**
+compose-resource (dan is servicenaam-DNS gegarandeerd). Vraag me om dat combi-compose.
+
+Werkt het, dan verdwijnen de `[routing] engine 'valhalla' failed … falling back to
+'ors'`-regels bij de volgende rit en loopt routing echt via Valhalla.
 
 Lokaal proberen:
 
