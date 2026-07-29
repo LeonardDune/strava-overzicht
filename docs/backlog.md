@@ -134,7 +134,7 @@ Dient vooral het bekijken van kaart/historie; de planner blijft online.
 De app slimmer en rijker maken. Technisch onafhankelijk van het infra-spoor.
 
 ### FASE 4 — Planner v2 (kwaliteit & schaal)  `status: gepland`  → zie EPIC 11/12
-- 🟡 **P4.1** Echte orienteering-optimalisatie (OR-Tools/GRASP). *Tussenstap gedaan:* squadrats-omwegen worden nu per route-leg aan één kant geplaatst (gladde boog i.p.v. zig-zag-"kam"), met alternerende kant per leg zodat een rondrit een echte lus wordt. Volledige optimalisatie blijft open.
+- 🟡 **P4.1** Echte orienteering-optimalisatie (OR-Tools/GRASP). *Grote stap gedaan:* de afstand-invulling is nu **afstand-first** — een lus van omweg-"anchors" waarvan de uitstulping (offset `r`) via **binair zoeken op de echte routeafstand** wordt afgesteld tot **±5%** van de streefafstand. Rondritten worden echte lussen (heen/terug aan weerszijden); squadrats worden onderweg meegepakt (anchors snappen naar dichtstbijzijnde niet-aangetikte tegel als dat binnen ±5% blijft). Nog open: échte tegel-maximalisatie (nu bijvangst) en enkele-reis met heel hoge streefafstand.
 - ✅ **P4.2** Zelf-gehoste routing (**Valhalla**, ORS als fallback) achter een pluggable engine-laag (`server/services/routing/`). Veiligheids-costing: fiets kiest fietspaden boven autowegen; (berg)wandelen mag echte bergpaden (SAC-schaal). Nog te doen: basis voor "langs nieuwe wegen" (Stap D) met heatmap-gewichten.
 - ✅ **P4.3** Gevarieerde rondrit-terugweg (Stap C): heen- en terugleg krijgen tegels aan tegenoverliggende kanten, dus de terugweg volgt niet meer dezelfde weg maar sluit de lus.
 - ❌ **P4.4** Onbereikbaar-detectie (tegels zonder routeerbaar punt / water).

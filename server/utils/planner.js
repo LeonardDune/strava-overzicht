@@ -117,6 +117,60 @@ function greedyTour(matrix, budgetMeters, tripType) {
 }
 
 /**
+ * Detour "anchor" points for a distance-controlled loop. For each leg of the
+ * base route it places evenly-spaced points offset perpendicular by `r` metres,
+ * alternating the side per leg so a round trip bulges out one way and back the
+ * other (a real loop). The routed distance grows monotonically with `r`, so the
+ * caller can binary-search `r` on the actual distance to hit a target exactly.
+ *
+ * @param {Array<[number, number]>} waypoints - ordered [lng, lat] (round-trip
+ *   already closed by a repeated start)
+ * @param {number} r - perpendicular offset in metres (0 = no detour)
+ * @param {number} maxAnchors - total anchors to distribute across the legs
+ * @returns {Array<Array<[number, number]>>} per-leg arrays of [lng, lat] anchors
+ */
+function loopAnchors(waypoints, r, maxAnchors) {
+    const n = waypoints.length - 1;
+    if (n < 1 || maxAnchors < 1) return waypoints.slice(0, Math.max(n, 0)).map(() => []);
+    const lat0 = waypoints.reduce((s, w) => s + w[1], 0) / waypoints.length;
+    const kx = Math.cos((lat0 * Math.PI) / 180) * 111320;
+    const ky = 110540;
+    const toXY = ([lng, lat]) => [lng * kx, lat * ky];
+    const fromXY = ([x, y]) => [x / kx, y / ky];
+
+    // All legs use the SAME side value. Because consecutive legs of a round trip
+    // point in opposite directions, an identical "left" offset lands them on
+    // opposite geographic sides of the axis — the outbound and return legs bulge
+    // apart into a real loop instead of retracing. (A one-way multi-leg route then
+    // gets a consistent one-sided bulge, which is what we want too.)
+    const legs = [];
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+        const A = toXY(waypoints[i]);
+        const B = toXY(waypoints[i + 1]);
+        const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        legs.push({ A, B, L, side: 1 });
+        total += L;
+    }
+    return legs.map((l) => {
+        const arr = [];
+        const k = total > 0 ? Math.round((maxAnchors * l.L) / total) : 0;
+        if (k <= 0 || l.L === 0) return arr;
+        const ux = (l.B[0] - l.A[0]) / l.L;
+        const uy = (l.B[1] - l.A[1]) / l.L;
+        const px = -uy * l.side; // unit perpendicular * side
+        const py = ux * l.side;
+        for (let j = 1; j <= k; j++) {
+            const f = j / (k + 1);
+            const x = l.A[0] + (l.B[0] - l.A[0]) * f + px * r;
+            const y = l.A[1] + (l.B[1] - l.A[1]) * f + py * r;
+            arr.push(fromXY([x, y]));
+        }
+        return arr;
+    });
+}
+
+/**
  * Which side of the directed segment a→b the point p lies on.
  * @param {[number,number]} a - [lng, lat]
  * @param {[number,number]} b - [lng, lat]
@@ -204,4 +258,4 @@ function nearestOnPath(point, path, fromIdx = 0) {
     return best;
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment };
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors };

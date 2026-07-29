@@ -8,6 +8,7 @@ import {
     nearestOnPath,
     chooseDetourTiles,
     sideOfSegment,
+    loopAnchors,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -166,5 +167,32 @@ describe('sideOfSegment', () => {
     });
     it('flips when the segment direction reverses (so a loop uses both sides)', () => {
         expect(sideOfSegment(a, b, [0.5, 1])).toBe(-sideOfSegment(b, a, [0.5, 1]));
+    });
+});
+
+describe('loopAnchors', () => {
+    const S = [5.0, 52.0];
+    const P = [5.2, 52.0]; // due east of S
+
+    it('offsets anchors ~r metres perpendicular to the leg, capped at maxAnchors', () => {
+        const anchors = loopAnchors([S, P], 1000, 10).flat();
+        expect(anchors.length).toBeGreaterThan(0);
+        expect(anchors.length).toBeLessThanOrEqual(10);
+        for (const [, lat] of anchors) {
+            const offM = Math.abs(lat - 52.0) * 110540; // perpendicular to an E-W leg
+            expect(offM).toBeGreaterThan(700);
+            expect(offM).toBeLessThan(1300);
+        }
+    });
+
+    it('makes a round trip bulge to opposite sides (a real loop, not a retrace)', () => {
+        const [leg0, leg1] = loopAnchors([S, P, S], 1000, 8);
+        expect(Math.sign(leg0[0][1] - 52.0)).toBe(-Math.sign(leg1[0][1] - 52.0));
+    });
+
+    it('grows monotonically: bigger r pushes anchors further out', () => {
+        const near = loopAnchors([S, P], 500, 6).flat()[0][1] - 52.0;
+        const far = loopAnchors([S, P], 2000, 6).flat()[0][1] - 52.0;
+        expect(Math.abs(far)).toBeGreaterThan(Math.abs(near));
     });
 });
