@@ -6,6 +6,7 @@ import {
     radiusBounds,
     haversineMeters,
     nearestOnPath,
+    chooseDetourTiles,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -108,5 +109,47 @@ describe('radiusBounds', () => {
         expect(b.north - b.south).toBeGreaterThan(0.16);
         expect(b.north - b.south).toBeLessThan(0.20);
         expect(haversineMeters([b.south, 5], [b.north, 5])).toBeGreaterThan(19000);
+    });
+});
+
+describe('chooseDetourTiles', () => {
+    const est = (arr) => arr.reduce((s, t) => s + 2 * t.np.dist, 0);
+
+    it('returns nothing for empty/degenerate inputs', () => {
+        expect(chooseDetourTiles([], 10000, 8000, 4)).toEqual([]);
+        const some = [{ key: 'a', np: { dist: 1000, along: 500 } }];
+        expect(chooseDetourTiles(some, 10000, 0, 4)).toEqual([]);
+        expect(chooseDetourTiles(some, 10000, 8000, 0)).toEqual([]);
+    });
+
+    it('spreads along the route and prefers budget-sized detours over tiny ones', () => {
+        const cands = [
+            { key: 'a', np: { dist: 1000, along: 500 } },
+            { key: 'b', np: { dist: 1000, along: 3000 } },
+            { key: 'c', np: { dist: 1000, along: 6000 } },
+            { key: 'd', np: { dist: 1000, along: 9000 } },
+            { key: 'tiny', np: { dist: 50, along: 5000 } }, // near-zero detour
+        ];
+        const chosen = chooseDetourTiles(cands, 10000, 8000, 4);
+        const keys = chosen.map((t) => t.key).sort();
+        expect(keys).toEqual(['a', 'b', 'c', 'd']); // the tiny one is skipped
+        expect(est(chosen)).toBe(8000); // ~fills the budget
+    });
+
+    it('never exceeds the slot cap', () => {
+        const cands = Array.from({ length: 20 }, (_, i) => ({
+            key: `t${i}`,
+            np: { dist: 800, along: i * 500 },
+        }));
+        expect(chooseDetourTiles(cands, 10000, 40000, 3).length).toBe(3);
+    });
+
+    it('tops up toward the budget when tiles cluster in one area', () => {
+        const cands = Array.from({ length: 5 }, (_, i) => ({
+            key: `c${i}`,
+            np: { dist: 500, along: 5000 }, // all in the same bucket
+        }));
+        const chosen = chooseDetourTiles(cands, 10000, 6000, 5);
+        expect(chosen.length).toBe(5); // uses the slots instead of a single tile
     });
 });

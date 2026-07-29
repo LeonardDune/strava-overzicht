@@ -117,6 +117,55 @@ function greedyTour(matrix, budgetMeters, tripType) {
 }
 
 /**
+ * Choose unvisited detour tiles to pad a base route toward a distance budget.
+ *
+ * Spreads the chosen tiles evenly along the route (one per along-bucket) and
+ * prefers, in each bucket, the tile whose out-and-back detour (~2×offset) is
+ * closest to the per-slot share of the budget. This uses the coordinate slots to
+ * add distance where it's needed instead of spending them all on the nearest,
+ * tiniest detours. The out-and-back figure is only a rough estimate, so the
+ * caller re-routes and corrects with the real distance; this just proposes a
+ * good next batch.
+ *
+ * @param {Array<{key:string, np:{dist:number, along:number}}>} candidates
+ *   unvisited tiles already filtered to the search corridor
+ * @param {number} routeLenM  length of the base route (m), for bucketing
+ * @param {number} budgetM    distance still to add (> 0)
+ * @param {number} slots      max tiles we may insert
+ * @returns {Array} chosen subset of `candidates`
+ */
+function chooseDetourTiles(candidates, routeLenM, budgetM, slots) {
+    if (slots <= 0 || budgetM <= 0 || candidates.length === 0) return [];
+    const perSlot = budgetM / slots;
+    const idealOffset = Math.max(perSlot / 2, 1); // out-and-back ≈ 2×offset
+    const nBuckets = Math.min(slots, candidates.length);
+    const bucketLen = routeLenM / nBuckets || 1;
+
+    // Best-sized tile per along-bucket → an even spread along the route.
+    const byBucket = new Map();
+    for (const t of candidates) {
+        const b = Math.min(nBuckets - 1, Math.max(0, Math.floor(t.np.along / bucketLen)));
+        const cur = byBucket.get(b);
+        if (!cur || Math.abs(t.np.dist - idealOffset) < Math.abs(cur.np.dist - idealOffset)) {
+            byBucket.set(b, t);
+        }
+    }
+    const chosen = [...byBucket.values()];
+
+    // Top up toward the budget with the remaining tiles closest to the ideal size.
+    const inSet = new Set(chosen.map((t) => t.key));
+    const estimate = (arr) => arr.reduce((s, t) => s + 2 * t.np.dist, 0);
+    const extra = candidates
+        .filter((t) => !inSet.has(t.key))
+        .sort((a, b) => Math.abs(a.np.dist - idealOffset) - Math.abs(b.np.dist - idealOffset));
+    for (const t of extra) {
+        if (chosen.length >= slots || estimate(chosen) >= budgetM) break;
+        chosen.push(t);
+    }
+    return chosen;
+}
+
+/**
  * Nearest approach of a point to a path, with the distance travelled along the
  * path to that point and the vertex index. Vertex-based (paths from ORS are
  * densely sampled), which is accurate enough to place squadrats detours in
@@ -144,4 +193,4 @@ function nearestOnPath(point, path, fromIdx = 0) {
     return best;
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath };
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles };

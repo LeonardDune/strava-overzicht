@@ -3,14 +3,16 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { tilesInBounds, nearestOnPath, haversineMeters } = require('../utils/planner');
+const { tilesInBounds, nearestOnPath, chooseDetourTiles } = require('../utils/planner');
 const { visitedTiles, polylineToTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
 
 const Z = 14; // squadrats
-const MAX_COORDS = 48; // keep within routing-engine per-request location limits
-const DETOUR_RADIUS_M = 700; // corridor half-width for candidate tiles
+const MAX_COORDS = 50; // keep within routing-engine per-request location limits
+const DETOUR_RADIUS_MIN = 500; // corridor half-width: floor (m)
+const DETOUR_RADIUS_MAX = 4000; // corridor half-width: ceiling, avoids wild off-route jumps (m)
+const MAX_ENRICH_ROUTES = 6; // passes spent converging on the target (route + widen)
 const MAX_TARGET_KM = 400;
 // Snap limits (metres). Kept small so we never force the route onto a distant
 // car road: a waypoint/tile only attaches to a road that is genuinely nearby.
@@ -92,11 +94,12 @@ router.post('/', async (req, res) => {
         let route = base;
         let insertedCount = 0;
 
-        // Stap B: fill up to the target distance with unvisited tiles that lie
-        // in a corridor along the route. Detour budget = target − base length.
+        // Stap B: pad the route toward the target distance with unvisited tiles in
+        // a corridor along it. Detour budget = target − base length.
         const detourBudget = squadrats ? targetM - base.distanceMeters : 0;
         if (squadrats && detourBudget > 0) {
             const routePath = base.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+            const routeLen = base.distanceMeters;
 
             // Monotonic along-positions of the base waypoints (handles the
             // round-trip return, whose coordinate equals the start).
@@ -108,30 +111,11 @@ router.post('/', async (req, res) => {
                 cursor = r.idx;
             }
 
-            // Candidate unvisited tiles near the route.
-            const candidates = tilesInBounds(bboxOfLatLngs(routePath), Z)
-                .filter((t) => !visited.has(t.key))
-                .map((t) => ({ ...t, np: nearestOnPath([t.center.lat, t.center.lng], routePath) }))
-                .filter((t) => t.np.dist <= DETOUR_RADIUS_M);
-
-            // Greedy by cheapest detour (out-and-back estimate) within budget/cap.
-            candidates.sort((a, b) => a.np.dist - b.np.dist);
-            const roomForCoords = MAX_COORDS - waypoints.length;
-            let spent = 0;
-            const chosen = [];
-            for (const t of candidates) {
-                if (chosen.length >= roomForCoords) break;
-                const cost = 2 * t.np.dist;
-                if (spent + cost > detourBudget) continue;
-                spent += cost;
-                chosen.push(t);
-            }
-
-            if (chosen.length > 0) {
-                // Place each chosen tile into its leg (by along-position), keeping
-                // the base waypoint order — including the return-to-start. Build a
-                // per-point snap radius: generous for user waypoints, tight for
-                // detour tiles so they never drag the route onto a far car road.
+            // Place chosen tiles into their leg by along-position, keeping waypoint
+            // order (incl. the return-to-start). Per-point snap radius: generous for
+            // user waypoints, tight for detour tiles so they never drag the route
+            // onto a far car road.
+            const buildCoords = (chosen) => {
                 const finalCoords = [waypoints[0]];
                 const radiuses = [WP_SNAP_M];
                 for (let i = 0; i < waypoints.length - 1; i++) {
@@ -145,18 +129,68 @@ router.post('/', async (req, res) => {
                     finalCoords.push(waypoints[i + 1]);
                     radiuses.push(WP_SNAP_M);
                 }
+                return { finalCoords, radiuses };
+            };
+
+            // Converge on the target using the ACTUAL routed distance. Each pass adds
+            // detours sized to the remaining gap and re-routes; when the corridor is
+            // exhausted but we're still short, we WIDEN it so the route may reach
+            // farther tiles (bigger loops) — up to a ceiling that scales with the
+            // target. Bounded number of routing calls keeps latency in check.
+            const roomForCoords = MAX_COORDS - waypoints.length;
+            const perSlot = detourBudget / Math.max(roomForCoords, 1);
+            const radiusMax = Math.min(Math.max(targetM / 8, DETOUR_RADIUS_MAX), 12000);
+            let radius = Math.min(Math.max((perSlot / 2) * 1.6, DETOUR_RADIUS_MIN), radiusMax);
+
+            const chosenTiles = [];
+            const chosenKeys = new Set();
+            let unroutable = false;
+            for (let pass = 0; pass < MAX_ENRICH_ROUTES; pass++) {
+                const remaining = targetM - route.distanceMeters;
+                const slotsLeft = roomForCoords - chosenKeys.size;
+                if (remaining <= targetM * 0.05 || slotsLeft <= 0) break;
+
+                const padDeg = radius / 111000 + 0.003;
+                const pool = tilesInBounds(bboxOfLatLngs(routePath, padDeg), Z)
+                    .filter((t) => !visited.has(t.key) && !chosenKeys.has(t.key))
+                    .map((t) => ({ ...t, np: nearestOnPath([t.center.lat, t.center.lng], routePath) }))
+                    .filter((t) => t.np.dist <= radius);
+
+                const add = chooseDetourTiles(pool, routeLen, remaining, slotsLeft);
+                if (add.length === 0) {
+                    if (radius >= radiusMax) break; // nothing left to reach
+                    radius = Math.min(radius * 1.8, radiusMax); // widen and retry
+                    continue;
+                }
+                for (const t of add) {
+                    chosenTiles.push(t);
+                    chosenKeys.add(t.key);
+                }
+                const { finalCoords, radiuses } = buildCoords(chosenTiles);
                 try {
                     route = await routing.getRoute(finalCoords, mode, { radiuses });
-                    insertedCount = chosen.length;
+                    insertedCount = chosenTiles.length;
                 } catch (err) {
-                    // A squadrats detour tile turned out to be unroutable — keep the
-                    // working base route rather than failing the whole plan.
-                    route = base;
-                    insertedCount = 0;
-                    warnings.push('Sommige squadrats-omwegen waren niet bereikbaar en zijn overgeslagen.');
+                    // An inserted tile was unroutable — keep the best route so far.
+                    unroutable = true;
+                    break;
                 }
-            } else {
-                warnings.push('Geen niet-aangetikte squadrats in een korte omweg langs deze route.');
+                // Still well short? Widen the corridor for the next pass.
+                if (route.distanceMeters < targetM * 0.9) {
+                    radius = Math.min(radius * 1.6, radiusMax);
+                }
+            }
+
+            if (insertedCount === 0) {
+                warnings.push(
+                    unroutable
+                        ? 'Sommige squadrats-omwegen waren niet bereikbaar en zijn overgeslagen.'
+                        : 'Geen niet-aangetikte squadrats in een korte omweg langs deze route.'
+                );
+            } else if (route.distanceMeters < targetM * 0.85) {
+                warnings.push(
+                    `Kon met de niet-aangetikte squadrats in de buurt maar ~${Math.round(route.distanceMeters / 1000)} km maken (streef: ${Math.round(targetM / 1000)} km). Er zijn te weinig nog te pakken tegels langs deze route.`
+                );
             }
         } else if (squadrats && targetM > 0 && detourBudget <= 0) {
             warnings.push(
