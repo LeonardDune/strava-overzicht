@@ -45,11 +45,15 @@ services:
       force_rebuild: "False"        # set True once to rebuild after changing tile_urls
       serve_tiles: "True"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8002/status"]
+      # The Valhalla image ships neither curl nor wget, so an HTTP-client check
+      # fails with "not found" → the container is marked unhealthy even though it
+      # is serving. Check that the service port accepts connections using a bash
+      # builtin (/dev/tcp) instead — no extra tools required.
+      test: ["CMD-SHELL", "timeout 3 bash -c '</dev/tcp/127.0.0.1/8002' || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 5
-      start_period: 120s
+      start_period: 180s
     restart: unless-stopped
     networks:
       # Own network (default) plus Coolify's shared network, on which we register
