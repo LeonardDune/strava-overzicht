@@ -14,6 +14,37 @@ ${points}
 </gpx>`;
 }
 
+function gpxFile(gpx: string, filename = 'squadrats-route.gpx'): File {
+    return new File([gpx], filename, { type: 'application/gpx+xml' });
+}
+
+/** Whether the browser can share a GPX file via the Web Share API (mobile, HTTPS). */
+export function canShareGpx(): boolean {
+    if (typeof navigator === 'undefined' || !navigator.canShare) return false;
+    try {
+        return navigator.canShare({ files: [gpxFile('', 'x.gpx')] });
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Share the GPX via the native share sheet (send to Komoot, Garmin Connect,
+ * messaging, …). Returns false when sharing isn't available so the caller can
+ * fall back to a download. Cancelling the sheet is not an error.
+ */
+export async function shareGpx(gpx: string, name = 'Squadrats route', filename = 'squadrats-route.gpx'): Promise<boolean> {
+    const file = gpxFile(gpx, filename);
+    if (!navigator.canShare?.({ files: [file] })) return false;
+    try {
+        await navigator.share({ files: [file], title: name, text: name });
+    } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return true; // user cancelled
+        throw err;
+    }
+    return true;
+}
+
 /** Triggers a download of the GPX content in the browser. */
 export function downloadGpx(gpx: string, filename = 'squadrats-route.gpx'): void {
     const blob = new Blob([gpx], { type: 'application/gpx+xml' });
