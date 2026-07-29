@@ -125,7 +125,7 @@ Dient vooral het bekijken van kaart/historie; de planner blijft online.
 - ✅ **P5.1** Service worker via `vite-plugin-pwa`/Workbox: app-shell geprecached, basemap-tiles (OSM + CARTO) stale-while-revalidate met cap (500 tiles / 30 dagen). Manifest + PNG/maskable-iconen → installeerbaar.
 - ✅ **P5.2** Query-cache (activiteiten, atleet, tegels, stats) persistent in IndexedDB; "laatst gesynct"-/offline-indicator in de app-bar; kaart en historie offline bruikbaar.
 - ❌ **P5.3** Background Sync voor nieuwe activiteiten.
-- ❌ **P5.4** Web Share API (deel kaart/statistiek/route → EPIC 14).
+- ✅ **P5.4** Web Share API (deel route via `navigator.share` met GPX → EPIC 14).
 - ❌ **P5.5** Push-notificaties (sluit aan op EPIC 6: "X jaar geleden", jubilea).
 
 ---
@@ -261,18 +261,18 @@ Zie ook `docs/PRD/US-1_1.md`.
 **US-12.4 — Nieuw terrein (Stap D)**
 - ❌ F12.4.1 — Routeren met voorkeur voor wegen met lage bezoekfrequentie. Vereist zelf-gehoste routing-engine (BRouter/Valhalla) met heatmap-gewichten. *Bewust uitgesteld.*
 
-### 💾 EPIC 13 — Opgeslagen routes  `NIEUW`
+### 💾 EPIC 13 — Opgeslagen routes  `grotendeels klaar`
 **Doel:** geplande routes bewaren, terugvinden en opnieuw openen.
-- ❌ F13.1 — Route opslaan met naam, afstand, modus, datum, waypoints en geometrie
-- ❌ F13.2 — Lijst met opgeslagen routes; openen (terug op de kaart), hernoemen, verwijderen
-- ❌ F13.3 — Opslag-strategie: client-side (IndexedDB, werkt offline) als MVP; server-side (per atleet, DB) zodra gehost — sluit aan op Fase 6
-- ❌ F13.4 — Opnieuw plannen/aanpassen vanaf een opgeslagen route
+- ✅ F13.1 — Route opslaan met naam, afstand, modus, datum, waypoints en geometrie
+- ✅ F13.2 — Lijst met opgeslagen routes; openen (terug op de kaart, fit-bounds), hernoemen, verwijderen
+- ✅ F13.3 — Opslag: **server-side per atleet** (file-backed store op `DATA_DIR`, `/api/routes`, gescoped op Strava-atleet-id). IndexedDB-offline-variant blijft optioneel.
+- 🟡 F13.4 — Opnieuw plannen vanaf een opgeslagen route: waypoints worden hersteld op de kaart; modus/streefafstand terugzetten in de controls is nog te doen.
 
-### 📤 EPIC 14 — Delen & export  `NIEUW`
+### 📤 EPIC 14 — Delen & export  `kern klaar`
 **Doel:** een geplande route uit de app krijgen naar Komoot/Strava/Garmin/horloge.
 *Realiteit: de meeste platforms bieden geen open API om een route aan te maken. GPX + share-sheet is de universele weg.*
-- ❌ F14.1 — GPX-export (✅ al aanwezig in de planner) hergebruiken als deelbron
-- ❌ F14.2 — Web Share API (`navigator.share` met GPX-bestand): op mobiel delen naar élke app die GPX accepteert (Komoot, Garmin Connect, …) — de universele oplossing
+- ✅ F14.1 — GPX-export hergebruikt als deelbron
+- ✅ F14.2 — Web Share API (`navigator.share` met GPX-bestand): op mobiel delen naar élke app die GPX accepteert (Komoot, Garmin Connect, …); valt op desktop terug op download
 - ❌ F14.3 — Strava: **geen** API om routes aan te maken (Routes-API is alleen-lezen) → alleen handmatige GPX-import; in UI zo communiceren
 - ❌ F14.4 — Komoot: geen openbare create-tour API → alleen GPX-import
 - ❌ F14.5 — Garmin: Courses-API kan een course naar Garmin Connect pushen, maar vereist toelating tot Garmin's developer-programma + OAuth — aparte, grotere integratie

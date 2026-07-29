@@ -76,9 +76,11 @@ export interface PlanRequest {
     targetKm: number;
 }
 
+export type RouteGeometry = { type: 'LineString'; coordinates: [number, number][] };
+
 export interface PlanResponse {
     route: {
-        geometry: { type: 'LineString'; coordinates: [number, number][] };
+        geometry: RouteGeometry;
         distanceMeters: number;
     } | null;
     newTiles: string[];
@@ -90,4 +92,32 @@ export interface PlanResponse {
         engine?: string | null;
     };
     warnings: string[];
+}
+
+/** A route the user saved on the server, scoped to their Strava account. */
+export interface SavedRoute {
+    id: string;
+    name: string;
+    mode: PlannerMode | null;
+    distanceKm: number;
+    roundTrip: boolean;
+    squadrats: boolean;
+    targetKm: number;
+    newTileCount: number;
+    waypoints: LatLng[];
+    geometry: RouteGeometry | null;
+    createdAt: number;
+}
+
+/** Payload to persist the current plan as a saved route. */
+export interface SaveRouteRequest {
+    name: string;
+    mode: PlannerMode;
+    distanceKm: number;
+    roundTrip: boolean;
+    squadrats: boolean;
+    targetKm: number;
+    newTileCount: number;
+    waypoints: LatLng[];
+    geometry: RouteGeometry;
 }

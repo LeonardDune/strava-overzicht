@@ -1,12 +1,19 @@
 import { useMemo, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
 import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useGeolocation, useHome, useOnlineStatus } from './hooks';
-import { logout as apiLogout, postPlan } from './api/client';
-import { routeToGpx, downloadGpx } from './lib/gpx';
+import {
+    logout as apiLogout,
+    postPlan,
+    fetchSavedRoutes,
+    saveRoute as apiSaveRoute,
+    renameSavedRoute,
+    deleteSavedRoute,
+} from './api/client';
+import { routeToGpx, downloadGpx, shareGpx, canShareGpx } from './lib/gpx';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
-import type { LatLng, PlannerMode, Waypoint } from './types';
+import type { LatLng, PlannerMode, Waypoint, SavedRoute, RouteGeometry } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
@@ -67,6 +74,35 @@ export default function App() {
     const visited17 = useMemo(() => (tiles17 ? new Set(tiles17.tiles) : null), [tiles17]);
     const planMutation = useMutation({ mutationFn: postPlan });
 
+    // --- saved routes ---
+    // A route the user re-opened from their saved list (shown until they plan
+    // anew or edit the points).
+    const [openedRoute, setOpenedRoute] = useState<
+        { id: string; name: string; distanceKm: number; newTileCount: number; geometry: RouteGeometry } | null
+    >(null);
+    // The options used for the last plan, so a save records mode/target/etc.
+    const [lastParams, setLastParams] = useState<
+        { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number } | null
+    >(null);
+    const savedRoutesQ = useQuery({
+        queryKey: ['savedRoutes'],
+        queryFn: fetchSavedRoutes,
+        enabled: authed && plannerActive,
+    });
+    const invalidateSaved = () => queryClient.invalidateQueries({ queryKey: ['savedRoutes'] });
+    const saveMutation = useMutation({ mutationFn: apiSaveRoute, onSuccess: invalidateSaved });
+    const renameMutation = useMutation({
+        mutationFn: ({ id, name }: { id: string; name: string }) => renameSavedRoute(id, name),
+        onSuccess: invalidateSaved,
+    });
+    const deleteMutation = useMutation({ mutationFn: deleteSavedRoute, onSuccess: invalidateSaved });
+
+    // The route geometry currently on the map: a fresh plan takes precedence,
+    // otherwise a re-opened saved route.
+    const displayGeometry: RouteGeometry | null =
+        planMutation.data?.route?.geometry ?? openedRoute?.geometry ?? null;
+    const displayName = openedRoute?.name ?? 'Squadrats route';
+
     const filtered = useMemo(() => {
         return activities.filter((a) => {
             if (activeType !== 'All' && a.type !== activeType) return false;
@@ -90,11 +126,24 @@ export default function App() {
         }
     }
 
-    const addPoint = (p: LatLng) => setPoints((pts) => [...pts, { id: crypto.randomUUID(), ...p }]);
-    const updatePoint = (id: string, p: LatLng) =>
+    // Editing the points means we're building a new route, so drop any re-opened
+    // saved-route geometry that no longer matches the markers.
+    const addPoint = (p: LatLng) => {
+        setOpenedRoute(null);
+        setPoints((pts) => [...pts, { id: crypto.randomUUID(), ...p }]);
+    };
+    const updatePoint = (id: string, p: LatLng) => {
+        setOpenedRoute(null);
         setPoints((pts) => pts.map((w) => (w.id === id ? { ...w, ...p } : w)));
-    const removePoint = (id: string) => setPoints((pts) => pts.filter((w) => w.id !== id));
-    const clearPoints = () => setPoints([]);
+    };
+    const removePoint = (id: string) => {
+        setOpenedRoute(null);
+        setPoints((pts) => pts.filter((w) => w.id !== id));
+    };
+    const clearPoints = () => {
+        setOpenedRoute(null);
+        setPoints([]);
+    };
     function movePoint(id: string, dir: -1 | 1) {
         setPoints((pts) => {
             const i = pts.findIndex((w) => w.id === id);
@@ -108,12 +157,72 @@ export default function App() {
 
     function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number }) {
         if (points.length < 2) return;
+        setOpenedRoute(null);
+        setLastParams(params);
         planMutation.mutate({ points: points.map(({ lat, lng }) => ({ lat, lng })), ...params });
     }
 
     function handleDownloadGpx() {
+        if (displayGeometry) downloadGpx(routeToGpx(displayGeometry.coordinates, displayName));
+    }
+
+    async function handleShareGpx() {
+        if (!displayGeometry) return;
+        const gpx = routeToGpx(displayGeometry.coordinates, displayName);
+        const shared = await shareGpx(gpx, displayName).catch(() => false);
+        if (!shared) downloadGpx(gpx); // no share sheet (e.g. desktop) → download
+    }
+
+    function handleSaveRoute() {
         const route = planMutation.data?.route;
-        if (route) downloadGpx(routeToGpx(route.geometry.coordinates));
+        const stats = planMutation.data?.stats;
+        if (!route || !stats || !lastParams || points.length < 2) return;
+        const suggested = `${stats.distanceKm} km · ${lastParams.mode}`;
+        const name = window.prompt('Naam voor deze route:', suggested);
+        if (!name || !name.trim()) return;
+        saveMutation.mutate({
+            name: name.trim(),
+            mode: lastParams.mode,
+            distanceKm: stats.distanceKm,
+            roundTrip: lastParams.roundTrip,
+            squadrats: lastParams.squadrats,
+            targetKm: lastParams.targetKm,
+            newTileCount: stats.newTileCount,
+            waypoints: points.map(({ lat, lng }) => ({ lat, lng })),
+            geometry: route.geometry,
+        });
+    }
+
+    function handleOpenRoute(r: SavedRoute) {
+        if (!r.geometry) return;
+        planMutation.reset();
+        setPoints(r.waypoints.map((p) => ({ id: crypto.randomUUID(), ...p })));
+        setOpenedRoute({
+            id: r.id,
+            name: r.name,
+            distanceKm: r.distanceKm,
+            newTileCount: r.newTileCount,
+            geometry: r.geometry,
+        });
+        if (mapInstance) {
+            const latlngs = r.geometry.coordinates.map(([lng, lat]) => [lat, lng]) as [number, number][];
+            if (latlngs.length) mapInstance.fitBounds(latlngs, { padding: [40, 40] });
+        }
+        if (!plannerActive) setActiveTab('planner');
+        setExpanded(true);
+    }
+
+    function handleRenameRoute(r: SavedRoute) {
+        const name = window.prompt('Nieuwe naam:', r.name);
+        if (name && name.trim() && name.trim() !== r.name) {
+            renameMutation.mutate({ id: r.id, name: name.trim() });
+        }
+    }
+
+    function handleDeleteRoute(r: SavedRoute) {
+        if (!window.confirm(`Route '${r.name}' verwijderen?`)) return;
+        deleteMutation.mutate(r.id);
+        if (openedRoute?.id === r.id) setOpenedRoute(null);
     }
 
     async function handleLogout() {
@@ -161,7 +270,7 @@ export default function App() {
                     points,
                     onAddPoint: addPoint,
                     onUpdatePoint: updatePoint,
-                    routeGeometry: planMutation.data?.route ? planMutation.data.route.geometry : null,
+                    routeGeometry: displayGeometry,
                     showSquadrats,
                     visited14,
                     visited17,
@@ -231,6 +340,15 @@ export default function App() {
                         onToggleSquadrats={setShowSquadrats}
                         onPlan={handlePlan}
                         onDownloadGpx={handleDownloadGpx}
+                        canShare={canShareGpx()}
+                        onShareGpx={handleShareGpx}
+                        onSaveRoute={handleSaveRoute}
+                        savingRoute={saveMutation.isPending}
+                        openedRoute={openedRoute}
+                        savedRoutes={savedRoutesQ.data ?? []}
+                        onOpenRoute={handleOpenRoute}
+                        onRenameRoute={handleRenameRoute}
+                        onDeleteRoute={handleDeleteRoute}
                     />
                 )}
             </Panel>

@@ -7,6 +7,7 @@ const path = require('path');
 const statsRoutes = require('./server/routes/stats');
 const tilesRoutes = require('./server/routes/tiles');
 const plannerRoutes = require('./server/routes/planner');
+const savedRoutesRoutes = require('./server/routes/savedRoutes');
 const {
     fetchAllStravaActivities,
     readActivitiesFromCache,
@@ -76,6 +77,7 @@ async function requireAuth(req, res, next) {
 app.use('/api/stats', requireAuth, statsRoutes);
 app.use('/api/tiles', requireAuth, tilesRoutes);
 app.use('/api/plan', requireAuth, plannerRoutes);
+app.use('/api/routes', requireAuth, savedRoutesRoutes);
 
 /**
  * Redirects the user to the Strava authorization page.

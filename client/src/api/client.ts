@@ -6,6 +6,8 @@ import type {
     TilesResponse,
     PlanRequest,
     PlanResponse,
+    SavedRoute,
+    SaveRouteRequest,
 } from '../types';
 
 async function getJson<T>(url: string): Promise<T> {
@@ -76,4 +78,41 @@ export async function postPlan(req: PlanRequest): Promise<PlanResponse> {
         throw new Error(body.error || `Routeplanning mislukt (${res.status}).`);
     }
     return res.json() as Promise<PlanResponse>;
+}
+
+async function sendJson<T>(url: string, method: string, body?: unknown): Promise<T> {
+    const res = await fetch(url, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b.error || `Verzoek mislukt (${res.status}).`);
+    }
+    return res.json() as Promise<T>;
+}
+
+export async function fetchSavedRoutes(): Promise<SavedRoute[]> {
+    const { routes } = await getJson<{ routes: SavedRoute[] }>('/api/routes');
+    return routes;
+}
+
+export async function saveRoute(req: SaveRouteRequest): Promise<SavedRoute> {
+    const { route } = await sendJson<{ route: SavedRoute }>('/api/routes', 'POST', req);
+    return route;
+}
+
+export async function fetchSavedRoute(id: string): Promise<SavedRoute> {
+    const { route } = await getJson<{ route: SavedRoute }>(`/api/routes/${id}`);
+    return route;
+}
+
+export async function renameSavedRoute(id: string, name: string): Promise<SavedRoute> {
+    const { route } = await sendJson<{ route: SavedRoute }>(`/api/routes/${id}`, 'PATCH', { name });
+    return route;
+}
+
+export async function deleteSavedRoute(id: string): Promise<void> {
+    await sendJson<{ ok: boolean }>(`/api/routes/${id}`, 'DELETE');
 }

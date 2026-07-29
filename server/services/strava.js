@@ -53,8 +53,10 @@ async function exchangeCodeForToken(code) {
         code,
         grant_type: 'authorization_code',
     });
-    const { access_token, refresh_token, expires_at } = response.data;
-    return { access_token, refresh_token, expires_at };
+    const { access_token, refresh_token, expires_at, athlete } = response.data;
+    // Strava returns the athlete on token exchange; keep the id to scope
+    // per-user server data (e.g. saved routes) without an extra API call.
+    return { access_token, refresh_token, expires_at, athlete_id: athlete?.id };
 }
 
 /**

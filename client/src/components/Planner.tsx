@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlanResponse, LatLng } from '../types';
+import {
+    Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
+    Share2, Save, Pencil, Trash2, Route,
+} from 'lucide-react';
+import type { Waypoint, PlannerMode, PlanResponse, LatLng, SavedRoute } from '../types';
 
 interface Props {
     points: Waypoint[];
@@ -20,7 +23,20 @@ interface Props {
     onToggleSquadrats: (on: boolean) => void;
     onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number }) => void;
     onDownloadGpx: () => void;
+    canShare: boolean;
+    onShareGpx: () => void;
+    onSaveRoute: () => void;
+    savingRoute: boolean;
+    openedRoute: { id: string; name: string; distanceKm: number; newTileCount: number } | null;
+    savedRoutes: SavedRoute[];
+    onOpenRoute: (r: SavedRoute) => void;
+    onRenameRoute: (r: SavedRoute) => void;
+    onDeleteRoute: (r: SavedRoute) => void;
 }
+
+const MODE_LABELS: Record<string, string> = {
+    walk: 'Wandelen', run: 'Hardlopen', hike: 'Wandeltocht', cycling: 'Fietsen', race: 'Racefiets', mtb: 'MTB',
+};
 
 const MODES: { key: PlannerMode; label: string }[] = [
     { key: 'walk', label: 'Wandelen' },
@@ -55,6 +71,15 @@ export default function Planner({
     onToggleSquadrats,
     onPlan,
     onDownloadGpx,
+    canShare,
+    onShareGpx,
+    onSaveRoute,
+    savingRoute,
+    openedRoute,
+    savedRoutes,
+    onOpenRoute,
+    onRenameRoute,
+    onDeleteRoute,
 }: Props) {
     const [mode, setMode] = useState<PlannerMode>('cycling');
     const [roundTrip, setRoundTrip] = useState(false);
@@ -250,15 +275,80 @@ export default function Planner({
                                 Routing via {result.stats.engine === 'valhalla' ? 'Valhalla' : result.stats.engine === 'ors' ? 'OpenRouteService' : result.stats.engine}
                             </p>
                         )}
-                        <button className="secondary-btn" onClick={onDownloadGpx}>
-                            <Download size={15} /> Download GPX
-                        </button>
+                        <div className="route-actions">
+                            <button className="secondary-btn" onClick={onSaveRoute} disabled={savingRoute}>
+                                {savingRoute ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Bewaar
+                            </button>
+                            {canShare && (
+                                <button className="secondary-btn" onClick={onShareGpx}>
+                                    <Share2 size={15} /> Deel
+                                </button>
+                            )}
+                            <button className="secondary-btn" onClick={onDownloadGpx}>
+                                <Download size={15} /> GPX
+                            </button>
+                        </div>
                         {result.warnings.map((w, i) => (
                             <p key={i} className="planner-warning">
                                 {w}
                             </p>
                         ))}
                     </div>
+                )}
+
+                {openedRoute && !result?.route && (
+                    <div className="planner-result">
+                        <p className="planner-hint">
+                            <Route size={14} /> Geopend: <b>{openedRoute.name}</b>
+                        </p>
+                        <div className="planner-stats">
+                            <div className="stat">
+                                <b>{openedRoute.distanceKm}</b>
+                                <span>km</span>
+                            </div>
+                            <div className="stat">
+                                <b>{openedRoute.newTileCount}</b>
+                                <span>nieuwe squadrats</span>
+                            </div>
+                        </div>
+                        <div className="route-actions">
+                            {canShare && (
+                                <button className="secondary-btn" onClick={onShareGpx}>
+                                    <Share2 size={15} /> Deel
+                                </button>
+                            )}
+                            <button className="secondary-btn" onClick={onDownloadGpx}>
+                                <Download size={15} /> GPX
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </section>
+
+            <section className="panel-section">
+                <h3 className="panel-section-title">Opgeslagen routes</h3>
+                {savedRoutes.length === 0 ? (
+                    <p className="planner-hint">Nog geen opgeslagen routes. Plan er een en tik op “Bewaar”.</p>
+                ) : (
+                    <ul className="saved-list">
+                        {savedRoutes.map((r) => (
+                            <li key={r.id} className={`saved-item${openedRoute?.id === r.id ? ' open' : ''}`}>
+                                <button className="saved-open" onClick={() => onOpenRoute(r)} title="Open op de kaart">
+                                    <span className="saved-name">{r.name}</span>
+                                    <span className="saved-meta">
+                                        {r.distanceKm} km
+                                        {r.mode ? ` · ${MODE_LABELS[r.mode] ?? r.mode}` : ''} · {r.newTileCount} squadrats
+                                    </span>
+                                </button>
+                                <button className="wp-btn" onClick={() => onRenameRoute(r)} aria-label="Hernoem">
+                                    <Pencil size={14} />
+                                </button>
+                                <button className="wp-btn" onClick={() => onDeleteRoute(r)} aria-label="Verwijder">
+                                    <Trash2 size={14} />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
                 )}
             </section>
         </>
