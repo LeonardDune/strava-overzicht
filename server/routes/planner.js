@@ -174,6 +174,7 @@ router.post('/', async (req, res) => {
                 newTileCount: newTiles.length,
                 waypointCount: points.length,
                 insertedCount,
+                engine: route.engine || null,
             },
             warnings,
         });

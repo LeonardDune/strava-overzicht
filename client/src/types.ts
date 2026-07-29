@@ -87,6 +87,7 @@ export interface PlanResponse {
         newTileCount: number;
         waypointCount: number;
         insertedCount: number;
+        engine?: string | null;
     };
     warnings: string[];
 }
