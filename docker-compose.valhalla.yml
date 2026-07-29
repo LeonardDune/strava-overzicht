@@ -2,8 +2,18 @@
 #
 # Run this as a SEPARATE resource next to the app (e.g. a second Coolify
 # "Docker Compose" resource, or `docker compose -f docker-compose.valhalla.yml up`).
-# Point the app at it with VALHALLA_URL=http://<host>:8002 (or the internal
-# service name if they share a Docker network, e.g. http://valhalla:8002).
+#
+# STABLE HOSTNAME (important): point the app at VALHALLA_URL=http://valhalla:8002.
+# `valhalla` is the compose SERVICE name and is registered as a network alias — it
+# stays constant across deploys. Do NOT use the container name Coolify generates;
+# that gets a random suffix and changes every deploy. For the two resources to see
+# each other, both must sit on the same Docker network: enable "Connect To
+# Predefined Network" on BOTH the app and this Valhalla resource in Coolify. The
+# explicit alias on the `coolify` network below nails the name down regardless of
+# how Coolify names the container.
+#
+# LOCAL (outside Coolify): the external `coolify` network does not exist, so either
+# run `docker network create coolify` first, or delete the two `networks:` blocks.
 #
 # First boot downloads the OSM extract(s) in `tile_urls` and builds routing
 # tiles — this can take a while and needs disk + RAM proportional to the area.
@@ -41,6 +51,19 @@ services:
       retries: 5
       start_period: 120s
     restart: unless-stopped
+    networks:
+      # Own network (default) plus Coolify's shared network, on which we register
+      # the stable alias `valhalla` so the app can always resolve it by that name.
+      default: {}
+      coolify:
+        aliases:
+          - valhalla
+
+networks:
+  # Coolify's predefined shared network. It already exists on the VPS; enabling
+  # "Connect To Predefined Network" on the app resource puts the app on it too.
+  coolify:
+    external: true
 
 volumes:
   valhalla_tiles:
