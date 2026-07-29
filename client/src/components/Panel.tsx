@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 
 export interface PanelTab {
     key: string;
@@ -19,8 +19,14 @@ interface Props {
 export default function Panel({ tabs, activeTab, onTabChange, expanded, onToggleExpanded, children }: Props) {
     return (
         <aside className={`panel glass${expanded ? ' expanded' : ''}`}>
-            <button className="panel-handle" onClick={onToggleExpanded} aria-label="Paneel in-/uitklappen">
+            <button
+                className="panel-handle"
+                onClick={onToggleExpanded}
+                aria-label={expanded ? 'Paneel inklappen' : 'Paneel uitklappen'}
+                aria-expanded={expanded}
+            >
                 <span className="panel-handle-grip" />
+                <ChevronDown size={16} className={`panel-handle-chevron${expanded ? '' : ' up'}`} />
             </button>
 
             <nav className="panel-tabs" role="tablist">

@@ -35,7 +35,7 @@ export default function App() {
     const [activeYear, setActiveYear] = useState('All');
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     const [activeTab, setActiveTab] = useState('filters');
-    const [expanded, setExpanded] = useState(false); // mobile bottom-sheet state
+    const [expanded, setExpanded] = useState(true); // mobile bottom-sheet: open by default
 
     // --- location: GPS, home, and the map instance for recentre / set-home ---
     const { location: gps, resolved: gpsResolved } = useGeolocation();
@@ -80,8 +80,14 @@ export default function App() {
     }
 
     function selectTab(key: string) {
-        setActiveTab(key);
-        setExpanded(true);
+        // Tapping the active tab toggles the sheet (a reliable collapse control
+        // on mobile); tapping a different tab switches to it and opens the sheet.
+        if (key === activeTab) {
+            setExpanded((e) => !e);
+        } else {
+            setActiveTab(key);
+            setExpanded(true);
+        }
     }
 
     const addPoint = (p: LatLng) => setPoints((pts) => [...pts, { id: crypto.randomUUID(), ...p }]);
