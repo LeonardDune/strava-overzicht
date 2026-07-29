@@ -68,9 +68,13 @@ async function getMatrix(locations, profile) {
  */
 async function getRoute(coordinates, profile, opts = {}) {
     const body = { coordinates };
-    // Snap each waypoint to the nearest road within this radius (metres) instead
-    // of failing when it isn't exactly on the network (ORS default is ~350 m).
-    if (opts.radiusMeters) {
+    // Limit how far each waypoint may snap to the road network. Keep this modest:
+    // a large radius forces the route onto whatever road is nearest — possibly a
+    // car-only road — even when a bike may not use it. `radiuses` is per-point;
+    // pass an array to give waypoints and detour tiles different limits.
+    if (opts.radiuses) {
+        body.radiuses = opts.radiuses;
+    } else if (opts.radiusMeters) {
         body.radiuses = coordinates.map(() => opts.radiusMeters);
     }
     const res = await axios.post(`${BASE}/v2/directions/${profile}/geojson`, body, { headers: headers() });

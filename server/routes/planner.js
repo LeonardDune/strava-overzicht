@@ -12,7 +12,10 @@ const Z = 14; // squadrats
 const MAX_COORDS = 48; // keep ORS directions within limits
 const DETOUR_RADIUS_M = 700; // corridor half-width for candidate tiles
 const MAX_TARGET_KM = 400;
-const SNAP_RADIUS_M = 2000; // how far a waypoint may snap to the nearest road
+// Snap limits (metres). Kept small so we never force the route onto a distant
+// car road: a waypoint/tile only attaches to a road that is genuinely nearby.
+const WP_SNAP_M = 1000; // user waypoints (they intend to reach roughly there)
+const TILE_SNAP_M = 500; // squadrats detour tiles (must be close to a road)
 
 function bboxOfLatLngs(latlngs, pad = 0.01) {
     let north = -90;
@@ -80,7 +83,7 @@ router.post('/', async (req, res) => {
         // routes (Komoot-style) instead of failing.
         let base;
         try {
-            base = await routing.getRoute(waypoints, profile, { radiusMeters: SNAP_RADIUS_M });
+            base = await routing.getRoute(waypoints, profile, { radiusMeters: WP_SNAP_M });
         } catch (err) {
             if (routing.isPointNotFound(err)) {
                 return res.status(422).json({ error: routing.routingErrorMessage(err) });
@@ -127,17 +130,24 @@ router.post('/', async (req, res) => {
 
             if (chosen.length > 0) {
                 // Place each chosen tile into its leg (by along-position), keeping
-                // the base waypoint order — including the return-to-start.
+                // the base waypoint order — including the return-to-start. Build a
+                // per-point snap radius: generous for user waypoints, tight for
+                // detour tiles so they never drag the route onto a far car road.
                 const finalCoords = [waypoints[0]];
+                const radiuses = [WP_SNAP_M];
                 for (let i = 0; i < waypoints.length - 1; i++) {
                     const legTiles = chosen
                         .filter((t) => t.np.along >= wpAlong[i] && t.np.along < wpAlong[i + 1])
                         .sort((a, b) => a.np.along - b.np.along);
-                    for (const t of legTiles) finalCoords.push([t.center.lng, t.center.lat]);
+                    for (const t of legTiles) {
+                        finalCoords.push([t.center.lng, t.center.lat]);
+                        radiuses.push(TILE_SNAP_M);
+                    }
                     finalCoords.push(waypoints[i + 1]);
+                    radiuses.push(WP_SNAP_M);
                 }
                 try {
-                    route = await routing.getRoute(finalCoords, profile, { radiusMeters: SNAP_RADIUS_M });
+                    route = await routing.getRoute(finalCoords, profile, { radiuses });
                     insertedCount = chosen.length;
                 } catch (err) {
                     // A squadrats detour tile turned out to be unroutable — keep the
