@@ -1,0 +1,46 @@
+# Self-hosted Valhalla routing engine for the Squadrats planner.
+#
+# Run this as a SEPARATE resource next to the app (e.g. a second Coolify
+# "Docker Compose" resource, or `docker compose -f docker-compose.valhalla.yml up`).
+# Point the app at it with VALHALLA_URL=http://<host>:8002 (or the internal
+# service name if they share a Docker network, e.g. http://valhalla:8002).
+#
+# First boot downloads the OSM extract(s) in `tile_urls` and builds routing
+# tiles — this can take a while and needs disk + RAM proportional to the area.
+# Tiles are cached in the named volume, so later boots are fast. Bump
+# `force_rebuild` to True once (then back to False) to rebuild after changing
+# the extracts.
+#
+# Choosing extracts (Geofabrik, https://download.geofabrik.de):
+#   - Road/race bike & everyday walking: your country, e.g. Netherlands.
+#   - (Mountain) hiking: add the mountain regions you actually walk, e.g.
+#     an Alpine country/region extract. List several URLs space-separated.
+# Elevation is downloaded (`build_elevation`) so `use_hills` costing works.
+
+services:
+  valhalla:
+    image: ghcr.io/gis-ops/docker-valhalla/valhalla:latest
+    container_name: valhalla
+    ports:
+      - "8002:8002"
+    volumes:
+      - valhalla_tiles:/custom_files
+    environment:
+      # Space-separated OSM PBF URLs. Override in Coolify to add mountain regions.
+      tile_urls: "https://download.geofabrik.de/europe/netherlands-latest.osm.pbf"
+      use_tiles_ignore_pbf: "True"
+      build_elevation: "True"       # needed for use_hills (bike/hike)
+      build_admins: "True"
+      build_time_zones: "False"
+      force_rebuild: "False"        # set True once to rebuild after changing tile_urls
+      serve_tiles: "True"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8002/status"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    restart: unless-stopped
+
+volumes:
+  valhalla_tiles:

@@ -1,0 +1,204 @@
+const axios = require('axios');
+const polyline = require('@mapbox/polyline');
+
+/**
+ * Valhalla routing engine (self-hosted).
+ *
+ * Chosen as the primary engine for its per-request costing model, which lets us
+ * bias each transport mode toward *safe* infrastructure:
+ *   - bicycle: `use_roads` low → prefers segregated cycleways over car roads,
+ *     and never routes a bike onto edges where cycling is forbidden. This is the
+ *     core fix for the real-world problem where the route sent a bike over
+ *     car-only roads while ignoring a parallel cycle path.
+ *   - pedestrian: `max_hiking_difficulty` (SAC scale) so mountain hikes may use
+ *     genuine mountain trails, while everyday walking stays on easy paths.
+ *
+ * Valhalla is reached over HTTP at VALHALLA_URL (e.g. http://valhalla:8002).
+ * It uses {lat, lon} coordinate order and encodes geometry as polyline6.
+ */
+const BASE = () => (process.env.VALHALLA_URL || '').replace(/\/+$/, '');
+
+const id = 'valhalla';
+
+// App mode -> Valhalla costing + costing_options. Tuned for safety first, with
+// the (race) bike as the primary use case. Swimming is intentionally absent.
+const MODE_COSTING = {
+    walk: {
+        costing: 'pedestrian',
+        options: { walking_speed: 5.1, max_hiking_difficulty: 1, use_tracks: 0.3, step_penalty: 5 },
+    },
+    run: {
+        costing: 'pedestrian',
+        options: { walking_speed: 9.5, max_hiking_difficulty: 1, use_tracks: 0.2, step_penalty: 10 },
+    },
+    hike: {
+        // Mountain hiking: allow demanding mountain trails (SAC up to 3) and
+        // favour tracks/paths. Safety in the mountains means staying on real
+        // trails rather than being dumped onto a road.
+        costing: 'pedestrian',
+        options: { walking_speed: 4.2, max_hiking_difficulty: 3, use_tracks: 0.9, use_hills: 0.5, step_penalty: 0 },
+    },
+    cycling: {
+        // General/hybrid bike: strongly prefer low-stress cycleways.
+        costing: 'bicycle',
+        options: { bicycle_type: 'Hybrid', use_roads: 0.3, use_hills: 0.5, avoid_bad_surfaces: 0.4 },
+    },
+    race: {
+        // Road bike: needs paved surface, but still prefers cycle infrastructure
+        // where a smooth parallel path exists. Avoid rough surfaces strongly.
+        costing: 'bicycle',
+        options: { bicycle_type: 'Road', use_roads: 0.5, use_hills: 0.5, avoid_bad_surfaces: 0.7 },
+    },
+    mtb: {
+        // Mountain bike: tolerant of rough surfaces, seeks quiet roads/tracks.
+        costing: 'bicycle',
+        options: { bicycle_type: 'Mountain', use_roads: 0.2, use_hills: 0.7, avoid_bad_surfaces: 0.05 },
+    },
+};
+
+// Valhalla clamps a location's search radius to its server-side max_radius
+// (default 200 m). Keep our per-point snap limits within that.
+const MAX_RADIUS_M = 200;
+
+function isConfigured() {
+    return !!process.env.VALHALLA_URL;
+}
+
+function supportsMode(mode) {
+    return !!MODE_COSTING[mode];
+}
+
+function costingFor(mode) {
+    return MODE_COSTING[mode] || null;
+}
+
+function clampRadius(m) {
+    return Math.max(0, Math.min(Math.round(m), MAX_RADIUS_M));
+}
+
+/**
+ * Build Valhalla location objects ({lat, lon, radius?}) from [lng, lat] pairs,
+ * honouring the same per-point / uniform snap options the ORS adapter accepts.
+ */
+function toLocations(coordinates, opts = {}) {
+    return coordinates.map(([lng, lat], i) => {
+        const loc = { lat, lon: lng };
+        const r = opts.radiuses ? opts.radiuses[i] : opts.radiusMeters;
+        if (r) loc.radius = clampRadius(r);
+        return loc;
+    });
+}
+
+/** Decode concatenated polyline6 leg shapes into a GeoJSON LineString ([lng,lat]). */
+function legsToGeometry(legs) {
+    const coords = [];
+    for (const leg of legs) {
+        const pts = polyline.decode(leg.shape, 6); // [[lat, lng], ...]
+        for (const [lat, lng] of pts) {
+            const last = coords[coords.length - 1];
+            if (last && last[0] === lng && last[1] === lat) continue; // dedupe leg joins
+            coords.push([lng, lat]);
+        }
+    }
+    return { type: 'LineString', coordinates: coords };
+}
+
+/**
+ * Snapped on-road route through the ordered coordinates.
+ * @param {Array<[number, number]>} coordinates - [lng, lat] pairs
+ * @param {string} mode - app mode (walk/run/hike/cycling/race/mtb)
+ * @param {{radiuses?: number[], radiusMeters?: number}} opts
+ * @returns {Promise<{geometry: object, distanceMeters: number, engine: string}>}
+ */
+async function getRoute(coordinates, mode, opts = {}) {
+    const c = costingFor(mode);
+    const body = {
+        locations: toLocations(coordinates, opts),
+        costing: c.costing,
+        costing_options: { [c.costing]: c.options },
+        units: 'kilometers',
+        directions_type: 'none',
+    };
+    const res = await axios.post(`${BASE()}/route`, body);
+    const trip = res.data.trip;
+    return {
+        geometry: legsToGeometry(trip.legs),
+        distanceMeters: trip.summary.length * 1000,
+        engine: id,
+    };
+}
+
+/**
+ * Pairwise road distances (metres) between locations.
+ * @param {Array<[number, number]>} locations - [lng, lat] pairs
+ * @returns {Promise<Array<Array<number|null>>>} distance matrix (null = unreachable)
+ */
+async function getMatrix(locations, mode) {
+    const c = costingFor(mode);
+    const locs = toLocations(locations);
+    const res = await axios.post(`${BASE()}/sources_to_targets`, {
+        sources: locs,
+        targets: locs,
+        costing: c.costing,
+        costing_options: { [c.costing]: c.options },
+        units: 'kilometers',
+    });
+    // sources_to_targets: rows of {distance (km) | null, ...}
+    return res.data.sources_to_targets.map((row) =>
+        row.map((cell) => (cell && cell.distance != null ? cell.distance * 1000 : null))
+    );
+}
+
+/**
+ * Reachability polygon from a point within a distance budget.
+ * @returns {Promise<Array<[number, number]>>} polygon ring as [lng, lat] pairs
+ */
+async function getIsochrone(center, rangeMeters, mode) {
+    const c = costingFor(mode);
+    const res = await axios.post(`${BASE()}/isochrone`, {
+        locations: [{ lat: center.lat, lon: center.lng }],
+        costing: c.costing,
+        costing_options: { [c.costing]: c.options },
+        contours: [{ distance: rangeMeters / 1000 }],
+        polygons: true,
+    });
+    return res.data.features[0].geometry.coordinates[0];
+}
+
+/** Valhalla error_code 171: no routable edge near a location. */
+function isPointNotFound(err) {
+    return err?.response?.data?.error_code === 171;
+}
+
+/** True when the error is a Valhalla-shaped API error we recognise. */
+function isKnownError(err) {
+    return typeof err?.response?.data?.error_code === 'number';
+}
+
+/** A user-friendly (Dutch) message for a Valhalla routing error, or null if unknown. */
+function routingErrorMessage(err) {
+    const code = err?.response?.data?.error_code;
+    if (code === 171) {
+        return 'Een van je punten ligt niet in de buurt van een begaanbare weg voor deze modus. '
+            + 'Versleep het punt naar een weg of pad, of kies een ander vervoermiddel.';
+    }
+    // 170: locations in unconnected regions; 172: one or more locations not found.
+    if (code === 170 || code === 172) return 'Er is geen route te vinden tussen je punten met deze modus.';
+    // 154/well over the distance limit.
+    if (code === 154) return 'De route is te lang voor de routing-service; kies punten dichter bij elkaar.';
+    return null;
+}
+
+module.exports = {
+    id,
+    isConfigured,
+    supportsMode,
+    costingFor,
+    getRoute,
+    getMatrix,
+    getIsochrone,
+    isPointNotFound,
+    isKnownError,
+    routingErrorMessage,
+    MODE_COSTING,
+};

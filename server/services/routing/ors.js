@@ -1,15 +1,16 @@
 const axios = require('axios');
 
 /**
- * Routing adapter. Currently backed by OpenRouteService (ORS). Kept behind a
- * small interface (isConfigured / getIsochrone / getMatrix / getRoute) so a
- * self-hosted engine (BRouter/OSRM/Valhalla) can be swapped in later without
- * touching the planner.
+ * OpenRouteService (ORS) routing engine.
+ *
+ * Cloud-hosted, requires an API key (ORS_API_KEY). Used as the default engine
+ * when no self-hosted Valhalla is configured, and as the fallback engine when
+ * Valhalla is primary but unreachable.
  *
  * ORS uses [lng, lat] coordinate order and expects the API key in the
- * Authorization header. Reads process.env.ORS_API_KEY (loaded via dotenv).
+ * Authorization header.
  */
-const BASE = 'https://api.openrouteservice.org';
+const BASE = process.env.ORS_URL || 'https://api.openrouteservice.org';
 
 // App mode -> ORS routing profile. Swimming is intentionally absent: there is
 // no routable water network, so it cannot be planned.
@@ -22,8 +23,14 @@ const MODE_PROFILES = {
     mtb: 'cycling-mountain',
 };
 
+const id = 'ors';
+
 function isConfigured() {
     return !!process.env.ORS_API_KEY;
+}
+
+function supportsMode(mode) {
+    return !!MODE_PROFILES[mode];
 }
 
 function profileFor(mode) {
@@ -36,9 +43,10 @@ function headers() {
 
 /**
  * Reachability polygon from a point within a distance budget.
- * @returns {Array<[number, number]>} polygon ring as [lng, lat] pairs
+ * @returns {Promise<Array<[number, number]>>} polygon ring as [lng, lat] pairs
  */
-async function getIsochrone(center, rangeMeters, profile) {
+async function getIsochrone(center, rangeMeters, mode) {
+    const profile = profileFor(mode);
     const res = await axios.post(
         `${BASE}/v2/isochrones/${profile}`,
         { locations: [[center.lng, center.lat]], range: [rangeMeters], range_type: 'distance' },
@@ -50,9 +58,10 @@ async function getIsochrone(center, rangeMeters, profile) {
 /**
  * Pairwise road distances (metres) between locations.
  * @param {Array<[number, number]>} locations - [lng, lat] pairs
- * @returns {Array<Array<number|null>>} distance matrix (null = unreachable)
+ * @returns {Promise<Array<Array<number|null>>>} distance matrix (null = unreachable)
  */
-async function getMatrix(locations, profile) {
+async function getMatrix(locations, mode) {
+    const profile = profileFor(mode);
     const res = await axios.post(
         `${BASE}/v2/matrix/${profile}`,
         { locations, metrics: ['distance'], units: 'm' },
@@ -64,9 +73,12 @@ async function getMatrix(locations, profile) {
 /**
  * Snapped on-road route through the ordered coordinates.
  * @param {Array<[number, number]>} coordinates - [lng, lat] pairs
- * @returns {Promise<{geometry: object, distanceMeters: number}>}
+ * @param {string} mode - app mode (walk/run/hike/cycling/race/mtb)
+ * @param {{radiuses?: number[], radiusMeters?: number}} opts
+ * @returns {Promise<{geometry: object, distanceMeters: number, engine: string}>}
  */
-async function getRoute(coordinates, profile, opts = {}) {
+async function getRoute(coordinates, mode, opts = {}) {
+    const profile = profileFor(mode);
     const body = { coordinates };
     // Limit how far each waypoint may snap to the road network. Keep this modest:
     // a large radius forces the route onto whatever road is nearest — possibly a
@@ -79,7 +91,7 @@ async function getRoute(coordinates, profile, opts = {}) {
     }
     const res = await axios.post(`${BASE}/v2/directions/${profile}/geojson`, body, { headers: headers() });
     const feature = res.data.features[0];
-    return { geometry: feature.geometry, distanceMeters: feature.properties.summary.distance };
+    return { geometry: feature.geometry, distanceMeters: feature.properties.summary.distance, engine: id };
 }
 
 /** ORS error code 2010: no routable point within the snap radius of a waypoint. */
@@ -87,25 +99,33 @@ function isPointNotFound(err) {
     return err?.response?.data?.error?.code === 2010;
 }
 
-/** A user-friendly (Dutch) message for a routing error. */
+/** True when the error is an ORS-shaped API error we recognise. */
+function isKnownError(err) {
+    return typeof err?.response?.data?.error?.code === 'number';
+}
+
+/** A user-friendly (Dutch) message for an ORS routing error, or null if unknown. */
 function routingErrorMessage(err) {
-    if (isPointNotFound(err)) {
+    const code = err?.response?.data?.error?.code;
+    if (code === 2010) {
         return 'Een van je punten ligt niet in de buurt van een begaanbare weg voor deze modus. '
             + 'Versleep het punt naar een weg of pad, of kies een ander vervoermiddel.';
     }
-    const code = err?.response?.data?.error?.code;
     if (code === 2009) return 'Er is geen route te vinden tussen je punten met deze modus.';
     if (code === 2004) return 'De route is te lang voor de routing-service; kies punten dichter bij elkaar.';
-    return 'Routeplanning mislukt (routing-service).';
+    return null;
 }
 
 module.exports = {
+    id,
     isConfigured,
+    supportsMode,
     profileFor,
     getIsochrone,
     getMatrix,
     getRoute,
     isPointNotFound,
+    isKnownError,
     routingErrorMessage,
     MODE_PROFILES,
 };

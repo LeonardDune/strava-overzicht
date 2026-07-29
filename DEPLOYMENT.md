@@ -58,7 +58,9 @@ CI op.
 | `STRAVA_CLIENT_ID` | *(jouw id)* | Strava API |
 | `STRAVA_CLIENT_SECRET` | *(jouw secret)* | Strava API — **nooit in de repo** |
 | `REDIRECT_URI` | `https://strava-overview.valor-ecosystem.nl/redirect` | OAuth-callback op je domein |
-| `ORS_API_KEY` | *(jouw sleutel)* | OpenRouteService (routeplanner) |
+| `ROUTING_ENGINE` | `auto` | `auto`/`valhalla`/`ors` — engine-keuze (zie [Routing-engine](#routing-engine-valhalla--ors)) |
+| `VALHALLA_URL` | `http://valhalla:8002` | Self-hosted Valhalla (leeg = uit) |
+| `ORS_API_KEY` | *(jouw sleutel)* | OpenRouteService — cloud-fallback |
 | `DATA_DIR` | `/data` | Schrijfbare map voor caches + sessies (= het volume) |
 
 **`NODE_ENV` hoef je niet te zetten** — de `Dockerfile` zet die zelf op
@@ -69,6 +71,58 @@ dan runtime-only. `PORT` staat op 3000 in het image en kan Coolify injecteren.
 
 Zet in je Strava API-app de **Authorization Callback Domain** op
 `strava-overview.valor-ecosystem.nl`, zodat de OAuth-redirect werkt.
+
+## Routing-engine (Valhalla / ORS)
+
+De routeplanner draait op een **pluggable engine-laag** (`server/services/routing/`):
+één interface, meerdere engines. Je kiest via `ROUTING_ENGINE`:
+
+| Waarde | Gedrag |
+|--------|--------|
+| `auto` (default) | Valhalla als `VALHALLA_URL` gezet is, anders ORS |
+| `valhalla` | Valhalla primair, ORS als fallback (indien geconfigureerd) |
+| `ors` | ORS primair, Valhalla als fallback (indien geconfigureerd) |
+
+Is de **primaire** engine onbereikbaar (netwerk/5xx), dan valt de planner
+automatisch terug op de andere geconfigureerde engine. Een échte routing-uitkomst
+(punt niet op een weg, geen route, te lang) wordt wél gewoon getoond — daar helpt
+terugvallen niet.
+
+**Waarom Valhalla?** De per-request *costing* stuurt elke modus naar veilige
+infrastructuur: voor de (race)fiets kiest hij fietspaden boven autowegen en stuurt
+hij de fiets nooit over wegen waar die niet mag komen; voor (berg)wandelen mag hij
+echte bergpaden gebruiken via de SAC-schaal (`max_hiking_difficulty`). Dit lost het
+praktijkprobleem op waarbij een route over autowegen ging terwijl er een fietspad
+naast lag.
+
+### Valhalla als aparte Coolify-resource
+
+Valhalla draait als **eigen container**, los van de app. In de repo staat
+[`docker-compose.valhalla.yml`](./docker-compose.valhalla.yml).
+
+1. **New Resource → Docker Compose** in Coolify, wijs naar `docker-compose.valhalla.yml`.
+2. **`tile_urls`** (environment): één of meer OSM-PBF-URL's (spatie-gescheiden) van
+   [Geofabrik](https://download.geofabrik.de). Standaard Nederland; voeg voor
+   bergwandelen de bergregio's toe die je echt loopt (bv. een Alpenregio-extract).
+3. **Eerste boot** downloadt de extracts en bouwt de tiles (kan lang duren, kost
+   schijf + RAM naar rato van het gebied). De tiles blijven in het volume
+   `valhalla_tiles`; latere boots zijn snel. Extracts gewijzigd? Zet `force_rebuild`
+   één keer op `True` en daarna terug.
+4. Geef de app-resource **`VALHALLA_URL`**. Delen ze een Docker-netwerk, dan
+   `http://valhalla:8002`; anders het interne adres/poort van de Valhalla-resource.
+5. `GET /status` op poort 8002 is de health check van Valhalla.
+
+Lokaal proberen:
+
+```bash
+docker compose -f docker-compose.valhalla.yml up      # eerste keer: even geduld
+# app ernaartoe wijzen:
+docker run --rm -p 3000:3000 --network host \
+  -e VALHALLA_URL=http://127.0.0.1:8002 -e ROUTING_ENGINE=auto \
+  ... (overige env zoals hieronder) strava-overzicht
+```
+
+Wil je alleen ORS blijven gebruiken: laat `VALHALLA_URL` leeg (of `ROUTING_ENGINE=ors`).
 
 ## Wat er in de repo al deploy-klaar is
 

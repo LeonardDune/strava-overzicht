@@ -138,16 +138,27 @@ Dit is het **Orienteering Problem** (prize-collecting TSP met afstandsbudget): m
 2. **Wat is bereikbaar per modus** — echt wegennetwerk nodig (niet hemelsbreed).
 3. **Volgorde** — de optimalisatie zelf.
 
-### Routing-adapter `server/services/routing.js`
-Interface (engine-onafhankelijk):
+### Routing-adapter `server/services/routing/`
+Pluggable engine-laag: één engine-onafhankelijke facade (`index.js`) plus per-engine
+adapters (`ors.js`, `valhalla.js`). Interface:
 ```
-getIsochrone({lat, lng}, rangeMeters, mode) -> GeoJSON Polygon
-getMatrix(points[], mode)                   -> { durations, distances }  // paarsgewijs
-getRoute(orderedPoints[], mode)             -> { distanceMeters, geometry(GeoJSON) }
+getIsochrone({lat, lng}, rangeMeters, mode) -> [lng,lat][] (ring)
+getMatrix(points[], mode)                   -> number[][] (afstanden in m, null = onbereikbaar)
+getRoute(orderedPoints[], mode, opts)       -> { distanceMeters, geometry(GeoJSON), engine }
 ```
-- **MVP-implementatie:** OpenRouteService (hosted, gratis API-key). Modes: `foot-walking`, `foot-hiking`, `cycling-regular`/`cycling-road`/`cycling-mountain`.
-- **Config:** API-key via `.env` (`ORS_API_KEY`); rate-limit-vriendelijk (matrix in één call, caching).
-- **Adapterlaag** zodat Fase 4 BRouter/OSRM/Valhalla kan inpluggen.
+- **Engine-keuze** via `ROUTING_ENGINE` (`auto`/`valhalla`/`ors`). `auto` kiest
+  Valhalla als `VALHALLA_URL` gezet is, anders ORS. De niet-primaire, geconfigureerde
+  engine is automatische **fallback** bij transport-/serverfouten; echte routing-antwoorden
+  (punt-niet-gevonden e.d.) worden getoond, niet gemaskeerd.
+- **Valhalla (primair, self-hosted):** per-request *costing* voor veiligheid — fiets
+  (`use_roads` laag → fietspaden boven autowegen, `bicycle_type` Road/Hybrid/Mountain,
+  `avoid_bad_surfaces`) en (berg)wandelen (`max_hiking_difficulty` = SAC-schaal). Native
+  `/route`, `/sources_to_targets`, `/isochrone`; geometrie als polyline6.
+- **ORS (fallback, hosted):** gratis API-key. Modes → profielen `foot-walking`,
+  `foot-hiking`, `cycling-regular`/`cycling-road`/`cycling-mountain`.
+- **Config:** `.env` (`ROUTING_ENGINE`, `VALHALLA_URL`, `ORS_API_KEY`). Nieuwe engine
+  inpluggen = nieuw adapter-module met dezelfde vorm toevoegen aan `ENGINES` in `index.js`.
+- Elke modus behalve zwemmen wordt ondersteund; zwemmen heeft geen routeerbaar netwerk.
 
 ### Algoritme (MVP — greedy)
 1. **Bereik afbakenen:** isochroon vanaf start met `range = maxKm` (enkele reis) of `maxKm/2` (round-trip). Alternatief/fallback: bounding-box straal.

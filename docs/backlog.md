@@ -38,7 +38,7 @@ Een (uiteindelijk installeerbare PWA-)webapp die:
 | Auth             | Strava OAuth2 (token in URL)         | OAuth2 + refresh-flow, token niet in URL |
 | Opslag           | JSON-bestanden + `node-cache`        | IndexedDB (client) / SQLite (server)  |
 | Tilesysteem      | Custom slippy-map grid (dynamisch z) | Gedeelde module, z14 (squadrats)/z17  |
-| Routing          | —                                    | OpenRouteService → later BRouter/OSRM |
+| Routing          | —                                    | Pluggable engine-laag: Valhalla (self-hosted) + ORS-fallback |
 | PWA              | —                                    | Manifest + service worker + offline   |
 
 ---
@@ -135,7 +135,7 @@ De app slimmer en rijker maken. Technisch onafhankelijk van het infra-spoor.
 
 ### FASE 4 — Planner v2 (kwaliteit & schaal)  `status: gepland`  → zie EPIC 11/12
 - ❌ **P4.1** Echte orienteering-optimalisatie (OR-Tools-microservice met drop-penalties, of GRASP/genetisch in JS).
-- ❌ **P4.2** Zelf-gehoste routing (BRouter voor fiets / OSRM / Valhalla) achter dezelfde adapter — basis voor "langs nieuwe wegen" (Stap D).
+- ✅ **P4.2** Zelf-gehoste routing (**Valhalla**, ORS als fallback) achter een pluggable engine-laag (`server/services/routing/`). Veiligheids-costing: fiets kiest fietspaden boven autowegen; (berg)wandelen mag echte bergpaden (SAC-schaal). Nog te doen: basis voor "langs nieuwe wegen" (Stap D) met heatmap-gewichten.
 - ❌ **P4.3** Gevarieerde rondrit-terugweg (Stap C).
 - ❌ **P4.4** Onbereikbaar-detectie (tegels zonder routeerbaar punt / water).
 - ❌ **P4.5** "Max square"/clustergroei als alternatieve doelfunctie.

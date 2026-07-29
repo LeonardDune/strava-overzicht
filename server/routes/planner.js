@@ -9,7 +9,7 @@ const { visitedTiles, polylineToTiles } = require(path.join(__dirname, '..', '..
 const router = express.Router();
 
 const Z = 14; // squadrats
-const MAX_COORDS = 48; // keep ORS directions within limits
+const MAX_COORDS = 48; // keep within routing-engine per-request location limits
 const DETOUR_RADIUS_M = 700; // corridor half-width for candidate tiles
 const MAX_TARGET_KM = 400;
 // Snap limits (metres). Kept small so we never force the route onto a distant
@@ -56,15 +56,14 @@ router.post('/', async (req, res) => {
     if (points.some((p) => !p || typeof p.lat !== 'number' || typeof p.lng !== 'number')) {
         return res.status(400).json({ error: 'Ongeldig punt (lat/lng ontbreekt).' });
     }
-    const profile = routing.profileFor(mode);
-    if (!profile) {
+    if (!routing.supportsMode(mode)) {
         return res.status(400).json({ error: `Modus '${mode}' wordt niet ondersteund (zwemmen kan niet worden gepland).` });
     }
     const targetM = Math.min(Math.max(Number(targetKm) || 0, 0), MAX_TARGET_KM) * 1000;
 
     if (!routing.isConfigured()) {
         return res.status(503).json({
-            error: 'Routeplanning is niet geconfigureerd: ORS_API_KEY ontbreekt. Zet die in .env en herstart de server.',
+            error: 'Routeplanning is niet geconfigureerd: stel VALHALLA_URL of ORS_API_KEY in en herstart de server.',
         });
     }
 
@@ -83,7 +82,7 @@ router.post('/', async (req, res) => {
         // routes (Komoot-style) instead of failing.
         let base;
         try {
-            base = await routing.getRoute(waypoints, profile, { radiusMeters: WP_SNAP_M });
+            base = await routing.getRoute(waypoints, mode, { radiusMeters: WP_SNAP_M });
         } catch (err) {
             if (routing.isPointNotFound(err)) {
                 return res.status(422).json({ error: routing.routingErrorMessage(err) });
@@ -147,7 +146,7 @@ router.post('/', async (req, res) => {
                     radiuses.push(WP_SNAP_M);
                 }
                 try {
-                    route = await routing.getRoute(finalCoords, profile, { radiuses });
+                    route = await routing.getRoute(finalCoords, mode, { radiuses });
                     insertedCount = chosen.length;
                 } catch (err) {
                     // A squadrats detour tile turned out to be unroutable — keep the
