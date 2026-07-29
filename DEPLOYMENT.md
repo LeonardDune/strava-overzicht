@@ -108,9 +108,35 @@ Valhalla draait als **eigen container**, los van de app. In de repo staat
    schijf + RAM naar rato van het gebied). De tiles blijven in het volume
    `valhalla_tiles`; latere boots zijn snel. Extracts gewijzigd? Zet `force_rebuild`
    één keer op `True` en daarna terug.
-4. Geef de app-resource **`VALHALLA_URL`**. Delen ze een Docker-netwerk, dan
-   `http://valhalla:8002`; anders het interne adres/poort van de Valhalla-resource.
+4. **Stabiele verbinding app ↔ Valhalla** (zie hieronder). Zet `VALHALLA_URL=http://valhalla:8002`.
 5. `GET /status` op poort 8002 is de health check van Valhalla.
+
+#### Stabiele hostnaam (app ↔ Valhalla)
+
+De app en Valhalla zijn **twee losse Coolify-resources**. Coolify geeft elke
+container een naam met een willekeurig suffix die **per deploy verandert** — gebruik
+die dus nooit als adres. Stabiel is de **compose-servicenaam** `valhalla`: die wordt
+als netwerk-alias geregistreerd en blijft constant.
+
+Twee dingen nodig:
+
+1. **Zelfde netwerk.** Coolify isoleert resources standaard. Zet **"Connect To
+   Predefined Network" aan bij zowel de app- als de Valhalla-resource** — dan zitten
+   ze allebei op het gedeelde `coolify`-netwerk. `docker-compose.valhalla.yml`
+   registreert daarop expliciet de alias `valhalla` (ongeacht de container-naam).
+2. **Adres = servicenaam.** Zet op de app-resource `VALHALLA_URL=http://valhalla:8002`.
+   Niet de container-naam uit `docker ps`.
+
+Verifiëren vanuit de **terminal van de app-container** (in Coolify):
+
+```bash
+getent hosts valhalla              # geeft een IP → naam resolvet
+curl http://valhalla:8002/status   # JSON → Valhalla bereikbaar én tiles klaar
+```
+
+Lukt dat, dan verdwijnen de `[routing] engine 'valhalla' failed … falling back to
+'ors'`-regels bij de volgende rit en loopt routing echt via Valhalla. `EAI_AGAIN
+valhalla` in de app-logs betekent juist dat stap 1 of 2 nog niet klopt.
 
 Lokaal proberen:
 
