@@ -240,8 +240,10 @@ body {
 
 .panel-handle {
     display: flex;
-    justify-content: center;
-    padding: 8px 0 4px;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 10px 0 6px;
     background: transparent;
     border: none;
     cursor: pointer;
@@ -253,6 +255,16 @@ body {
     border-radius: 999px;
     background: var(--muted);
     opacity: 0.5;
+}
+
+.panel-handle-chevron {
+    color: var(--muted);
+    transition: transform 0.28s ease;
+}
+
+/* Collapsed: point up ("pull up to open"). Expanded: point down. */
+.panel-handle-chevron.up {
+    transform: rotate(180deg);
 }
 
 .panel-tabs {
