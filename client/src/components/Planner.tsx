@@ -245,6 +245,11 @@ export default function Planner({
                                 </div>
                             )}
                         </div>
+                        {result.stats.engine && (
+                            <p className="planner-hint planner-engine">
+                                Routing via {result.stats.engine === 'valhalla' ? 'Valhalla' : result.stats.engine === 'ors' ? 'OpenRouteService' : result.stats.engine}
+                            </p>
+                        )}
                         <button className="secondary-btn" onClick={onDownloadGpx}>
                             <Download size={15} /> Download GPX
                         </button>
