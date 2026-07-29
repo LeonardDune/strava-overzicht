@@ -1,5 +1,6 @@
 import { Activity as ActivityIcon, Moon, Sun, Download, LogOut } from 'lucide-react';
 import type { Athlete } from '../types';
+import SyncStatus from './SyncStatus';
 
 interface Props {
     athlete?: Athlete;
@@ -8,14 +9,28 @@ interface Props {
     onLogout: () => void;
     canInstall: boolean;
     onInstall: () => void;
+    online: boolean;
+    syncing: boolean;
+    lastSynced?: number;
 }
 
-export default function AppBar({ athlete, theme, onToggleTheme, onLogout, canInstall, onInstall }: Props) {
+export default function AppBar({
+    athlete,
+    theme,
+    onToggleTheme,
+    onLogout,
+    canInstall,
+    onInstall,
+    online,
+    syncing,
+    lastSynced,
+}: Props) {
     return (
         <header className="appbar glass">
             <div className="appbar-brand">
                 <ActivityIcon size={20} className="appbar-logo" />
                 <span className="appbar-title">Strava Map</span>
+                <SyncStatus online={online} syncing={syncing} lastSynced={lastSynced} />
             </div>
 
             <div className="appbar-actions">

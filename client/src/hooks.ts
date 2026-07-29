@@ -21,6 +21,22 @@ export function useActivities(enabled: boolean) {
     });
 }
 
+/** Tracks browser online/offline state (navigator.onLine + online/offline events). */
+export function useOnlineStatus(): boolean {
+    const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+    useEffect(() => {
+        const on = () => setOnline(true);
+        const off = () => setOnline(false);
+        window.addEventListener('online', on);
+        window.addEventListener('offline', off);
+        return () => {
+            window.removeEventListener('online', on);
+            window.removeEventListener('offline', off);
+        };
+    }, []);
+    return online;
+}
+
 export interface GeoState {
     location: LatLng | null;
     resolved: boolean; // true once we have a fix or a definitive failure

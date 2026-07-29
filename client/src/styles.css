@@ -112,6 +112,32 @@ body {
     font-size: 16px;
 }
 
+.sync-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--surface-2, rgba(127, 127, 127, 0.14));
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+
+.sync-status.offline {
+    background: rgba(220, 90, 40, 0.16);
+    color: #d9531e;
+}
+
+/* On narrow screens keep only the icon to save space. */
+@media (max-width: 560px) {
+    .sync-status-label {
+        display: none;
+    }
+}
+
 .appbar-actions {
     display: flex;
     align-items: center;

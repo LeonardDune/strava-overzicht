@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
-import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useGeolocation, useHome } from './hooks';
+import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useGeolocation, useHome, useOnlineStatus } from './hooks';
 import { logout as apiLogout, postPlan } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
@@ -28,7 +28,8 @@ export default function App() {
     const { data: me, isLoading: authLoading } = useMe();
     const authed = me?.authenticated ?? false;
 
-    const { data: activities = [], isLoading, isError } = useActivities(authed);
+    const { data: activities = [], isLoading, isError, isFetching, dataUpdatedAt } = useActivities(authed);
+    const online = useOnlineStatus();
 
     const [activeType, setActiveType] = useState('All');
     const [activeYear, setActiveYear] = useState('All');
@@ -168,6 +169,9 @@ export default function App() {
                 onLogout={handleLogout}
                 canInstall={canInstall}
                 onInstall={promptInstall}
+                online={online}
+                syncing={isFetching}
+                lastSynced={dataUpdatedAt || undefined}
             />
 
             {gps && (
