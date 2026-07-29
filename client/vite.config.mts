@@ -12,9 +12,30 @@ const projectRoot = path.resolve(clientDir, '..');
 // Backend routes to proxy to Express during `vite dev`.
 const backend = 'http://localhost:3000';
 
+// The shared tile module is a hand-written UMD file. In the dev server Vite
+// serves source files as native ESM and does NOT run the CommonJS→ESM interop,
+// so a `default` import of the UMD file fails ("does not provide an export named
+// 'default'"). The UMD IIFE assigns its API to the global (window.TileUtils) in
+// a browser; this dev-only plugin appends an ESM `export default` that re-exports
+// that value, giving the importer a real default binding. The production build
+// handles the same file via Rollup's CommonJS plugin (build.commonjsOptions).
+function sharedUmdEsmInterop() {
+    return {
+        name: 'shared-umd-esm-interop',
+        apply: 'serve' as const,
+        transform(code: string, id: string) {
+            const file = id.replace(/\\/g, '/').split('?')[0];
+            if (file.endsWith('/shared/tiles.js')) {
+                return { code: `${code}\nexport default globalThis.TileUtils;\n`, map: null };
+            }
+            return null;
+        },
+    };
+}
+
 export default defineConfig({
     root: clientDir,
-    plugins: [react()],
+    plugins: [react(), sharedUmdEsmInterop()],
     build: {
         outDir: path.resolve(projectRoot, 'dist'),
         emptyOutDir: true,
