@@ -3,7 +3,7 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { tilesInBounds, nearestOnPath, chooseDetourTiles } = require('../utils/planner');
+const { tilesInBounds, nearestOnPath, chooseDetourTiles, sideOfSegment } = require('../utils/planner');
 const { visitedTiles, polylineToTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -111,6 +111,23 @@ router.post('/', async (req, res) => {
                 cursor = r.idx;
             }
 
+            // Give each leg a single side so its detours form a smooth outward arc
+            // instead of a left-right zig-zag "comb". Alternating the side per leg
+            // makes a round trip (out then back) bulge to opposite sides — a real
+            // loop with a varied return rather than retracing the same roads.
+            const legOf = (along) => {
+                for (let i = 0; i < waypoints.length - 1; i++) {
+                    if (along >= wpAlong[i] && along < wpAlong[i + 1]) return i;
+                }
+                return waypoints.length - 2;
+            };
+            const desiredSide = (leg) => (leg % 2 === 0 ? 1 : -1);
+            const onWantedSide = (t) => {
+                const i = legOf(t.np.along);
+                const s = sideOfSegment(waypoints[i], waypoints[i + 1], [t.center.lng, t.center.lat]);
+                return s === 0 || s === desiredSide(i);
+            };
+
             // Place chosen tiles into their leg by along-position, keeping waypoint
             // order (incl. the return-to-start). Per-point snap radius: generous for
             // user waypoints, tight for detour tiles so they never drag the route
@@ -154,12 +171,16 @@ router.post('/', async (req, res) => {
                 const pool = tilesInBounds(bboxOfLatLngs(routePath, padDeg), Z)
                     .filter((t) => !visited.has(t.key) && !chosenKeys.has(t.key))
                     .map((t) => ({ ...t, np: nearestOnPath([t.center.lat, t.center.lng], routePath) }))
-                    .filter((t) => t.np.dist <= radius);
+                    .filter((t) => t.np.dist <= radius && onWantedSide(t));
 
-                const add = chooseDetourTiles(pool, routeLen, remaining, slotsLeft);
+                // Approach the target in steps (not all remaining slots at once) so
+                // a widened pass full of far tiles can't wildly overshoot; the next
+                // pass re-measures and tops up.
+                const slotsThisPass = Math.max(1, Math.ceil(slotsLeft * 0.6));
+                const add = chooseDetourTiles(pool, routeLen, remaining, slotsThisPass);
                 if (add.length === 0) {
                     if (radius >= radiusMax) break; // nothing left to reach
-                    radius = Math.min(radius * 1.8, radiusMax); // widen and retry
+                    radius = Math.min(radius * 1.4, radiusMax); // widen gently and retry
                     continue;
                 }
                 for (const t of add) {
@@ -177,7 +198,7 @@ router.post('/', async (req, res) => {
                 }
                 // Still well short? Widen the corridor for the next pass.
                 if (route.distanceMeters < targetM * 0.9) {
-                    radius = Math.min(radius * 1.6, radiusMax);
+                    radius = Math.min(radius * 1.3, radiusMax);
                 }
             }
 

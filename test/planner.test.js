@@ -7,6 +7,7 @@ import {
     haversineMeters,
     nearestOnPath,
     chooseDetourTiles,
+    sideOfSegment,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -151,5 +152,19 @@ describe('chooseDetourTiles', () => {
         }));
         const chosen = chooseDetourTiles(cands, 10000, 6000, 5);
         expect(chosen.length).toBe(5); // uses the slots instead of a single tile
+    });
+});
+
+describe('sideOfSegment', () => {
+    // Directed segment west→east along [lng,lat]. "Left" is north (+lat).
+    const a = [0, 0];
+    const b = [1, 0];
+    it('classifies left / right / on-line', () => {
+        expect(sideOfSegment(a, b, [0.5, 1])).toBe(1); // north = left
+        expect(sideOfSegment(a, b, [0.5, -1])).toBe(-1); // south = right
+        expect(sideOfSegment(a, b, [0.5, 0])).toBe(0); // on the line
+    });
+    it('flips when the segment direction reverses (so a loop uses both sides)', () => {
+        expect(sideOfSegment(a, b, [0.5, 1])).toBe(-sideOfSegment(b, a, [0.5, 1]));
     });
 });
