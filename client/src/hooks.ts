@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { fetchActivities, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
+import { fetchActivities, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
 import type { LatLng } from './types';
 
 export function useMe() {
@@ -96,6 +96,15 @@ export function useVisitedTiles(enabled: boolean, zoom = 14) {
     return useQuery({
         queryKey: ['tiles', zoom],
         queryFn: () => fetchTiles(zoom),
+        enabled,
+        staleTime: 5 * 60 * 1000,
+    });
+}
+
+export function useMaxSquare(enabled: boolean) {
+    return useQuery({
+        queryKey: ['maxsquare'],
+        queryFn: fetchMaxSquare,
         enabled,
         staleTime: 5 * 60 * 1000,
     });

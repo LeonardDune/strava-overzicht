@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
-    Share2, Save, Pencil, Trash2, Route,
+    Share2, Save, Pencil, Trash2, Route, Grid3x3,
 } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlanResponse, LatLng, SavedRoute } from '../types';
+import type { Waypoint, PlannerMode, PlanResponse, LatLng, SavedRoute, MaxSquareResponse } from '../types';
 
 interface Props {
     points: Waypoint[];
@@ -32,6 +32,10 @@ interface Props {
     onOpenRoute: (r: SavedRoute) => void;
     onRenameRoute: (r: SavedRoute) => void;
     onDeleteRoute: (r: SavedRoute) => void;
+    maxSquare: MaxSquareResponse | null;
+    onGrowSquare: (mode: PlannerMode) => void;
+    showMaxSquare: boolean;
+    onToggleMaxSquare: (on: boolean) => void;
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -80,6 +84,10 @@ export default function Planner({
     onOpenRoute,
     onRenameRoute,
     onDeleteRoute,
+    maxSquare,
+    onGrowSquare,
+    showMaxSquare,
+    onToggleMaxSquare,
 }: Props) {
     const [mode, setMode] = useState<PlannerMode>('cycling');
     const [roundTrip, setRoundTrip] = useState(false);
@@ -232,6 +240,41 @@ export default function Planner({
                         </span>
                         <span className="planner-hint">Gevuld = aangetikt · lege cellen = nog te pakken</span>
                     </div>
+                )}
+            </section>
+
+            <section className="panel-section">
+                <div className="panel-section-head">
+                    <h3 className="panel-section-title">Max square</h3>
+                    {maxSquare && maxSquare.square.size > 0 && (
+                        <button className="link-btn" onClick={() => onToggleMaxSquare(!showMaxSquare)}>
+                            {showMaxSquare ? 'Verberg op kaart' : 'Toon op kaart'}
+                        </button>
+                    )}
+                </div>
+                {!maxSquare || maxSquare.square.size === 0 ? (
+                    <p className="planner-hint">Nog geen aaneengesloten vierkant gevonden.</p>
+                ) : (
+                    <>
+                        <p className="planner-hint">
+                            Grootste vierkant: <b>{maxSquare.square.size}×{maxSquare.square.size}</b>. Nog{' '}
+                            <b>{maxSquare.needed.length}</b> tegel{maxSquare.needed.length === 1 ? '' : 's'} voor{' '}
+                            <b>{maxSquare.nextSize}×{maxSquare.nextSize}</b> (amber op de kaart).
+                        </p>
+                        <button
+                            className="secondary-btn"
+                            disabled={maxSquare.needed.length === 0 || isPlanning}
+                            onClick={() => onGrowSquare(mode)}
+                        >
+                            <Grid3x3 size={15} /> Plan route om te vergroten
+                        </button>
+                        {maxSquare.needed.length > 46 && (
+                            <p className="planner-hint">
+                                Veel tegels nodig ({maxSquare.needed.length}); de route pakt de dichtstbijzijnde 46 vanaf je
+                                startpunt (Thuis/GPS/eerste punt).
+                            </p>
+                        )}
+                    </>
                 )}
             </section>
 

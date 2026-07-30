@@ -8,6 +8,7 @@ import type {
     PlanResponse,
     SavedRoute,
     SaveRouteRequest,
+    MaxSquareResponse,
 } from '../types';
 
 async function getJson<T>(url: string): Promise<T> {
@@ -65,6 +66,10 @@ export function fetchStats(params: StatsParams): Promise<StatsResponse> {
 
 export function fetchTiles(zoom = 14): Promise<TilesResponse> {
     return getJson<TilesResponse>(`/api/tiles?zoom=${zoom}`);
+}
+
+export function fetchMaxSquare(): Promise<MaxSquareResponse> {
+    return getJson<MaxSquareResponse>('/api/maxsquare');
 }
 
 export async function postPlan(req: PlanRequest): Promise<PlanResponse> {
