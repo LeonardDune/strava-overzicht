@@ -101,7 +101,7 @@ export default function App() {
     const maxSquareQ = useMaxSquare(authed && plannerActive);
     const [showMaxSquare, setShowMaxSquare] = useState(true);
 
-    function handleGrowSquare(mode: PlannerMode) {
+    function handleGrowSquare(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) {
         const info = maxSquareQ.data;
         if (!info || info.needed.length === 0) return;
         const start: LatLng | null = home ?? gps ?? (points[0] ? { lat: points[0].lat, lng: points[0].lng } : null);
@@ -132,8 +132,12 @@ export default function App() {
         const pts = [start, ...ordered];
         setOpenedRoute(null);
         setPoints(pts.map((p) => ({ id: crypto.randomUUID(), ...p })));
-        setLastParams({ mode, roundTrip: true, squadrats: false, targetKm: 0 });
-        planMutation.mutate({ points: pts, mode, roundTrip: true, squadrats: false, targetKm: 0 });
+        // Honour the planner's options (target distance, squadrats, ongereden
+        // wegen, round trip) so growing the square respects the ride you asked
+        // for — otherwise the needed tiles are just strung together as an
+        // out-and-back that ignores the distance slider.
+        setLastParams(params);
+        planMutation.mutate({ points: pts, ...params });
     }
 
     // The route geometry currently on the map: a fresh plan takes precedence,
