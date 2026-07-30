@@ -369,6 +369,52 @@ body {
     border-color: var(--accent);
 }
 
+.chip-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* ---------- Disclosure (Verfijn) ---------- */
+.disclosure-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+}
+
+.disclosure-title {
+    margin: 0;
+}
+
+.disclosure-chevron {
+    color: var(--muted);
+    transition: transform 0.18s ease;
+    flex-shrink: 0;
+}
+
+.disclosure-chevron.closed {
+    transform: rotate(-90deg);
+}
+
+.disclosure-hint {
+    margin-left: auto;
+    font-size: 11.5px;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+    text-transform: none;
+}
+
+.disclosure-body {
+    margin-top: 10px;
+}
+
 /* ---------- Layer toggles ---------- */
 .layer-toggles {
     list-style: none;
