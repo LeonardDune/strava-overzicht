@@ -137,7 +137,7 @@ De app slimmer en rijker maken. Technisch onafhankelijk van het infra-spoor.
 - 🟡 **P4.1** Echte orienteering-optimalisatie (OR-Tools/GRASP). *Tussenstap gedaan:* squadrats-omwegen worden nu per route-leg aan één kant geplaatst (gladde boog i.p.v. zig-zag-"kam"), met alternerende kant per leg zodat een rondrit een echte lus wordt. Volledige optimalisatie blijft open.
 - ✅ **P4.2** Zelf-gehoste routing (**Valhalla**, ORS als fallback) achter een pluggable engine-laag (`server/services/routing/`). Veiligheids-costing: fiets kiest fietspaden boven autowegen; (berg)wandelen mag echte bergpaden (SAC-schaal). Nog te doen: basis voor "langs nieuwe wegen" (Stap D) met heatmap-gewichten.
 - ✅ **P4.3** Gevarieerde rondrit-terugweg (Stap C): heen- en terugleg krijgen tegels aan tegenoverliggende kanten, dus de terugweg volgt niet meer dezelfde weg maar sluit de lus.
-- ❌ **P4.4** Onbereikbaar-detectie (tegels zonder routeerbaar punt / water).
+- 🗑️ **P4.4** Onbereikbaar-detectie — **grotendeels vervallen**: de planner routet niet meer naar losse tegel-punten (anchors + snap i.p.v. tegel-waypoints), dus water-/wegloze tegels vormen geen routeprobleem meer. Alleen de overlay toont ze nog als "te pakken" — kleine polish, niet urgent.
 - ❌ **P4.5** "Max square"/clustergroei als alternatieve doelfunctie.
 - ❌ **P4.6** Zware berekeningen (frequent points, chaining, tegels) naar een Web Worker.
 
@@ -275,7 +275,7 @@ Zie ook `docs/PRD/US-1_1.md`.
 - ✅ F14.2 — Web Share API (`navigator.share` met GPX-bestand): op mobiel delen naar élke app die GPX accepteert (Komoot, Garmin Connect, …); valt op desktop terug op download
 - ❌ F14.3 — Strava: **geen** API om routes aan te maken (Routes-API is alleen-lezen) → alleen handmatige GPX-import; in UI zo communiceren
 - ❌ F14.4 — Komoot: geen openbare create-tour API → alleen GPX-import
-- ❌ F14.5 — Garmin: Courses-API kan een course naar Garmin Connect pushen, maar vereist toelating tot Garmin's developer-programma + OAuth — aparte, grotere integratie
+- 🗑️ F14.5 — Garmin Courses-API-push: **vervallen** (te grote integratie, developer-programma + OAuth vereist). GPX-delen + web-import volstaat.
 - ❌ F14.6 — Deel-links/afbeelding van een route (optioneel)
 
 ### ☁️ EPIC 15 — Deployment & hosting  `NIEUW`  → zie Fase 6
