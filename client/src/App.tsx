@@ -82,7 +82,7 @@ export default function App() {
     >(null);
     // The options used for the last plan, so a save records mode/target/etc.
     const [lastParams, setLastParams] = useState<
-        { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number } | null
+        { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads?: boolean } | null
     >(null);
     const savedRoutesQ = useQuery({
         queryKey: ['savedRoutes'],
@@ -194,7 +194,7 @@ export default function App() {
         });
     }
 
-    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number }) {
+    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) {
         if (points.length < 2) return;
         setOpenedRoute(null);
         setLastParams(params);

@@ -90,6 +90,7 @@ export interface PlanRequest {
     roundTrip: boolean;
     squadrats: boolean;
     targetKm: number;
+    preferNewRoads?: boolean;
 }
 
 export type RouteGeometry = { type: 'LineString'; coordinates: [number, number][] };
@@ -106,6 +107,7 @@ export interface PlanResponse {
         waypointCount: number;
         insertedCount: number;
         engine?: string | null;
+        avgVisitFreq?: number;
     };
     warnings: string[];
 }

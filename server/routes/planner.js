@@ -3,35 +3,21 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { tilesInBounds, nearestOnPath, chooseDetourTiles, sideOfSegment } = require('../utils/planner');
-const { visitedTiles, polylineToTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
+const { loopAnchors } = require('../utils/planner');
+const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileCenter, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
 
 const Z = 14; // squadrats
 const MAX_COORDS = 50; // keep within routing-engine per-request location limits
-const DETOUR_RADIUS_MIN = 500; // corridor half-width: floor (m)
-const DETOUR_RADIUS_MAX = 4000; // corridor half-width: ceiling, avoids wild off-route jumps (m)
-const MAX_ENRICH_ROUTES = 6; // passes spent converging on the target (route + widen)
 const MAX_TARGET_KM = 400;
-// Snap limits (metres). Kept small so we never force the route onto a distant
-// car road: a waypoint/tile only attaches to a road that is genuinely nearby.
-const WP_SNAP_M = 1000; // user waypoints (they intend to reach roughly there)
-const TILE_SNAP_M = 500; // squadrats detour tiles (must be close to a road)
-
-function bboxOfLatLngs(latlngs, pad = 0.01) {
-    let north = -90;
-    let south = 90;
-    let east = -180;
-    let west = 180;
-    for (const [lat, lng] of latlngs) {
-        if (lat > north) north = lat;
-        if (lat < south) south = lat;
-        if (lng > east) east = lng;
-        if (lng < west) west = lng;
-    }
-    return { north: north + pad, south: south - pad, east: east + pad, west: west - pad };
-}
+const TARGET_BAND = 0.05; // hit the requested distance within ±5%
+const MAX_ROUTING_CALLS = 12; // budget for the binary search on the loop size
+// Snap limits (metres). Waypoints stay tight (reach roughly there); loop anchors
+// snap generously to *some* road — the engine's costing keeps a bike off roads it
+// may not use, so a generous snap is safe and avoids unroutable detour points.
+const WP_SNAP_M = 1000;
+const ANCHOR_SNAP_M = 1500;
 
 /** Unvisited z14 tile keys the route geometry actually passes through. */
 function newTilesOnRoute(geometry, visited) {
@@ -45,12 +31,13 @@ function newTilesOnRoute(geometry, visited) {
  * Body: {
  *   points: [{lat,lng}, ...]   // ordered: start, vias..., end (>= 2)
  *   mode, roundTrip:boolean,
- *   squadrats:boolean,         // insert unvisited-tile detours
- *   targetKm:number            // aimed total distance; detours fill up to it
+ *   squadrats:boolean,         // bias the loop's tiles toward unvisited squadrats
+ *   preferNewRoads:boolean,    // bias the loop toward the least-ridden tiles
+ *   targetKm:number            // aimed total distance (loop hits it within ±5%)
  * }
  */
 router.post('/', async (req, res) => {
-    const { points, mode, roundTrip, squadrats, targetKm } = req.body || {};
+    const { points, mode, roundTrip, squadrats, targetKm, preferNewRoads } = req.body || {};
 
     if (!Array.isArray(points) || points.length < 2) {
         return res.status(400).json({ error: 'Kies minstens een begin- en eindpunt.' });
@@ -78,6 +65,8 @@ router.post('/', async (req, res) => {
 
         const activities = await readActivitiesFromCache();
         const visited = visitedTiles(activities, Z, polyline.decode);
+        // For "prefer roads you've rarely ridden": how often each tile was ridden.
+        const freq = preferNewRoads ? visitFrequency(activities, Z, polyline.decode) : null;
 
         // Base route through the user's waypoints (returns to start if roundTrip).
         // Generous snap radius so a click near — but not exactly on — a road still
@@ -94,132 +83,192 @@ router.post('/', async (req, res) => {
         let route = base;
         let insertedCount = 0;
 
-        // Stap B: pad the route toward the target distance with unvisited tiles in
-        // a corridor along it. Detour budget = target − base length.
-        const detourBudget = squadrats ? targetM - base.distanceMeters : 0;
-        if (squadrats && detourBudget > 0) {
-            const routePath = base.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-            const routeLen = base.distanceMeters;
-
-            // Monotonic along-positions of the base waypoints (handles the
-            // round-trip return, whose coordinate equals the start).
-            const wpAlong = [];
-            let cursor = 0;
-            for (const w of waypoints) {
-                const r = nearestOnPath([w[1], w[0]], routePath, cursor);
-                wpAlong.push(r.along);
-                cursor = r.idx;
-            }
-
-            // Give each leg a single side so its detours form a smooth outward arc
-            // instead of a left-right zig-zag "comb". Alternating the side per leg
-            // makes a round trip (out then back) bulge to opposite sides — a real
-            // loop with a varied return rather than retracing the same roads.
-            const legOf = (along) => {
-                for (let i = 0; i < waypoints.length - 1; i++) {
-                    if (along >= wpAlong[i] && along < wpAlong[i + 1]) return i;
-                }
-                return waypoints.length - 2;
-            };
-            const desiredSide = (leg) => (leg % 2 === 0 ? 1 : -1);
-            const onWantedSide = (t) => {
-                const i = legOf(t.np.along);
-                const s = sideOfSegment(waypoints[i], waypoints[i + 1], [t.center.lng, t.center.lat]);
-                return s === 0 || s === desiredSide(i);
-            };
-
-            // Place chosen tiles into their leg by along-position, keeping waypoint
-            // order (incl. the return-to-start). Per-point snap radius: generous for
-            // user waypoints, tight for detour tiles so they never drag the route
-            // onto a far car road.
-            const buildCoords = (chosen) => {
+        // Stap B: hit the requested distance with a detour loop. We add distance by
+        // pushing evenly-spaced "anchor" points out from each leg (alternating sides
+        // → a real loop with a varied return) and BINARY-SEARCH how far to push them
+        // (offset r) against the ACTUAL routed distance, landing within ±5% of the
+        // target. A final pass nudges anchors onto nearby tiles that serve the goal —
+        // unvisited squadrats, or (preferNewRoads) the least-ridden tiles — as long
+        // as that keeps us in-band.
+        if ((squadrats || preferNewRoads) && targetM > 0) {
+            const buildLoopCoords = (anchorsByLeg) => {
                 const finalCoords = [waypoints[0]];
                 const radiuses = [WP_SNAP_M];
+                let count = 0;
                 for (let i = 0; i < waypoints.length - 1; i++) {
-                    const legTiles = chosen
-                        .filter((t) => t.np.along >= wpAlong[i] && t.np.along < wpAlong[i + 1])
-                        .sort((a, b) => a.np.along - b.np.along);
-                    for (const t of legTiles) {
-                        finalCoords.push([t.center.lng, t.center.lat]);
-                        radiuses.push(TILE_SNAP_M);
+                    for (const a of anchorsByLeg[i] || []) {
+                        finalCoords.push(a);
+                        radiuses.push(ANCHOR_SNAP_M);
+                        count++;
                     }
                     finalCoords.push(waypoints[i + 1]);
                     radiuses.push(WP_SNAP_M);
                 }
-                return { finalCoords, radiuses };
+                return { finalCoords, radiuses, count };
             };
 
-            // Converge on the target using the ACTUAL routed distance. Each pass adds
-            // detours sized to the remaining gap and re-routes; when the corridor is
-            // exhausted but we're still short, we WIDEN it so the route may reach
-            // farther tiles (bigger loops) — up to a ceiling that scales with the
-            // target. Bounded number of routing calls keeps latency in check.
-            const roomForCoords = MAX_COORDS - waypoints.length;
-            const perSlot = detourBudget / Math.max(roomForCoords, 1);
-            const radiusMax = Math.min(Math.max(targetM / 8, DETOUR_RADIUS_MAX), 12000);
-            let radius = Math.min(Math.max((perSlot / 2) * 1.6, DETOUR_RADIUS_MIN), radiusMax);
+            // Nudge each anchor onto the nearest unvisited z14 tile centre (within a
+            // tile), so the loop actively grabs squadrats rather than just crossing
+            // whatever it happens to pass.
+            const snapToNewTiles = (anchorsByLeg) =>
+                anchorsByLeg.map((arr) =>
+                    arr.map(([lng, lat]) => {
+                        const { x, y } = lngLatToTile(lat, lng, Z);
+                        let best = null;
+                        let bestD = Infinity;
+                        for (let dx = -1; dx <= 1; dx++) {
+                            for (let dy = -1; dy <= 1; dy++) {
+                                if (visited.has(tileKey(x + dx, y + dy))) continue;
+                                const c = tileCenter(x + dx, y + dy, Z);
+                                const d = Math.hypot(c.lng - lng, c.lat - lat);
+                                if (d < bestD) {
+                                    bestD = d;
+                                    best = [c.lng, c.lat];
+                                }
+                            }
+                        }
+                        return best || [lng, lat];
+                    })
+                );
 
-            const chosenTiles = [];
-            const chosenKeys = new Set();
-            let unroutable = false;
-            for (let pass = 0; pass < MAX_ENRICH_ROUTES; pass++) {
-                const remaining = targetM - route.distanceMeters;
-                const slotsLeft = roomForCoords - chosenKeys.size;
-                if (remaining <= targetM * 0.05 || slotsLeft <= 0) break;
+            // Prefer-new-roads variant: snap each anchor onto the LEAST-ridden nearby
+            // tile (visit count 0 = never ridden wins, then rarely), biasing the whole
+            // loop onto fresh terrain.
+            const snapToLowFreq = (anchorsByLeg) =>
+                anchorsByLeg.map((arr) =>
+                    arr.map(([lng, lat]) => {
+                        const { x, y } = lngLatToTile(lat, lng, Z);
+                        let best = null;
+                        let bestF = Infinity;
+                        let bestD = Infinity;
+                        for (let dx = -1; dx <= 1; dx++) {
+                            for (let dy = -1; dy <= 1; dy++) {
+                                const f = freq.get(tileKey(x + dx, y + dy)) || 0;
+                                const c = tileCenter(x + dx, y + dy, Z);
+                                const d = Math.hypot(c.lng - lng, c.lat - lat);
+                                if (f < bestF || (f === bestF && d < bestD)) {
+                                    bestF = f;
+                                    bestD = d;
+                                    best = [c.lng, c.lat];
+                                }
+                            }
+                        }
+                        return best || [lng, lat];
+                    })
+                );
 
-                const padDeg = radius / 111000 + 0.003;
-                const pool = tilesInBounds(bboxOfLatLngs(routePath, padDeg), Z)
-                    .filter((t) => !visited.has(t.key) && !chosenKeys.has(t.key))
-                    .map((t) => ({ ...t, np: nearestOnPath([t.center.lat, t.center.lng], routePath) }))
-                    .filter((t) => t.np.dist <= radius && onWantedSide(t));
+            const snapForGoal = preferNewRoads ? snapToLowFreq : snapToNewTiles;
 
-                // Approach the target in steps (not all remaining slots at once) so
-                // a widened pass full of far tiles can't wildly overshoot; the next
-                // pass re-measures and tops up.
-                const slotsThisPass = Math.max(1, Math.ceil(slotsLeft * 0.6));
-                const add = chooseDetourTiles(pool, routeLen, remaining, slotsThisPass);
-                if (add.length === 0) {
-                    if (radius >= radiusMax) break; // nothing left to reach
-                    radius = Math.min(radius * 1.4, radiusMax); // widen gently and retry
-                    continue;
+            const N = Math.max(2, MAX_COORDS - waypoints.length);
+            const rMax = Math.min(Math.max(targetM / 4, 5000), 20000);
+
+            let calls = 0;
+            let best = base;
+            let bestErr = Math.abs(base.distanceMeters - targetM);
+            let bestR = 0;
+            const consider = (rt, r, count) => {
+                if (!rt) return;
+                const err = Math.abs(rt.distanceMeters - targetM);
+                if (err < bestErr) {
+                    best = rt;
+                    bestErr = err;
+                    bestR = r;
+                    insertedCount = count;
                 }
-                for (const t of add) {
-                    chosenTiles.push(t);
-                    chosenKeys.add(t.key);
-                }
-                const { finalCoords, radiuses } = buildCoords(chosenTiles);
+            };
+            const evalGeo = async (r) => {
+                const { finalCoords, radiuses, count } = buildLoopCoords(loopAnchors(waypoints, r, N));
                 try {
-                    route = await routing.getRoute(finalCoords, mode, { radiuses });
-                    insertedCount = chosenTiles.length;
+                    const rt = await routing.getRoute(finalCoords, mode, { radiuses });
+                    consider(rt, r, count);
+                    return rt;
                 } catch (err) {
-                    // An inserted tile was unroutable — keep the best route so far.
-                    unroutable = true;
-                    break;
+                    return null;
                 }
-                // Still well short? Widen the corridor for the next pass.
-                if (route.distanceMeters < targetM * 0.9) {
-                    radius = Math.min(radius * 1.3, radiusMax);
-                }
-            }
+            };
 
-            if (insertedCount === 0) {
+            if (base.distanceMeters > targetM * (1 + TARGET_BAND)) {
                 warnings.push(
-                    unroutable
-                        ? 'Sommige squadrats-omwegen waren niet bereikbaar en zijn overgeslagen.'
-                        : 'Geen niet-aangetikte squadrats in een korte omweg langs deze route.'
+                    `Je route door de punten is al ~${Math.round(base.distanceMeters / 1000)} km — langer dan je streefafstand van ${Math.round(targetM / 1000)} km. Zet punten dichter bij elkaar of verhoog de streefafstand.`
                 );
-            } else if (route.distanceMeters < targetM * 0.85) {
-                warnings.push(
-                    `Kon met de niet-aangetikte squadrats in de buurt maar ~${Math.round(route.distanceMeters / 1000)} km maken (streef: ${Math.round(targetM / 1000)} km). Er zijn te weinig nog te pakken tegels langs deze route.`
-                );
+            } else if (base.distanceMeters >= targetM * (1 - TARGET_BAND)) {
+                // Already within ±5% through the waypoints alone; leave it be.
+            } else {
+                // Bracket: grow r until the loop reaches (or passes) the target.
+                let lo = 0;
+                let hi = 0;
+                let r = Math.min(Math.max(targetM / 40, 400), rMax);
+                let reached = false;
+                while (calls < MAX_ROUTING_CALLS) {
+                    const rt = await evalGeo(r);
+                    calls++;
+                    if (rt && rt.distanceMeters >= targetM) {
+                        hi = r;
+                        reached = true;
+                        break;
+                    }
+                    if (rt) lo = r; // successful but still short → raise the floor
+                    if (r >= rMax) break;
+                    r = Math.min(r * 1.8, rMax);
+                }
+                // Binary-search r in [lo, hi] on the actual distance.
+                if (reached) {
+                    let a = lo;
+                    let b = hi;
+                    for (let i = 0; i < 8 && calls < MAX_ROUTING_CALLS; i++) {
+                        if (bestErr <= targetM * TARGET_BAND) break; // already in band
+                        const mid = (a + b) / 2;
+                        const rt = await evalGeo(mid);
+                        calls++;
+                        if (!rt) {
+                            b = mid;
+                            continue;
+                        }
+                        if (rt.distanceMeters < targetM) a = mid;
+                        else b = mid;
+                    }
+                }
+
+                // Final best-effort: pull anchors onto nearby unvisited tiles, but
+                // only keep it if we stay within the ±5% band.
+                if (best !== base && calls < MAX_ROUTING_CALLS) {
+                    const snapped = buildLoopCoords(snapForGoal(loopAnchors(waypoints, bestR, N)));
+                    try {
+                        const rt = await routing.getRoute(snapped.finalCoords, mode, { radiuses: snapped.radiuses });
+                        if (rt && Math.abs(rt.distanceMeters - targetM) <= targetM * TARGET_BAND) {
+                            best = rt;
+                            insertedCount = snapped.count;
+                        }
+                    } catch (err) {
+                        /* keep the geometric best */
+                    }
+                }
+
+                route = best;
+                if (bestErr > targetM * TARGET_BAND) {
+                    warnings.push(
+                        `Kon de streefafstand niet binnen 5% halen: ~${Math.round(route.distanceMeters / 1000)} km bij streef ${Math.round(targetM / 1000)} km. Probeer een ander streefgetal of andere punten.`
+                    );
+                }
             }
-        } else if (squadrats && targetM > 0 && detourBudget <= 0) {
-            warnings.push(
-                `Je route door de punten is al ~${Math.round(base.distanceMeters / 1000)} km; verhoog de streefafstand voor squadrats-omwegen.`
-            );
         }
 
         const newTiles = newTilesOnRoute(route.geometry, visited);
+
+        // Newness of the final route: the average times you've ridden the tiles it
+        // crosses (lower = fresher terrain). Only when preferNewRoads was requested.
+        let avgVisitFreq = null;
+        if (freq) {
+            const routeTiles = polylineToTiles(
+                route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+                Z
+            );
+            let sum = 0;
+            routeTiles.forEach((k) => {
+                sum += freq.get(k) || 0;
+            });
+            avgVisitFreq = routeTiles.size ? Math.round((sum / routeTiles.size) * 10) / 10 : 0;
+        }
 
         res.json({
             route: { geometry: route.geometry, distanceMeters: route.distanceMeters },
@@ -230,6 +279,7 @@ router.post('/', async (req, res) => {
                 waypointCount: points.length,
                 insertedCount,
                 engine: route.engine || null,
+                ...(avgVisitFreq != null ? { avgVisitFreq } : {}),
             },
             warnings,
         });

@@ -21,7 +21,7 @@ interface Props {
     error: string | null;
     showSquadrats: boolean;
     onToggleSquadrats: (on: boolean) => void;
-    onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number }) => void;
+    onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) => void;
     onDownloadGpx: () => void;
     canShare: boolean;
     onShareGpx: () => void;
@@ -92,7 +92,9 @@ export default function Planner({
     const [mode, setMode] = useState<PlannerMode>('cycling');
     const [roundTrip, setRoundTrip] = useState(false);
     const [squadrats, setSquadrats] = useState(true);
+    const [preferNewRoads, setPreferNewRoads] = useState(false);
     const [targetKm, setTargetKm] = useState(40);
+    const usesTarget = squadrats || preferNewRoads;
 
     const canPlan = points.length >= 2 && !isPlanning;
 
@@ -204,7 +206,15 @@ export default function Planner({
                     <input type="checkbox" checked={squadrats} onChange={(e) => setSquadrats(e.target.checked)} />
                     <span>Squadrats meepakken</span>
                 </label>
-                {squadrats && (
+                <label className="switch-row">
+                    <input
+                        type="checkbox"
+                        checked={preferNewRoads}
+                        onChange={(e) => setPreferNewRoads(e.target.checked)}
+                    />
+                    <span>Ongereden wegen (vermijd wat je vaak reed)</span>
+                </label>
+                {usesTarget && (
                     <>
                         <div className="planner-distance" style={{ marginTop: 8 }}>
                             <input
@@ -218,8 +228,9 @@ export default function Planner({
                             <span className="planner-km">{targetKm} km</span>
                         </div>
                         <p className="planner-hint">
-                            Streefafstand voor de hele rit. De route gaat door je punten en wordt aangevuld met
-                            squadrats-omwegen tot ongeveer deze afstand.
+                            Streefafstand voor de hele rit. De route wordt tot een lus opgebouwd die op ±5% deze
+                            afstand uitkomt{preferNewRoads ? ' en zo veel mogelijk over wegen loopt die je zelden reed' : ''}
+                            {squadrats ? ' en onderweg nieuwe squadrats meepakt' : ''}.
                         </p>
                     </>
                 )}
@@ -282,7 +293,7 @@ export default function Planner({
                 <button
                     className="primary-btn"
                     disabled={!canPlan}
-                    onClick={() => onPlan({ mode, roundTrip, squadrats, targetKm })}
+                    onClick={() => onPlan({ mode, roundTrip, squadrats, targetKm, preferNewRoads })}
                 >
                     {isPlanning ? <Loader2 size={16} className="spin" /> : null}
                     {isPlanning ? 'Route plannen…' : 'Plan route'}
@@ -310,6 +321,12 @@ export default function Planner({
                                 <div className="stat">
                                     <b>{result.stats.insertedCount}</b>
                                     <span>omwegen</span>
+                                </div>
+                            )}
+                            {typeof result.stats.avgVisitFreq === 'number' && (
+                                <div className="stat">
+                                    <b>{result.stats.avgVisitFreq}×</b>
+                                    <span>gem. eerder gereden</span>
                                 </div>
                             )}
                         </div>
