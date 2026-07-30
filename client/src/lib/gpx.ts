@@ -34,10 +34,14 @@ export function canShareGpx(): boolean {
  * fall back to a download. Cancelling the sheet is not an error.
  */
 export async function shareGpx(gpx: string, name = 'Squadrats route', filename = 'squadrats-route.gpx'): Promise<boolean> {
-    const file = gpxFile(gpx, filename);
+    // Give the file a route-named .gpx filename (some apps match on it), and share
+    // ONLY the file — no title/text. Adding text makes Android's chooser surface
+    // messaging/text targets and hide file-import targets (Komoot, OsmAnd, Drive…).
+    const safe = name.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 60) || 'squadrats-route';
+    const file = gpxFile(gpx, filename === 'squadrats-route.gpx' ? `${safe}.gpx` : filename);
     if (!navigator.canShare?.({ files: [file] })) return false;
     try {
-        await navigator.share({ files: [file], title: name, text: name });
+        await navigator.share({ files: [file] });
     } catch (err) {
         if ((err as Error)?.name === 'AbortError') return true; // user cancelled
         throw err;
