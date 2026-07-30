@@ -25,21 +25,17 @@ function haversine(a, b) {
     return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-// The athlete's ridden terrain: a dense inland mesh (freq 1) east of the coast,
-// plus a heavily-ridden corridor near the direct S→E line (high freq) so
-// "prefer new roads" has a reason to avoid it.
+// The athlete's ridden terrain: only a heavily-ridden corridor along the direct
+// S→E line (high visit frequency). Everything else on land has roads too (the
+// routing engine knows the whole network) but is UNRIDDEN, so "ongereden wegen"
+// must route the detours away from this corridor.
 function buildActivities() {
     const acts = [];
-    for (let lat = 51.96; lat <= 52.281; lat += 0.02) {
-        const pts = [];
-        for (let lng = 4.4; lng <= 4.781; lng += 0.01) pts.push([lat, lng]); // [lat,lng] for encode
-        acts.push({ polyline: polyline.encode(pts) });
-    }
     for (let k = 0; k < 8; k++) {
         const pts = [];
         for (let t = 0; t <= 1.001; t += 0.05) {
-            const lat = 52.05 + (52.13 - 52.05) * t;
-            const lng = 4.55 + (4.4 - 4.55) * t;
+            const lat = 52.05 + (52.11 - 52.05) * t;
+            const lng = 4.55 + (4.34 - 4.55) * t;
             pts.push([lat, lng]);
         }
         acts.push({ polyline: polyline.encode(pts) });
@@ -60,6 +56,11 @@ beforeAll(async () => {
     routing.supportsMode = () => true;
     routing.isPointNotFound = (e) => !!(e && e.pointNotFound);
     routing.routingErrorMessage = (e) => (e && e.message) || 'routing error';
+    // The engine knows the whole road network: every point on land (east of the
+    // coast) snaps to a road; the sea snaps to nothing.
+    routing.supportsLocate = () => true;
+    routing.locate = async (coords) =>
+        coords.map((c) => (c[0] < SEA_LNG ? null : { lat: c[1], lng: c[0] }));
     routing.getRoute = async (coords) => {
         for (const c of coords) {
             if (c[0] < SEA_LNG) {
@@ -117,12 +118,16 @@ describe('POST /api/plan — distance-first loop', () => {
         });
         expect(status).toBe(200);
         expect(json.route).toBeTruthy();
-        // The bare base route (S→E→S) is ~45 km; the loop must grow it to ~100.
+        // The bare base route (S→E→S) is ~40 km; the loop must grow it to ~100.
         expect(json.stats.distanceKm).toBeGreaterThan(94.9);
         expect(json.stats.distanceKm).toBeLessThan(105.1);
         expect(json.warnings).toEqual([]);
         expect(json.stats.insertedCount).toBeGreaterThan(0);
-        expect(typeof json.stats.avgVisitFreq).toBe('number');
+        // The corridor was ridden ~8×; the loop must route its detours over
+        // UNRIDDEN roads, so the average visit frequency stays far below that.
+        expect(json.stats.avgVisitFreq).toBeLessThan(2);
+        // Most of the loop crosses tiles never visited before.
+        expect(json.stats.newTileCount).toBeGreaterThan(10);
     });
 
     it('hits a 60 km round trip within ±5%', async () => {
