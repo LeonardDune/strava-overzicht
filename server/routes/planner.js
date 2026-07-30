@@ -4,7 +4,7 @@ const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
 const { loopAnchors } = require('../utils/planner');
-const { visitedTiles, polylineToTiles, lngLatToTile, tileCenter, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
+const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileCenter, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
 
@@ -31,12 +31,13 @@ function newTilesOnRoute(geometry, visited) {
  * Body: {
  *   points: [{lat,lng}, ...]   // ordered: start, vias..., end (>= 2)
  *   mode, roundTrip:boolean,
- *   squadrats:boolean,         // insert unvisited-tile detours
- *   targetKm:number            // aimed total distance; detours fill up to it
+ *   squadrats:boolean,         // bias the loop's tiles toward unvisited squadrats
+ *   preferNewRoads:boolean,    // bias the loop toward the least-ridden tiles
+ *   targetKm:number            // aimed total distance (loop hits it within ±5%)
  * }
  */
 router.post('/', async (req, res) => {
-    const { points, mode, roundTrip, squadrats, targetKm } = req.body || {};
+    const { points, mode, roundTrip, squadrats, targetKm, preferNewRoads } = req.body || {};
 
     if (!Array.isArray(points) || points.length < 2) {
         return res.status(400).json({ error: 'Kies minstens een begin- en eindpunt.' });
@@ -64,6 +65,8 @@ router.post('/', async (req, res) => {
 
         const activities = await readActivitiesFromCache();
         const visited = visitedTiles(activities, Z, polyline.decode);
+        // For "prefer roads you've rarely ridden": how often each tile was ridden.
+        const freq = preferNewRoads ? visitFrequency(activities, Z, polyline.decode) : null;
 
         // Base route through the user's waypoints (returns to start if roundTrip).
         // Generous snap radius so a click near — but not exactly on — a road still
@@ -84,9 +87,10 @@ router.post('/', async (req, res) => {
         // pushing evenly-spaced "anchor" points out from each leg (alternating sides
         // → a real loop with a varied return) and BINARY-SEARCH how far to push them
         // (offset r) against the ACTUAL routed distance, landing within ±5% of the
-        // target. Squadrats are harvested where the loop passes; a final pass nudges
-        // anchors onto nearby unvisited tiles when that keeps us in-band.
-        if (squadrats && targetM > 0) {
+        // target. A final pass nudges anchors onto nearby tiles that serve the goal —
+        // unvisited squadrats, or (preferNewRoads) the least-ridden tiles — as long
+        // as that keeps us in-band.
+        if ((squadrats || preferNewRoads) && targetM > 0) {
             const buildLoopCoords = (anchorsByLeg) => {
                 const finalCoords = [waypoints[0]];
                 const radiuses = [WP_SNAP_M];
@@ -126,6 +130,34 @@ router.post('/', async (req, res) => {
                         return best || [lng, lat];
                     })
                 );
+
+            // Prefer-new-roads variant: snap each anchor onto the LEAST-ridden nearby
+            // tile (visit count 0 = never ridden wins, then rarely), biasing the whole
+            // loop onto fresh terrain.
+            const snapToLowFreq = (anchorsByLeg) =>
+                anchorsByLeg.map((arr) =>
+                    arr.map(([lng, lat]) => {
+                        const { x, y } = lngLatToTile(lat, lng, Z);
+                        let best = null;
+                        let bestF = Infinity;
+                        let bestD = Infinity;
+                        for (let dx = -1; dx <= 1; dx++) {
+                            for (let dy = -1; dy <= 1; dy++) {
+                                const f = freq.get(tileKey(x + dx, y + dy)) || 0;
+                                const c = tileCenter(x + dx, y + dy, Z);
+                                const d = Math.hypot(c.lng - lng, c.lat - lat);
+                                if (f < bestF || (f === bestF && d < bestD)) {
+                                    bestF = f;
+                                    bestD = d;
+                                    best = [c.lng, c.lat];
+                                }
+                            }
+                        }
+                        return best || [lng, lat];
+                    })
+                );
+
+            const snapForGoal = preferNewRoads ? snapToLowFreq : snapToNewTiles;
 
             const N = Math.max(2, MAX_COORDS - waypoints.length);
             const rMax = Math.min(Math.max(targetM / 4, 5000), 20000);
@@ -200,7 +232,7 @@ router.post('/', async (req, res) => {
                 // Final best-effort: pull anchors onto nearby unvisited tiles, but
                 // only keep it if we stay within the ±5% band.
                 if (best !== base && calls < MAX_ROUTING_CALLS) {
-                    const snapped = buildLoopCoords(snapToNewTiles(loopAnchors(waypoints, bestR, N)));
+                    const snapped = buildLoopCoords(snapForGoal(loopAnchors(waypoints, bestR, N)));
                     try {
                         const rt = await routing.getRoute(snapped.finalCoords, mode, { radiuses: snapped.radiuses });
                         if (rt && Math.abs(rt.distanceMeters - targetM) <= targetM * TARGET_BAND) {
@@ -223,6 +255,21 @@ router.post('/', async (req, res) => {
 
         const newTiles = newTilesOnRoute(route.geometry, visited);
 
+        // Newness of the final route: the average times you've ridden the tiles it
+        // crosses (lower = fresher terrain). Only when preferNewRoads was requested.
+        let avgVisitFreq = null;
+        if (freq) {
+            const routeTiles = polylineToTiles(
+                route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+                Z
+            );
+            let sum = 0;
+            routeTiles.forEach((k) => {
+                sum += freq.get(k) || 0;
+            });
+            avgVisitFreq = routeTiles.size ? Math.round((sum / routeTiles.size) * 10) / 10 : 0;
+        }
+
         res.json({
             route: { geometry: route.geometry, distanceMeters: route.distanceMeters },
             newTiles,
@@ -232,6 +279,7 @@ router.post('/', async (req, res) => {
                 waypointCount: points.length,
                 insertedCount,
                 engine: route.engine || null,
+                ...(avgVisitFreq != null ? { avgVisitFreq } : {}),
             },
             warnings,
         });

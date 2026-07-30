@@ -119,6 +119,32 @@
         return all;
     }
 
+    /**
+     * How often each tile was visited: the number of activities that pass
+     * through it (counted once per activity). Drives "prefer roads you've
+     * rarely/never ridden" — low count = fresh terrain.
+     * @param {Array<Object>} activities
+     * @param {number} z
+     * @param {Function} [decode]
+     * @returns {Map<string, number>} tile key -> visit count
+     */
+    function visitFrequency(activities, z, decode) {
+        const decodeFn = decode
+            || (typeof polyline !== 'undefined' ? polyline.decode : null);
+        if (typeof decodeFn !== 'function') {
+            throw new Error('visitFrequency: a polyline decode function is required');
+        }
+        const freq = new Map();
+        for (let i = 0; i < activities.length; i++) {
+            const encoded = getEncodedPolyline(activities[i]);
+            if (!encoded) continue;
+            const latlngs = decodeFn(encoded);
+            const tiles = polylineToTiles(latlngs, z); // Set: each tile once per activity
+            tiles.forEach((key) => freq.set(key, (freq.get(key) || 0) + 1));
+        }
+        return freq;
+    }
+
     return {
         lngLatToTile,
         tileToLatLng,
@@ -128,5 +154,6 @@
         polylineToTiles,
         getEncodedPolyline,
         visitedTiles,
+        visitFrequency,
     };
 }));
