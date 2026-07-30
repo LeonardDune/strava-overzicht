@@ -34,7 +34,7 @@ function newTilesOnRoute(geometry, visited) {
  *   points: [{lat,lng}, ...]   // ordered: start, vias..., end (>= 2)
  *   mode, roundTrip:boolean,
  *   squadrats:boolean,         // bias the loop's tiles toward unvisited squadrats
- *   preferNewRoads:boolean,    // bias the loop toward the least-ridden tiles
+ *   preferNewRoads:boolean,    // bias the loop onto roads in never-visited tiles
  *   targetKm:number            // aimed total distance (loop hits it within ±5%)
  * }
  */
@@ -85,16 +85,24 @@ router.post('/', async (req, res) => {
         let route = base;
         let insertedCount = 0;
 
-        // Stap B: hit the requested distance with a detour loop. We add distance by
-        // pushing evenly-spaced "anchor" points out from each leg (alternating sides
-        // → a real loop with a varied return) and BINARY-SEARCH how far to push them
+        // Stap B: hit the requested distance with a detour loop. Distance is added
+        // by pushing evenly-spaced "anchor" points out from each leg — for a round
+        // trip the outbound and return legs bulge to opposite sides, so it forms a
+        // real loop instead of retracing — and we sweep how far to push them
         // (offset r) against the ACTUAL routed distance, landing within ±5% of the
-        // target. A final pass nudges anchors onto nearby tiles that serve the goal —
-        // unvisited squadrats, or (preferNewRoads) the least-ridden tiles — as long
-        // as that keeps us in-band.
+        // target.
+        //
+        // Each raw offset anchor is snapped onto a real road using the engine's
+        // road network (Valhalla /locate): the router knows every road, including
+        // ones you've never ridden, so anchors land on genuine roads and a bulge
+        // into the sea or a car-free reserve simply drops out instead of failing
+        // the whole request. When "ongereden wegen" / "squadrats" is on we probe a
+        // few nearby points per anchor and prefer the road that lies in a tile you
+        // have NEVER visited — actually-unridden roads, not merely rarely-ridden.
         if ((squadrats || preferNewRoads) && targetM > 0) {
-            const N = Math.max(2, MAX_COORDS - waypoints.length);
+            const N = Math.min(14, Math.max(2, MAX_COORDS - waypoints.length));
             const rMax = Math.min(Math.max(targetM / 4, 5000), 25000);
+            const useLocate = routing.supportsLocate();
 
             const buildLoopCoords = (anchorsByLeg) => {
                 const finalCoords = [waypoints[0]];
@@ -112,21 +120,83 @@ router.post('/', async (req, res) => {
                 return { finalCoords, radiuses, count };
             };
 
-            // A detour anchor must sit on a road the router can actually use. A blind
-            // perpendicular offset can land in the North Sea or a car-free nature
-            // reserve, and a *single* unroutable anchor fails the whole request —
-            // dropping us back to the bare base line. So we snap every offset anchor
-            // onto a nearby tile the athlete has ACTUALLY ridden (guaranteed
-            // rideable). For "ongereden wegen" we pick the least-ridden such tile
-            // (visit count > 0, lowest first); otherwise the nearest ridden tile.
-            // Anchors with no ridden tile in the window are dropped, so a bulge
-            // toward the sea just thins out instead of breaking the route. Duplicate
-            // consecutive tiles are collapsed.
+            // --- snapping onto real roads via the engine, biased to unridden tiles ---
+            const kLat = 1 / 111320;
+            const kLng = 1 / (111320 * Math.cos((points[0].lat * Math.PI) / 180));
+            const NUDGE_M = 500;
+            // Probe the anchor itself plus four points ~500 m around it, so we can
+            // pick a nearby road in an unvisited tile when one exists.
+            const NUDGES = [[0, 0], [NUDGE_M, 0], [-NUDGE_M, 0], [0, NUDGE_M], [0, -NUDGE_M]];
+            const candidatesFor = ([lng, lat]) =>
+                NUDGES.map(([de, dn]) => [lng + de * kLng, lat + dn * kLat]);
+
+            // Cache snaps across sweep iterations (nearby r's probe similar points).
+            const locCache = new Map();
+            const lkey = (lng, lat) => `${lat.toFixed(4)},${lng.toFixed(4)}`;
+            const locateMany = async (pts) => {
+                const miss = [];
+                for (const [lng, lat] of pts) {
+                    if (!locCache.has(lkey(lng, lat))) miss.push([lng, lat]);
+                }
+                if (miss.length) {
+                    let snapped;
+                    try {
+                        snapped = await routing.locate(miss, mode, { radiusMeters: ANCHOR_SNAP_M });
+                    } catch (err) {
+                        snapped = miss.map(() => null);
+                    }
+                    miss.forEach((p, i) => locCache.set(lkey(p[0], p[1]), snapped[i] || null));
+                }
+                return pts.map(([lng, lat]) => locCache.get(lkey(lng, lat)) || null);
+            };
+
+            const snapViaLocate = async (anchorsByLeg) => {
+                const flat = [];
+                const meta = [];
+                anchorsByLeg.forEach((arr, leg) => {
+                    for (const a of arr) {
+                        const cands = candidatesFor(a);
+                        meta.push({ leg, raw: a, start: flat.length, n: cands.length });
+                        for (const c of cands) flat.push(c);
+                    }
+                });
+                const snapped = await locateMany(flat);
+                const out = anchorsByLeg.map(() => []);
+                const prevKey = anchorsByLeg.map(() => null);
+                for (const m of meta) {
+                    let best = null;
+                    let bestKey = null;
+                    let bestScore = Infinity; // 0 = unvisited (unridden) tile, preferred
+                    let bestD = Infinity;
+                    for (let j = 0; j < m.n; j++) {
+                        const s = snapped[m.start + j];
+                        if (!s) continue;
+                        const { x, y } = lngLatToTile(s.lat, s.lng, Z);
+                        const key = tileKey(x, y);
+                        const score = visited.has(key) ? 1 : 0;
+                        const d = Math.hypot(s.lng - m.raw[0], s.lat - m.raw[1]);
+                        if (score < bestScore || (score === bestScore && d < bestD)) {
+                            bestScore = score;
+                            bestD = d;
+                            best = [s.lng, s.lat];
+                            bestKey = key;
+                        }
+                    }
+                    if (best && bestKey !== prevKey[m.leg]) {
+                        out[m.leg].push(best);
+                        prevKey[m.leg] = bestKey;
+                    }
+                }
+                return out;
+            };
+
+            // Fallback when the engine can't snap (e.g. ORS primary): keep anchors on
+            // tiles the athlete has actually ridden so they stay routable.
             const W = SNAP_TILE_WINDOW;
             const snapToRidden = (anchorsByLeg) =>
                 anchorsByLeg.map((arr) => {
                     const out = [];
-                    let prevKey = null;
+                    let prev = null;
                     for (const [lng, lat] of arr) {
                         const { x, y } = lngLatToTile(lat, lng, Z);
                         let best = null;
@@ -136,9 +206,8 @@ router.post('/', async (req, res) => {
                         for (let dx = -W; dx <= W; dx++) {
                             for (let dy = -W; dy <= W; dy++) {
                                 const key = tileKey(x + dx, y + dy);
-                                const f = freq ? freq.get(key) || 0 : visited.has(key) ? 1 : 0;
-                                const rideable = freq ? f > 0 : visited.has(key);
-                                if (!rideable) continue;
+                                if (!visited.has(key)) continue;
+                                const f = freq ? freq.get(key) || 0 : 0;
                                 const c = tileCenter(x + dx, y + dy, Z);
                                 const d = Math.hypot(c.lng - lng, c.lat - lat);
                                 const score = preferNewRoads ? f : d;
@@ -150,13 +219,15 @@ router.post('/', async (req, res) => {
                                 }
                             }
                         }
-                        if (best && bestKey !== prevKey) {
+                        if (best && bestKey !== prev) {
                             out.push(best);
-                            prevKey = bestKey;
+                            prev = bestKey;
                         }
                     }
                     return out;
                 });
+
+            const snapAnchors = useLocate ? snapViaLocate : async (abl) => snapToRidden(abl);
 
             let calls = 0;
             let best = base;
@@ -172,7 +243,8 @@ router.post('/', async (req, res) => {
             };
             const evalR = async (r) => {
                 if (calls >= MAX_ROUTING_CALLS) return null;
-                const { finalCoords, radiuses, count } = buildLoopCoords(snapToRidden(loopAnchors(waypoints, r, N)));
+                const anchors = await snapAnchors(loopAnchors(waypoints, r, N));
+                const { finalCoords, radiuses, count } = buildLoopCoords(anchors);
                 calls++;
                 try {
                     const rt = await routing.getRoute(finalCoords, mode, { radiuses });
@@ -191,7 +263,7 @@ router.post('/', async (req, res) => {
                 // Already within ±5% through the waypoints alone; leave it be.
             } else {
                 // Sweep the offset r across its range and keep whatever routes
-                // closest to the target. Snapping onto ridden tiles makes distance
+                // closest to the target. Snapping onto real roads makes distance
                 // grow with r but not perfectly smoothly (and a sea-bound leg simply
                 // stops adding), so we sample the range rather than assume a clean
                 // monotonic curve, then refine between the two samples that bracket

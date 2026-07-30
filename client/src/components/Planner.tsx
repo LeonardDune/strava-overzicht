@@ -212,7 +212,7 @@ export default function Planner({
                         checked={preferNewRoads}
                         onChange={(e) => setPreferNewRoads(e.target.checked)}
                     />
-                    <span>Ongereden wegen (vermijd wat je vaak reed)</span>
+                    <span>Ongereden wegen (kies wegen die je nog niet reed)</span>
                 </label>
                 {usesTarget && (
                     <>
@@ -229,7 +229,7 @@ export default function Planner({
                         </div>
                         <p className="planner-hint">
                             Streefafstand voor de hele rit. De route wordt tot een lus opgebouwd die op ±5% deze
-                            afstand uitkomt{preferNewRoads ? ' en zo veel mogelijk over wegen loopt die je zelden reed' : ''}
+                            afstand uitkomt{preferNewRoads ? ' en zo veel mogelijk over wegen loopt die je nog niet reed' : ''}
                             {squadrats ? ' en onderweg nieuwe squadrats meepakt' : ''}.
                         </p>
                     </>
