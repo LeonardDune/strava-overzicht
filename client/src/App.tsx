@@ -42,7 +42,7 @@ export default function App() {
     const [activeYear, setActiveYear] = useState('All');
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     const [activeTab, setActiveTab] = useState('filters');
-    const [expanded, setExpanded] = useState(true); // mobile bottom-sheet: open by default
+    const [expanded, setExpanded] = useState(false); // mobile bottom-sheet: closed until the user opens it
 
     // --- location: GPS, home, and the map instance for recentre / set-home ---
     const { location: gps, resolved: gpsResolved } = useGeolocation();
