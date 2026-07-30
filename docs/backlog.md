@@ -138,7 +138,7 @@ De app slimmer en rijker maken. Technisch onafhankelijk van het infra-spoor.
 - ✅ **P4.2** Zelf-gehoste routing (**Valhalla**, ORS als fallback) achter een pluggable engine-laag (`server/services/routing/`). Veiligheids-costing: fiets kiest fietspaden boven autowegen; (berg)wandelen mag echte bergpaden (SAC-schaal). Nog te doen: basis voor "langs nieuwe wegen" (Stap D) met heatmap-gewichten.
 - ✅ **P4.3** Gevarieerde rondrit-terugweg (Stap C): heen- en terugleg krijgen tegels aan tegenoverliggende kanten, dus de terugweg volgt niet meer dezelfde weg maar sluit de lus.
 - ❌ **P4.4** Onbereikbaar-detectie (tegels zonder routeerbaar punt / water).
-- ❌ **P4.5** "Max square"/clustergroei als alternatieve doelfunctie.
+- ✅ **P4.5** "Max square" als doelfunctie: server berekent je grootste aaneengesloten KxK-vierkant + de tegels om naar (K+1) te groeien (`/api/maxsquare`); planner toont het (omkadering + amber tegels op de kaart) en plant met één knop een rondrit via die tegels (nearest-neighbour vanaf Thuis/GPS/eerste punt). Clustergroei (grootste component) blijft een mogelijke uitbreiding.
 - ❌ **P4.6** Zware berekeningen (frequent points, chaining, tegels) naar een Web Worker.
 
 **Verdere features** (detail in Deel B): opgeslagen routes (EPIC 13), delen/export (EPIC 14), en analyse/segmenten/fitness (EPIC 6–10).

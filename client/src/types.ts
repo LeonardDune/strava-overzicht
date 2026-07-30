@@ -56,6 +56,22 @@ export interface TilesResponse {
     tiles: string[];
 }
 
+export interface TileBlockBounds {
+    north: number;
+    south: number;
+    east: number;
+    west: number;
+}
+
+/** The athlete's largest solid square of visited squadrats + tiles to grow it. */
+export interface MaxSquareResponse {
+    zoom: number;
+    square: { size: number; x0?: number; y0?: number; x1?: number; y1?: number; bounds?: TileBlockBounds };
+    nextSize: number;
+    window: { x0: number; y0: number; x1: number; y1: number; bounds: TileBlockBounds } | null;
+    needed: { key: string; x: number; y: number; lat: number; lng: number }[];
+}
+
 export type PlannerMode = 'walk' | 'run' | 'hike' | 'cycling' | 'race' | 'mtb';
 
 export interface LatLng {
