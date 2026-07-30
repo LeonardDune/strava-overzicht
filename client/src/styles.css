@@ -188,9 +188,11 @@ body {
     font-weight: 600;
 }
 
-/* Keep Leaflet controls clear of the floating app bar and styled as glass. */
+/* Keep Leaflet controls clear of the floating app bar and styled as glass.
+   The app bar sits at safe-area-inset-top + 12 and is 54px tall, so on a
+   notched iPhone the controls must clear the inset too or they hide behind it. */
 .leaflet-top {
-    top: 78px;
+    top: calc(env(safe-area-inset-top, 0px) + 78px);
 }
 
 .leaflet-control-zoom {
