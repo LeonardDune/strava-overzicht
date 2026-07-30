@@ -33,7 +33,7 @@ interface Props {
     onRenameRoute: (r: SavedRoute) => void;
     onDeleteRoute: (r: SavedRoute) => void;
     maxSquare: MaxSquareResponse | null;
-    onGrowSquare: (mode: PlannerMode) => void;
+    onGrowSquare: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) => void;
     showMaxSquare: boolean;
     onToggleMaxSquare: (on: boolean) => void;
 }
@@ -275,10 +275,14 @@ export default function Planner({
                         <button
                             className="secondary-btn"
                             disabled={maxSquare.needed.length === 0 || isPlanning}
-                            onClick={() => onGrowSquare(mode)}
+                            onClick={() => onGrowSquare({ mode, roundTrip, squadrats, targetKm, preferNewRoads })}
                         >
                             <Grid3x3 size={15} /> Plan route om te vergroten
                         </button>
+                        <p className="planner-hint">
+                            Gebruikt je opties hierboven: {usesTarget ? `wordt een lus van ~${targetKm} km` : 'kortste route langs de tegels'}
+                            {roundTrip ? ', terug naar start' : ''}.
+                        </p>
                         {maxSquare.needed.length > 46 && (
                             <p className="planner-hint">
                                 Veel tegels nodig ({maxSquare.needed.length}); de route pakt de dichtstbijzijnde 46 vanaf je
