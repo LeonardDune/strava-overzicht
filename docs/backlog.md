@@ -54,6 +54,36 @@ De sporen zijn technisch onafhankelijk; kies op waarde.
 
 ---
 
+## 🎯 Strategische koers & roadmap
+
+> Volledige onderbouwing: [`strategie.md`](./strategie.md) + het strategie-artifact.
+
+**Niche:** de **doelgerichte ontdekkingsplanner** — niet een kaart van je verleden
+(Squadrats/VeloViewer) en niet een generieke planner (Komoot/Strava), maar het vak
+ertussen: `historie → doel (nieuwe tegels · max square · ongereden wegen) → veilige
+route op ±5% streefafstand → rijden → grid werkt bij`. Verdedigbaar omdat het volledige
+historie + Valhalla-costing + lus-planner tegelijk vereist — die hebben we al alle drie.
+
+**Roadmap (op volgorde van waarde; leun in de wig, doe net genoeg table-stakes):**
+
+1. **⭐ Ongereden wegen (signatuur)** → EPIC 16 / stap D. Bezoek-heatmap als
+   Valhalla-edgegewichten: routes die wegen kiezen die je zelden/nooit reed. *In uitvoering.*
+2. **Ride-vibe-presets** (Rustig · Natuur · Vlot) → EPIC 16. Costing-modifier op elk doel.
+3. **Table-stakes: zoekbalk/geocoding + hoogteprofiel** → EPIC 17. De grootste
+   "voelt-pro"-sprong; nu kun je punten alléén op de kaart tikken.
+4. **Exploratie-scorebord** (cherry-pick EPIC 6): unieke tegels/maand, % regio verkend,
+   ontdekking↔herhaling, max-square-historie.
+5. **Later:** regio-schoonvegen, grensverkenner, meerdaagse ontdekkingstocht, narratief/push.
+
+**Bewust NIET (anti-samenraapsel):** EPIC 7 (segmenten — Strava-terrein) en EPIC 8
+(fitness/trainingsbelasting — intervals.icu/TrainingPeaks-terrein). Die verwateren de niche.
+
+**Openstaande schuld:** de ±5%-**afstand-first planner** (binaire zoektocht op
+loop-anchors) is gebouwd maar zit nog niet in `main` (orphan op
+`feat/planner-loop-quality`); wordt geconsolideerd bij stap 1.
+
+---
+
 ## Afgerond fundament (Fase 0–3.5)  `status: klaar`
 
 ### FASE 0 — Fundament & correctheid  `status: klaar`
@@ -138,7 +168,7 @@ De app slimmer en rijker maken. Technisch onafhankelijk van het infra-spoor.
 - ✅ **P4.2** Zelf-gehoste routing (**Valhalla**, ORS als fallback) achter een pluggable engine-laag (`server/services/routing/`). Veiligheids-costing: fiets kiest fietspaden boven autowegen; (berg)wandelen mag echte bergpaden (SAC-schaal). Nog te doen: basis voor "langs nieuwe wegen" (Stap D) met heatmap-gewichten.
 - ✅ **P4.3** Gevarieerde rondrit-terugweg (Stap C): heen- en terugleg krijgen tegels aan tegenoverliggende kanten, dus de terugweg volgt niet meer dezelfde weg maar sluit de lus.
 - 🗑️ **P4.4** Onbereikbaar-detectie — **grotendeels vervallen**: de planner routet niet meer naar losse tegel-punten (anchors + snap i.p.v. tegel-waypoints), dus water-/wegloze tegels vormen geen routeprobleem meer. Alleen de overlay toont ze nog als "te pakken" — kleine polish, niet urgent.
-- ❌ **P4.5** "Max square"/clustergroei als alternatieve doelfunctie.
+- ✅ **P4.5** "Max square" als doelfunctie: server berekent je grootste aaneengesloten KxK-vierkant + de tegels om naar (K+1) te groeien (`/api/maxsquare`); planner toont het (omkadering + amber tegels) en plant met één knop een rondrit via die tegels. Clustergroei blijft een variant.
 - ❌ **P4.6** Zware berekeningen (frequent points, chaining, tegels) naar een Web Worker.
 
 **Verdere features** (detail in Deel B): opgeslagen routes (EPIC 13), delen/export (EPIC 14), en analyse/segmenten/fitness (EPIC 6–10).
@@ -196,18 +226,20 @@ Zie ook `docs/PRD/US-1_1.md`.
 - ❌ 1.2.1 Tijd per sessie (gem/max/min) · ❌ 1.2.2 Totale tijd per periode · ❌ 1.2.3 Actief vs inactief
 **US-6.3 — Persoonlijke patronen**
 - ❌ 2.1 Heatmap/sessies/starttijd per weekdag · ❌ 2.2 Seizoensgebonden gedrag
-**US-6.4 — Ruimtelijke analyse**
-- ❌ 3.1 Radiussen 10/50/100 km vanaf huis, gem. afstand, verste punt · ❌ 3.2 Unieke tiles per maand, top-10, ratio herhaling vs ontdekking
+**US-6.4 — Ruimtelijke analyse**  `★ on-niche — cherry-pick dit`
+- ❌ 3.1 Radiussen 10/50/100 km vanaf huis, gem. afstand, verste punt · ❌ 3.2 Unieke tiles per maand, top-10, ratio herhaling vs ontdekking · ❌ 3.3 % van regio verkend · ❌ 3.4 Max-square-historie *(dit is het exploratie-scorebord dat het plannen motiveert — roadmap-stap 4)*
 **US-6.5 — Consistentie & doelen**
 - ❌ 4.1 Streaks/kalender · ❌ 4.2 Instelbare jaardoelen + voortgang
 **US-6.6 — Vergelijkingen & trends** · **US-6.7 — Narratief & reflectie** ("X jaar geleden", jubilea → P5.5)
 **US-6.8 — Suggesties** · **US-6.9 — Beleving** (animaties)
 
-### 🏁 EPIC 7 — Segmentanalyse & PR-targeting
-- ❌ 9.1 PR-overzicht · ❌ 9.2 Targetbare PR's · ❌ 9.3 Segmentprogressie
+### 🏁 EPIC 7 — Segmentanalyse & PR-targeting  `🚫 bewust NIET (buiten niche)`
+Strava's kernbezit en sociale slotgracht; hier concurreren is verlies en voegt niets toe aan de ontdekkingsniche.
+- 🚫 9.1 PR-overzicht · 🚫 9.2 Targetbare PR's · 🚫 9.3 Segmentprogressie
 
-### 🧬 EPIC 8 — Fitnessanalyse & trainingsbelasting
-- ❌ 10.1 Volume · ❌ 10.2 Hartslag/zones/TRIMP · ❌ 10.3 Vermogen/FTP · ❌ 10.4 CTL/ATL/TSB · ❌ 10.5 Efficiëntie · ❌ 10.6 Lange-termijn-trends · ❌ 10.7 Creatieve inzichten
+### 🧬 EPIC 8 — Fitnessanalyse & trainingsbelasting  `🚫 bewust NIET (buiten niche)`
+Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm veel en verwatert de niche tot "nog een sportapp".
+- 🚫 10.1 Volume · 🚫 10.2 Hartslag/zones/TRIMP · 🚫 10.3 Vermogen/FTP · 🚫 10.4 CTL/ATL/TSB · 🚫 10.5 Efficiëntie · 🚫 10.6 Lange-termijn-trends · 🚫 10.7 Creatieve inzichten
 
 ### 🧭 EPIC 11 — Squadrats-routeplanner  `NIEUW`
 **Doel:** plan een route die zoveel mogelijk nog niet-aangetikte squadrats (z14-tegels) aandoet, binnen een afstandsbudget vanaf een startpunt, per verplaatsingsmodus. Zie technisch ontwerp `docs/technical-design.md` §Fase 3–4.
@@ -280,6 +312,24 @@ Zie ook `docs/PRD/US-1_1.md`.
 
 ### ☁️ EPIC 15 — Deployment & hosting  `NIEUW`  → zie Fase 6
 **Doel:** van localhost af, onder HTTPS, met blijvende opslag. Zie Fase 6 (P6.1–P6.4) voor de stappen en afwegingen (eigen server hosten vs. echt serverless).
+
+### 🧭 EPIC 16 — Ontdekkingsplanner (de niche)  `NIEUW · kern`
+**Doel:** doelgerichte varianten die jouw historie + Valhalla-costing verzilveren. Dit is waar de app zich onderscheidt.
+- 🟡 F16.1 — **Ongereden wegen** (signatuur, stap D): bezoekfrequentie-heatmap → routekeuze biast naar zelden/nooit-gereden tegels. *In uitvoering (roadmap-stap 1).* Vereist de ±5%-afstand-planner als basis.
+- ❌ F16.2 — **Ride-vibe-presets** (Rustig · Natuur · Vlot) als costing-modifier op elk doel (roadmap-stap 2).
+- ✅ F16.3 — **Max square laten groeien** (= P4.5).
+- ❌ F16.4 — **Regio schoonvegen**: selecteer een gebied → efficiënte rit(ten) die de resterende tegels daar pakken.
+- ❌ F16.5 — **Grensverkenner**: routes langs de rand van je verkende gebied (frontier naar buiten duwen).
+- ❌ F16.6 — **Clustergroei** als doelfunctie (grootste samenhangende component laten groeien) — variant op max square.
+
+### 🧭 EPIC 17 — Planner-UX (table-stakes)  `NIEUW`
+**Doel:** de planner op één lijn met Komoot laten voelen. Onderscheidt niet, maar de afwezigheid voelt amateuristisch.
+- ❌ F17.1 — **Zoekbalk/geocoding** voor start/waypoints (nu alleen kaartklik). Grootste "voelt-onaf"-gat. Zelf-gehoste Nominatim/Photon of API (roadmap-stap 3).
+- ❌ F17.2 — **Hoogteprofiel** van de route (Valhalla `/height`) (roadmap-stap 3).
+- ❌ F17.3 — **Ondergrond & wegtype** op de routelijn (verhard/onverhard, fietspad vs weg) uit Valhalla-edge-attributen.
+- ❌ F17.4 — **Route slepen** om te herschikken (Komoot-stijl).
+- ❌ F17.5 — **Afslag-lijst / cue sheet** + hoogtemeters-samenvatting.
+- ❌ F17.6 — Kaart-polish: schaalbalk, "jij bent hier"-marker, betere lege-toestanden/onboarding.
 
 ---
 
