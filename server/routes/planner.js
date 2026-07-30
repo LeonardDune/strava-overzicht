@@ -12,7 +12,9 @@ const Z = 14; // squadrats
 const MAX_COORDS = 50; // keep within routing-engine per-request location limits
 const MAX_TARGET_KM = 400;
 const TARGET_BAND = 0.05; // hit the requested distance within ±5%
-const MAX_ROUTING_CALLS = 12; // budget for the binary search on the loop size
+const MAX_ROUTING_CALLS = 16; // budget for the distance sweep + refinement
+// How far (in tiles) around a raw offset anchor we look for a rideable tile.
+const SNAP_TILE_WINDOW = 3;
 // Snap limits (metres). Waypoints stay tight (reach roughly there); loop anchors
 // snap generously to *some* road — the engine's costing keeps a bike off roads it
 // may not use, so a generous snap is safe and avoids unroutable detour points.
@@ -91,6 +93,9 @@ router.post('/', async (req, res) => {
         // unvisited squadrats, or (preferNewRoads) the least-ridden tiles — as long
         // as that keeps us in-band.
         if ((squadrats || preferNewRoads) && targetM > 0) {
+            const N = Math.max(2, MAX_COORDS - waypoints.length);
+            const rMax = Math.min(Math.max(targetM / 4, 5000), 25000);
+
             const buildLoopCoords = (anchorsByLeg) => {
                 const finalCoords = [waypoints[0]];
                 const radiuses = [WP_SNAP_M];
@@ -107,80 +112,71 @@ router.post('/', async (req, res) => {
                 return { finalCoords, radiuses, count };
             };
 
-            // Nudge each anchor onto the nearest unvisited z14 tile centre (within a
-            // tile), so the loop actively grabs squadrats rather than just crossing
-            // whatever it happens to pass.
-            const snapToNewTiles = (anchorsByLeg) =>
-                anchorsByLeg.map((arr) =>
-                    arr.map(([lng, lat]) => {
+            // A detour anchor must sit on a road the router can actually use. A blind
+            // perpendicular offset can land in the North Sea or a car-free nature
+            // reserve, and a *single* unroutable anchor fails the whole request —
+            // dropping us back to the bare base line. So we snap every offset anchor
+            // onto a nearby tile the athlete has ACTUALLY ridden (guaranteed
+            // rideable). For "ongereden wegen" we pick the least-ridden such tile
+            // (visit count > 0, lowest first); otherwise the nearest ridden tile.
+            // Anchors with no ridden tile in the window are dropped, so a bulge
+            // toward the sea just thins out instead of breaking the route. Duplicate
+            // consecutive tiles are collapsed.
+            const W = SNAP_TILE_WINDOW;
+            const snapToRidden = (anchorsByLeg) =>
+                anchorsByLeg.map((arr) => {
+                    const out = [];
+                    let prevKey = null;
+                    for (const [lng, lat] of arr) {
                         const { x, y } = lngLatToTile(lat, lng, Z);
                         let best = null;
+                        let bestKey = null;
+                        let bestScore = Infinity;
                         let bestD = Infinity;
-                        for (let dx = -1; dx <= 1; dx++) {
-                            for (let dy = -1; dy <= 1; dy++) {
-                                if (visited.has(tileKey(x + dx, y + dy))) continue;
+                        for (let dx = -W; dx <= W; dx++) {
+                            for (let dy = -W; dy <= W; dy++) {
+                                const key = tileKey(x + dx, y + dy);
+                                const f = freq ? freq.get(key) || 0 : visited.has(key) ? 1 : 0;
+                                const rideable = freq ? f > 0 : visited.has(key);
+                                if (!rideable) continue;
                                 const c = tileCenter(x + dx, y + dy, Z);
                                 const d = Math.hypot(c.lng - lng, c.lat - lat);
-                                if (d < bestD) {
+                                const score = preferNewRoads ? f : d;
+                                if (score < bestScore || (score === bestScore && d < bestD)) {
+                                    bestScore = score;
                                     bestD = d;
                                     best = [c.lng, c.lat];
+                                    bestKey = key;
                                 }
                             }
                         }
-                        return best || [lng, lat];
-                    })
-                );
-
-            // Prefer-new-roads variant: snap each anchor onto the LEAST-ridden nearby
-            // tile (visit count 0 = never ridden wins, then rarely), biasing the whole
-            // loop onto fresh terrain.
-            const snapToLowFreq = (anchorsByLeg) =>
-                anchorsByLeg.map((arr) =>
-                    arr.map(([lng, lat]) => {
-                        const { x, y } = lngLatToTile(lat, lng, Z);
-                        let best = null;
-                        let bestF = Infinity;
-                        let bestD = Infinity;
-                        for (let dx = -1; dx <= 1; dx++) {
-                            for (let dy = -1; dy <= 1; dy++) {
-                                const f = freq.get(tileKey(x + dx, y + dy)) || 0;
-                                const c = tileCenter(x + dx, y + dy, Z);
-                                const d = Math.hypot(c.lng - lng, c.lat - lat);
-                                if (f < bestF || (f === bestF && d < bestD)) {
-                                    bestF = f;
-                                    bestD = d;
-                                    best = [c.lng, c.lat];
-                                }
-                            }
+                        if (best && bestKey !== prevKey) {
+                            out.push(best);
+                            prevKey = bestKey;
                         }
-                        return best || [lng, lat];
-                    })
-                );
-
-            const snapForGoal = preferNewRoads ? snapToLowFreq : snapToNewTiles;
-
-            const N = Math.max(2, MAX_COORDS - waypoints.length);
-            const rMax = Math.min(Math.max(targetM / 4, 5000), 20000);
+                    }
+                    return out;
+                });
 
             let calls = 0;
             let best = base;
             let bestErr = Math.abs(base.distanceMeters - targetM);
-            let bestR = 0;
-            const consider = (rt, r, count) => {
+            const consider = (rt, count) => {
                 if (!rt) return;
                 const err = Math.abs(rt.distanceMeters - targetM);
                 if (err < bestErr) {
                     best = rt;
                     bestErr = err;
-                    bestR = r;
                     insertedCount = count;
                 }
             };
-            const evalGeo = async (r) => {
-                const { finalCoords, radiuses, count } = buildLoopCoords(loopAnchors(waypoints, r, N));
+            const evalR = async (r) => {
+                if (calls >= MAX_ROUTING_CALLS) return null;
+                const { finalCoords, radiuses, count } = buildLoopCoords(snapToRidden(loopAnchors(waypoints, r, N)));
+                calls++;
                 try {
                     const rt = await routing.getRoute(finalCoords, mode, { radiuses });
-                    consider(rt, r, count);
+                    consider(rt, count);
                     return rt;
                 } catch (err) {
                     return null;
@@ -194,60 +190,44 @@ router.post('/', async (req, res) => {
             } else if (base.distanceMeters >= targetM * (1 - TARGET_BAND)) {
                 // Already within ±5% through the waypoints alone; leave it be.
             } else {
-                // Bracket: grow r until the loop reaches (or passes) the target.
-                let lo = 0;
-                let hi = 0;
-                let r = Math.min(Math.max(targetM / 40, 400), rMax);
-                let reached = false;
-                while (calls < MAX_ROUTING_CALLS) {
-                    const rt = await evalGeo(r);
-                    calls++;
-                    if (rt && rt.distanceMeters >= targetM) {
-                        hi = r;
-                        reached = true;
-                        break;
-                    }
-                    if (rt) lo = r; // successful but still short → raise the floor
-                    if (r >= rMax) break;
-                    r = Math.min(r * 1.8, rMax);
+                // Sweep the offset r across its range and keep whatever routes
+                // closest to the target. Snapping onto ridden tiles makes distance
+                // grow with r but not perfectly smoothly (and a sea-bound leg simply
+                // stops adding), so we sample the range rather than assume a clean
+                // monotonic curve, then refine between the two samples that bracket
+                // the target.
+                const rMin = Math.min(Math.max(targetM / 40, 800), rMax);
+                const SAMPLES = 8;
+                const sampled = [];
+                for (let i = 0; i < SAMPLES && calls < MAX_ROUTING_CALLS; i++) {
+                    const r = rMin * Math.pow(rMax / rMin, i / (SAMPLES - 1));
+                    const rt = await evalR(r);
+                    if (rt) sampled.push({ r, d: rt.distanceMeters });
+                    if (bestErr <= targetM * TARGET_BAND) break;
                 }
-                // Binary-search r in [lo, hi] on the actual distance.
-                if (reached) {
-                    let a = lo;
-                    let b = hi;
-                    for (let i = 0; i < 8 && calls < MAX_ROUTING_CALLS; i++) {
-                        if (bestErr <= targetM * TARGET_BAND) break; // already in band
+                let below = null;
+                let above = null;
+                for (const s of sampled) {
+                    if (s.d <= targetM && (!below || s.d > below.d)) below = s;
+                    if (s.d >= targetM && (!above || s.d < above.d)) above = s;
+                }
+                if (below && above) {
+                    let a = below.r;
+                    let b = above.r;
+                    for (let i = 0; i < 4 && calls < MAX_ROUTING_CALLS; i++) {
+                        if (bestErr <= targetM * TARGET_BAND) break;
                         const mid = (a + b) / 2;
-                        const rt = await evalGeo(mid);
-                        calls++;
-                        if (!rt) {
-                            b = mid;
-                            continue;
-                        }
+                        const rt = await evalR(mid);
+                        if (!rt) break;
                         if (rt.distanceMeters < targetM) a = mid;
                         else b = mid;
-                    }
-                }
-
-                // Final best-effort: pull anchors onto nearby unvisited tiles, but
-                // only keep it if we stay within the ±5% band.
-                if (best !== base && calls < MAX_ROUTING_CALLS) {
-                    const snapped = buildLoopCoords(snapForGoal(loopAnchors(waypoints, bestR, N)));
-                    try {
-                        const rt = await routing.getRoute(snapped.finalCoords, mode, { radiuses: snapped.radiuses });
-                        if (rt && Math.abs(rt.distanceMeters - targetM) <= targetM * TARGET_BAND) {
-                            best = rt;
-                            insertedCount = snapped.count;
-                        }
-                    } catch (err) {
-                        /* keep the geometric best */
                     }
                 }
 
                 route = best;
                 if (bestErr > targetM * TARGET_BAND) {
                     warnings.push(
-                        `Kon de streefafstand niet binnen 5% halen: ~${Math.round(route.distanceMeters / 1000)} km bij streef ${Math.round(targetM / 1000)} km. Probeer een ander streefgetal of andere punten.`
+                        `Kon de streefafstand niet binnen 5% halen: ~${Math.round(route.distanceMeters / 1000)} km bij streef ${Math.round(targetM / 1000)} km. Er is in die richting mogelijk te weinig berijdbaar wegennet; probeer een andere streefafstand of andere punten.`
                     );
                 }
             }
