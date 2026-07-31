@@ -13,7 +13,7 @@ import {
 } from './api/client';
 import { routeToGpx, downloadGpx, shareGpx, canShareGpx } from './lib/gpx';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
-import type { LatLng, PlannerMode, Waypoint, SavedRoute, RouteGeometry } from './types';
+import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
@@ -82,7 +82,7 @@ export default function App() {
     >(null);
     // The options used for the last plan, so a save records mode/target/etc.
     const [lastParams, setLastParams] = useState<
-        { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads?: boolean } | null
+        { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads?: boolean; vibe?: PlannerVibe } | null
     >(null);
     const savedRoutesQ = useQuery({
         queryKey: ['savedRoutes'],
@@ -101,7 +101,7 @@ export default function App() {
     const maxSquareQ = useMaxSquare(authed && plannerActive);
     const [showMaxSquare, setShowMaxSquare] = useState(true);
 
-    function handleGrowSquare(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) {
+    function handleGrowSquare(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) {
         const info = maxSquareQ.data;
         if (!info || info.needed.length === 0) return;
         const start: LatLng | null = home ?? gps ?? (points[0] ? { lat: points[0].lat, lng: points[0].lng } : null);
@@ -198,7 +198,7 @@ export default function App() {
         });
     }
 
-    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) {
+    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) {
         if (points.length < 2) return;
         setOpenedRoute(null);
         setLastParams(params);
