@@ -316,7 +316,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 ### 🧭 EPIC 16 — Ontdekkingsplanner (de niche)  `NIEUW · kern`
 **Doel:** doelgerichte varianten die jouw historie + Valhalla-costing verzilveren. Dit is waar de app zich onderscheidt.
 - 🟡 F16.1 — **Ongereden wegen** (signatuur, stap D): bezoekfrequentie-heatmap → routekeuze biast naar zelden/nooit-gereden tegels. *In uitvoering (roadmap-stap 1).* Vereist de ±5%-afstand-planner als basis.
-- ❌ F16.2 — **Ride-vibe-presets** (Rustig · Natuur · Vlot) als costing-modifier op elk doel (roadmap-stap 2).
+- ❌ F16.2 — **Ride-vibe-presets** (Rustig · Natuur · Vlot) als costing-modifier op elk doel (roadmap-stap 2). *De UI-drager hiervoor is de sfeer-chiprail uit EPIC 18; F18.B bedraadt deze presets aan de costing.*
 - ✅ F16.3 — **Max square laten groeien** (= P4.5).
 - ❌ F16.4 — **Regio schoonvegen**: selecteer een gebied → efficiënte rit(ten) die de resterende tegels daar pakken.
 - ❌ F16.5 — **Grensverkenner**: routes langs de rand van je verkende gebied (frontier naar buiten duwen).
@@ -330,6 +330,14 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ❌ F17.4 — **Route slepen** om te herschikken (Komoot-stijl).
 - ❌ F17.5 — **Afslag-lijst / cue sheet** + hoogtemeters-samenvatting.
 - ❌ F17.6 — Kaart-polish: schaalbalk, "jij bent hier"-marker, betere lege-toestanden/onboarding.
+
+### 🧭 EPIC 18 — Planner-herindeling (informatiearchitectuur & sfeer)  `NIEUW · in uitvoering`
+**Doel:** het plannerpaneel opruimen zodat de kaart de hoofdrol houdt. De "sfeer" van de rit wordt het ordenende idee: losse besturing bundelt tot chips, en niet-per-rit-gereedschap vouwt weg. Stap A is puur layout (geen routing-logica); stap B bedraadt de sferen aan Valhalla-costing (overlapt met EPIC 16 F16.2); stap C brengt sheet-standen op mobiel.
+
+- ✅ **F18.A (Stap A — herindeling, puur layout)** — "Modus" → "Sport"; de optie-vinkjes (rondrit, ongereden wegen, squadrats) worden toggle-chips onder "Sfeer"; nieuwe, standaard gesloten "Verfijn"-inklap slokt het squadrats-raster + de Max square-sectie op; "Opgeslagen routes" → "Bewaard". Geen plan-parameters of callbacks gewijzigd; typecheck/build/70 tests groen. *(PR #25)*
+- ❌ **F18.B (Stap B — sfeer-presets bedraden)** — de rijkere sferen (Natuur & rustig · Vlak · Klimmen · Weinig oponthoud) als costing-profielen op `use_roads`/`use_hills`/`use_tracks`. "Weinig oponthoud" is een benadering (Valhalla kent geen stoplichten → stuurt op rustiger wegen). Zelfde werk als EPIC 16 **F16.2**.
+- ❌ **F18.C (Stap C — sheet-standen)** — bottom-sheet met standen (kijk / half / vol) op mobiel, met een vaste "Plan route" onderaan zodat de kaart zichtbaar blijft.
+- ❌ **F18.D** — "Bewaard" als eigen top-tab (naast Filters/Statistieken/Planner) i.p.v. sectie onder de planner. Raakt App-state.
 
 ---
 
