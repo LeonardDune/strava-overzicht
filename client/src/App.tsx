@@ -42,10 +42,11 @@ export default function App() {
     const [activeYear, setActiveYear] = useState('All');
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     const [activeTab, setActiveTab] = useState('filters');
-    // Mobile bottom-sheet starts closed (user pulls it up); the tablet/desktop side
-    // panel starts open. Either way the handle now toggles it (see styles.css).
+    // The bottom-sheet (phones AND touch tablets/iPad) starts closed — you pull it
+    // up. Only the pointer/mouse desktop side panel starts open. Same media query
+    // as the side-panel layout in styles.css.
     const [expanded, setExpanded] = useState(
-        () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+        () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px) and (pointer: fine)').matches
     );
 
     // --- location: GPS, home, and the map instance for recentre / set-home ---

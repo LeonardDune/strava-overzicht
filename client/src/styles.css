@@ -526,7 +526,11 @@ body {
 /* ---------- Locate button (floating on the map) ---------- */
 .locate-btn {
     position: absolute;
-    top: 150px;
+    /* Sit below the Leaflet zoom control. That control is offset by the safe-area
+       inset (see .leaflet-top), so this must be too — otherwise in the installed
+       PWA (nonzero inset) the zoom slides down over this button and hides the
+       "−". inset + 150 keeps a constant gap under the zoom in every context. */
+    top: calc(env(safe-area-inset-top, 0px) + 150px);
     left: 12px;
     z-index: 1000;
     width: 40px;
@@ -1026,7 +1030,10 @@ body {
 }
 
 /* ---------- Desktop: side panel ---------- */
-@media (min-width: 768px) {
+/* Right-hand side panel only for pointer/mouse desktops. Touch devices — phones
+   AND tablets/iPad (pointer: coarse) — keep the bottom-sheet from the base rules,
+   which is what actually feels right in the hand. */
+@media (min-width: 768px) and (pointer: fine) {
     .panel {
         left: auto;
         right: 12px;
@@ -1037,9 +1044,9 @@ body {
         border-radius: var(--radius);
     }
 
-    /* The side panel is collapsible here too (tablets/iPad): the handle acts as a
-       collapse toggle. Expanded fills the height; collapsed shrinks to just the
-       handle + tabs so the map is usable. */
+    /* The side panel is collapsible too: the handle acts as a collapse toggle.
+       Expanded fills the height; collapsed shrinks to just the handle + tabs so
+       the map is usable. */
     .panel:not(.expanded) {
         bottom: auto;
     }
