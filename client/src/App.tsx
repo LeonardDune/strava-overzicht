@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
-import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useGeolocation, useHome, useOnlineStatus } from './hooks';
+import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus } from './hooks';
 import {
     logout as apiLogout,
     postPlan,
@@ -42,7 +42,7 @@ export default function App() {
     const [activeYear, setActiveYear] = useState('All');
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     const [activeTab, setActiveTab] = useState('filters');
-    const [expanded, setExpanded] = useState(true); // mobile bottom-sheet: open by default
+    const [expanded, setExpanded] = useState(false); // mobile bottom-sheet: closed until the user opens it
 
     // --- location: GPS, home, and the map instance for recentre / set-home ---
     const { location: gps, resolved: gpsResolved } = useGeolocation();
@@ -82,7 +82,7 @@ export default function App() {
     >(null);
     // The options used for the last plan, so a save records mode/target/etc.
     const [lastParams, setLastParams] = useState<
-        { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number } | null
+        { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads?: boolean } | null
     >(null);
     const savedRoutesQ = useQuery({
         queryKey: ['savedRoutes'],
@@ -96,6 +96,49 @@ export default function App() {
         onSuccess: invalidateSaved,
     });
     const deleteMutation = useMutation({ mutationFn: deleteSavedRoute, onSuccess: invalidateSaved });
+
+    // --- max square (grow your biggest solid block of squadrats) ---
+    const maxSquareQ = useMaxSquare(authed && plannerActive);
+    const [showMaxSquare, setShowMaxSquare] = useState(true);
+
+    function handleGrowSquare(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) {
+        const info = maxSquareQ.data;
+        if (!info || info.needed.length === 0) return;
+        const start: LatLng | null = home ?? gps ?? (points[0] ? { lat: points[0].lat, lng: points[0].lng } : null);
+        if (!start) {
+            window.alert('Stel eerst een startpunt in: zet "Thuis", gebruik je GPS-locatie, of tik een punt op de kaart.');
+            return;
+        }
+        // Nearest-neighbour order from the start, capped to the engine's budget.
+        const rem = info.needed.map((t) => ({ lat: t.lat, lng: t.lng }));
+        const ordered: LatLng[] = [];
+        let cur: LatLng = start;
+        while (rem.length && ordered.length < 46) {
+            let bi = 0;
+            let bd = Infinity;
+            for (let i = 0; i < rem.length; i++) {
+                const dx = rem[i].lat - cur.lat;
+                const dy = rem[i].lng - cur.lng;
+                const d = dx * dx + dy * dy;
+                if (d < bd) {
+                    bd = d;
+                    bi = i;
+                }
+            }
+            cur = rem[bi];
+            ordered.push(cur);
+            rem.splice(bi, 1);
+        }
+        const pts = [start, ...ordered];
+        setOpenedRoute(null);
+        setPoints(pts.map((p) => ({ id: crypto.randomUUID(), ...p })));
+        // Honour the planner's options (target distance, squadrats, ongereden
+        // wegen, round trip) so growing the square respects the ride you asked
+        // for — otherwise the needed tiles are just strung together as an
+        // out-and-back that ignores the distance slider.
+        setLastParams(params);
+        planMutation.mutate({ points: pts, ...params });
+    }
 
     // The route geometry currently on the map: a fresh plan takes precedence,
     // otherwise a re-opened saved route.
@@ -155,7 +198,7 @@ export default function App() {
         });
     }
 
-    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number }) {
+    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) {
         if (points.length < 2) return;
         setOpenedRoute(null);
         setLastParams(params);
@@ -274,6 +317,8 @@ export default function App() {
                     showSquadrats,
                     visited14,
                     visited17,
+                    maxSquare: maxSquareQ.data ?? null,
+                    showMaxSquare,
                 }}
             />
 
@@ -349,6 +394,10 @@ export default function App() {
                         onOpenRoute={handleOpenRoute}
                         onRenameRoute={handleRenameRoute}
                         onDeleteRoute={handleDeleteRoute}
+                        maxSquare={maxSquareQ.data ?? null}
+                        onGrowSquare={handleGrowSquare}
+                        showMaxSquare={showMaxSquare}
+                        onToggleMaxSquare={setShowMaxSquare}
                     />
                 )}
             </Panel>

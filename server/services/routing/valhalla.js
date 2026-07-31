@@ -129,6 +129,35 @@ async function getRoute(coordinates, mode, opts = {}) {
 }
 
 /**
+ * Snap points onto the nearest road usable by the given mode. Valhalla knows the
+ * whole road network, so this answers "is there a rideable road near here, and
+ * where exactly?" — used to place loop detour points on real roads (including
+ * ones the athlete has never ridden) instead of guessing from past activity.
+ *
+ * @param {Array<[number, number]>} coordinates - [lng, lat] pairs to snap
+ * @param {string} mode - app mode
+ * @param {{radiuses?: number[], radiusMeters?: number}} opts
+ * @returns {Promise<Array<{lat:number,lng:number}|null>>} snapped point per input
+ *   ([lat,lng] on the road), or null when no usable road is within range.
+ */
+async function locate(coordinates, mode, opts = {}) {
+    const c = costingFor(mode);
+    const res = await axios.post(`${BASE()}/locate`, {
+        locations: toLocations(coordinates, opts),
+        costing: c.costing,
+        costing_options: { [c.costing]: c.options },
+        verbose: true,
+    });
+    const arr = Array.isArray(res.data) ? res.data : [];
+    return coordinates.map((_, i) => {
+        const item = arr[i];
+        const edges = item && Array.isArray(item.edges) ? item.edges : [];
+        const edge = edges.find((e) => e && e.correlated_lat != null && e.correlated_lon != null);
+        return edge ? { lat: edge.correlated_lat, lng: edge.correlated_lon } : null;
+    });
+}
+
+/**
  * Pairwise road distances (metres) between locations.
  * @param {Array<[number, number]>} locations - [lng, lat] pairs
  * @returns {Promise<Array<Array<number|null>>>} distance matrix (null = unreachable)
@@ -195,6 +224,7 @@ module.exports = {
     supportsMode,
     costingFor,
     getRoute,
+    locate,
     getMatrix,
     getIsochrone,
     isPointNotFound,

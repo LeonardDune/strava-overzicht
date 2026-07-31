@@ -4,7 +4,8 @@ import type { Map as LeafletMap } from 'leaflet';
 import MapLayers from './MapLayers';
 import PlannerLayer from './PlannerLayer';
 import SquadratsLayer from './SquadratsLayer';
-import type { Activity, LatLng, Waypoint } from '../types';
+import MaxSquareLayer from './MaxSquareLayer';
+import type { Activity, LatLng, Waypoint, MaxSquareResponse } from '../types';
 import type { LayerVisibility } from '../lib/layers';
 
 const DEFAULT_ZOOM = 11;
@@ -18,6 +19,8 @@ export interface PlannerMapProps {
     showSquadrats: boolean;
     visited14: Set<string> | null;
     visited17: Set<string> | null;
+    maxSquare: MaxSquareResponse | null;
+    showMaxSquare: boolean;
 }
 
 interface Props {
@@ -104,6 +107,7 @@ export default function MapView({
                     visited14={planner.visited14}
                     visited17={planner.visited17}
                 />
+                <MaxSquareLayer active={planner.active} show={planner.showMaxSquare} data={planner.maxSquare} />
                 <PlannerLayer
                     active={planner.active}
                     points={planner.points}

@@ -6,6 +6,7 @@ const path = require('path');
 
 const statsRoutes = require('./server/routes/stats');
 const tilesRoutes = require('./server/routes/tiles');
+const maxSquareRoutes = require('./server/routes/maxsquare');
 const plannerRoutes = require('./server/routes/planner');
 const savedRoutesRoutes = require('./server/routes/savedRoutes');
 const {
@@ -76,6 +77,7 @@ async function requireAuth(req, res, next) {
 // Protected API routes.
 app.use('/api/stats', requireAuth, statsRoutes);
 app.use('/api/tiles', requireAuth, tilesRoutes);
+app.use('/api/maxsquare', requireAuth, maxSquareRoutes);
 app.use('/api/plan', requireAuth, plannerRoutes);
 app.use('/api/routes', requireAuth, savedRoutesRoutes);
 
@@ -154,6 +156,7 @@ app.get('/activities', requireAuth, async (req, res) => {
             await writeActivitiesToCache(uniqueActivities);
             cachedActivities = uniqueActivities;
             tilesRoutes.invalidateCache(); // visited-tile set changed
+            maxSquareRoutes.invalidateCache();
         }
 
         // --- Point Identification and Activity Marking ---

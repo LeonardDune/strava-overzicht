@@ -86,6 +86,25 @@ function getMatrix(locations, mode) {
     return withFallback((engine) => engine.getMatrix(locations, mode));
 }
 
+/** True when the primary engine can snap points onto the road network. */
+function supportsLocate() {
+    const p = primaryEngine();
+    return !!(p && typeof p.locate === 'function');
+}
+
+/**
+ * Snap points onto the nearest usable road via the primary engine. Returns an
+ * all-null array when no engine supports it (the planner then falls back to a
+ * ridden-tiles heuristic).
+ */
+function locate(coordinates, mode, opts) {
+    const p = primaryEngine();
+    if (!p || typeof p.locate !== 'function') {
+        return Promise.resolve(coordinates.map(() => null));
+    }
+    return p.locate(coordinates, mode, opts);
+}
+
 function getIsochrone(center, rangeMeters, mode) {
     return withFallback((engine) => engine.getIsochrone(center, rangeMeters, mode));
 }
@@ -117,6 +136,8 @@ module.exports = {
     isConfigured,
     supportsMode,
     getRoute,
+    supportsLocate,
+    locate,
     getMatrix,
     getIsochrone,
     isPointNotFound,

@@ -6,6 +6,7 @@ import {
     tileCenter,
     polylineToTiles,
     visitedTiles,
+    visitFrequency,
     tileKey,
 } from '../shared/tiles.js';
 
@@ -62,5 +63,29 @@ describe('visitedTiles', () => {
 
     it('throws without a decode function when no global is present', () => {
         expect(() => visitedTiles([{ polyline: 'abc' }], 14)).toThrow();
+    });
+});
+
+describe('visitFrequency', () => {
+    // Two activities: one along ~52.00, one partly overlapping it.
+    const encode = (pts) => polyline.encode(pts);
+    const a1 = { polyline: encode([[52.00, 5.00], [52.00, 5.02]]) };
+    const a2 = { polyline: encode([[52.00, 5.00], [52.00, 5.05]]) }; // overlaps the start of a1
+
+    it('counts how many activities pass through each tile (once per activity)', () => {
+        const freq = visitFrequency([a1, a2], 14, polyline.decode);
+        const startTile = (() => { const { x, y } = lngLatToTile(52.0, 5.0, 14); return tileKey(x, y); })();
+        // The shared start tile is used by both activities → count 2.
+        expect(freq.get(startTile)).toBe(2);
+        // Every counted tile is also in the visited set, and counts are >= 1.
+        const visited = visitedTiles([a1, a2], 14, polyline.decode);
+        for (const [k, n] of freq) {
+            expect(n).toBeGreaterThanOrEqual(1);
+            expect(visited.has(k)).toBe(true);
+        }
+    });
+
+    it('is empty for activities without a polyline', () => {
+        expect(visitFrequency([{}, { map: {} }], 14, polyline.decode).size).toBe(0);
     });
 });
