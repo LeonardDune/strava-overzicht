@@ -56,6 +56,39 @@ const MODE_COSTING = {
     },
 };
 
+// "Sfeer"/vibe presets (EPIC 18 stap B). A vibe is orthogonal to the sport mode:
+// it nudges the *character* of the roads the router prefers, on top of the mode's
+// safety-first base. Overrides are gated per costing type, because an option only
+// exists for one costing (e.g. `use_roads` is bicycle-only, `use_tracks`
+// pedestrian/bicycle). Unknown/absent keys are simply not merged.
+//
+// Note on "vlot" (weinig oponthoud): Valhalla has no traffic-signal model, so this
+// is an *approximation* — it biases toward through-roads and away from living
+// streets/tracks, which tend to have fewer stops, rather than counting junctions.
+const VIBE_COSTING = {
+    natuur: {
+        // Rustig & groen: mijd drukke wegen, gun rustige straten en paden.
+        bicycle: { use_roads: 0.1, use_living_streets: 0.8, avoid_bad_surfaces: 0.2 },
+        pedestrian: { use_tracks: 0.9, use_living_streets: 0.8 },
+    },
+    vlak: {
+        // Zo min mogelijk klim.
+        bicycle: { use_hills: 0.1 },
+        pedestrian: { use_hills: 0.1 },
+    },
+    klimmen: {
+        // Zoek de heuvels op.
+        bicycle: { use_hills: 0.9 },
+        pedestrian: { use_hills: 0.9 },
+    },
+    vlot: {
+        // Doorstroom-benadering: voorkeur voor doorgaande wegen, weg van
+        // woonerven/paden. Geen echte stoplicht-telling (zie noot hierboven).
+        bicycle: { use_roads: 0.75, use_living_streets: 0.1, use_hills: 0.4 },
+        pedestrian: { use_living_streets: 0.1, use_tracks: 0.1 },
+    },
+};
+
 // Valhalla clamps a location's search radius to its server-side max_radius
 // (default 200 m). Keep our per-point snap limits within that.
 const MAX_RADIUS_M = 200;
@@ -68,8 +101,19 @@ function supportsMode(mode) {
     return !!MODE_COSTING[mode];
 }
 
-function costingFor(mode) {
-    return MODE_COSTING[mode] || null;
+/**
+ * Costing + options for a mode, optionally with a "sfeer"/vibe override merged in.
+ * The vibe overrides are gated on the mode's costing type, so only options that
+ * exist for that costing are applied.
+ * @param {string} mode
+ * @param {string} [vibe] - one of VIBE_COSTING's keys; falsy/unknown = no override
+ */
+function costingFor(mode, vibe) {
+    const base = MODE_COSTING[mode];
+    if (!base) return null;
+    const override = vibe && VIBE_COSTING[vibe] && VIBE_COSTING[vibe][base.costing];
+    if (!override) return base;
+    return { costing: base.costing, options: { ...base.options, ...override } };
 }
 
 function clampRadius(m) {
@@ -111,7 +155,7 @@ function legsToGeometry(legs) {
  * @returns {Promise<{geometry: object, distanceMeters: number, engine: string}>}
  */
 async function getRoute(coordinates, mode, opts = {}) {
-    const c = costingFor(mode);
+    const c = costingFor(mode, opts.vibe);
     const body = {
         locations: toLocations(coordinates, opts),
         costing: c.costing,
@@ -141,7 +185,7 @@ async function getRoute(coordinates, mode, opts = {}) {
  *   ([lat,lng] on the road), or null when no usable road is within range.
  */
 async function locate(coordinates, mode, opts = {}) {
-    const c = costingFor(mode);
+    const c = costingFor(mode, opts.vibe);
     const res = await axios.post(`${BASE()}/locate`, {
         locations: toLocations(coordinates, opts),
         costing: c.costing,
@@ -231,4 +275,5 @@ module.exports = {
     isKnownError,
     routingErrorMessage,
     MODE_COSTING,
+    VIBE_COSTING,
 };

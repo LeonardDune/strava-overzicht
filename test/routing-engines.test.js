@@ -45,6 +45,45 @@ describe('Valhalla adapter costing', () => {
     });
 });
 
+describe('Valhalla "sfeer"/vibe costing overrides (EPIC 18 stap B)', () => {
+    it('leaves the base costing untouched without a vibe (or with "standaard"/unknown)', () => {
+        const base = valhalla.costingFor('cycling');
+        expect(valhalla.costingFor('cycling', undefined).options).toEqual(base.options);
+        expect(valhalla.costingFor('cycling', 'standaard').options).toEqual(base.options);
+        expect(valhalla.costingFor('cycling', 'zomaar-iets').options).toEqual(base.options);
+    });
+
+    it('"vlak" lowers use_hills and "klimmen" raises it, for both costings', () => {
+        expect(valhalla.costingFor('cycling', 'vlak').options.use_hills).toBeLessThan(0.3);
+        expect(valhalla.costingFor('cycling', 'klimmen').options.use_hills).toBeGreaterThan(0.7);
+        // pedestrian mode honours the same vibe
+        expect(valhalla.costingFor('hike', 'vlak').options.use_hills).toBeLessThan(0.3);
+        expect(valhalla.costingFor('hike', 'klimmen').options.use_hills).toBeGreaterThan(0.7);
+    });
+
+    it('"natuur" pushes a bike away from roads toward quiet streets', () => {
+        const c = valhalla.costingFor('cycling', 'natuur');
+        expect(c.options.use_roads).toBeLessThan(valhalla.costingFor('cycling').options.use_roads);
+        expect(c.options.use_living_streets).toBeGreaterThan(0.5);
+    });
+
+    it('"vlot" biases a bike toward through-roads', () => {
+        expect(valhalla.costingFor('cycling', 'vlot').options.use_roads).toBeGreaterThan(0.6);
+    });
+
+    it('only merges options that exist for the mode\'s costing (gated per costing type)', () => {
+        // use_roads is bicycle-only; a pedestrian vibe must not inject it.
+        expect(valhalla.costingFor('walk', 'natuur').options.use_roads).toBeUndefined();
+        expect(valhalla.costingFor('walk', 'natuur').options.use_tracks).toBeGreaterThan(0.5);
+    });
+
+    it('does not mutate the shared MODE_COSTING base objects', () => {
+        const before = { ...valhalla.MODE_COSTING.cycling.options };
+        valhalla.costingFor('cycling', 'natuur');
+        expect(valhalla.MODE_COSTING.cycling.options).toEqual(before);
+    });
+});
+
 describe('engine selection factory', () => {
     let saved;
     beforeEach(() => {
