@@ -171,21 +171,31 @@ router.post('/', async (req, res) => {
                 const snapped = await locateMany(flat);
                 const out = anchorsByLeg.map(() => []);
                 const prevKey = anchorsByLeg.map(() => null);
+                // Pick the road CLOSEST to where the anchor wants to be (on the
+                // smooth offset line), so the bulge stays smooth. An unvisited
+                // (unridden) tile only wins when it's within UNVISITED_BONUS_M of
+                // that closest option — i.e. essentially on the way. This keeps the
+                // whole bulge in unridden terrain (it's offset off your ridden
+                // corridor) WITHOUT yanking each anchor onto a far side street,
+                // which was turning the loop into a comb of spurs.
+                const UNVISITED_BONUS_M = 150;
                 for (const m of meta) {
+                    const mPerDegLng = 111320 * Math.cos((m.raw[1] * Math.PI) / 180);
                     let best = null;
                     let bestKey = null;
-                    let bestScore = Infinity; // 0 = unvisited (unridden) tile, preferred
-                    let bestD = Infinity;
+                    let bestCost = Infinity;
                     for (let j = 0; j < m.n; j++) {
                         const s = snapped[m.start + j];
                         if (!s) continue;
                         const { x, y } = lngLatToTile(s.lat, s.lng, Z);
                         const key = tileKey(x, y);
-                        const score = visited.has(key) ? 1 : 0;
-                        const d = Math.hypot(s.lng - m.raw[0], s.lat - m.raw[1]);
-                        if (score < bestScore || (score === bestScore && d < bestD)) {
-                            bestScore = score;
-                            bestD = d;
+                        const dMeters = Math.hypot(
+                            (s.lng - m.raw[0]) * mPerDegLng,
+                            (s.lat - m.raw[1]) * 111320
+                        );
+                        const cost = dMeters - (visited.has(key) ? 0 : UNVISITED_BONUS_M);
+                        if (cost < bestCost) {
+                            bestCost = cost;
                             best = [s.lng, s.lat];
                             bestKey = key;
                         }
