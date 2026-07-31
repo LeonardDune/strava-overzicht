@@ -3,7 +3,7 @@ import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
     Share2, Save, Pencil, Trash2, Route, Grid3x3, ChevronDown, RotateCcw, Compass, Sparkles,
 } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlanResponse, LatLng, SavedRoute, MaxSquareResponse } from '../types';
+import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, SavedRoute, MaxSquareResponse } from '../types';
 
 interface Props {
     points: Waypoint[];
@@ -21,7 +21,7 @@ interface Props {
     error: string | null;
     showSquadrats: boolean;
     onToggleSquadrats: (on: boolean) => void;
-    onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) => void;
+    onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     onDownloadGpx: () => void;
     canShare: boolean;
     onShareGpx: () => void;
@@ -33,7 +33,7 @@ interface Props {
     onRenameRoute: (r: SavedRoute) => void;
     onDeleteRoute: (r: SavedRoute) => void;
     maxSquare: MaxSquareResponse | null;
-    onGrowSquare: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean }) => void;
+    onGrowSquare: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     showMaxSquare: boolean;
     onToggleMaxSquare: (on: boolean) => void;
 }
@@ -50,6 +50,23 @@ const MODES: { key: PlannerMode; label: string }[] = [
     { key: 'race', label: 'Racefiets' },
     { key: 'mtb', label: 'MTB' },
 ];
+
+// "Sfeer"/vibe presets → Valhalla-costing (server-kant). Eén tegelijk actief.
+const VIBES: { key: PlannerVibe; label: string }[] = [
+    { key: 'standaard', label: 'Standaard' },
+    { key: 'natuur', label: 'Natuur & rustig' },
+    { key: 'vlak', label: 'Vlak' },
+    { key: 'klimmen', label: 'Klimmen' },
+    { key: 'vlot', label: 'Vlot' },
+];
+
+const VIBE_HINTS: Record<PlannerVibe, string> = {
+    standaard: 'De veilige standaardkeuze per sport.',
+    natuur: 'Mijdt drukke wegen; kiest rustige straten en paden.',
+    vlak: 'Stuurt zo veel mogelijk om hoogteverschil heen.',
+    klimmen: 'Zoekt juist de heuvels op.',
+    vlot: 'Voorkeur voor doorgaande wegen. Let op: Valhalla kent geen stoplichten — dit benadert “weinig oponthoud”, het is geen garantie.',
+};
 
 function pointLabel(i: number, total: number): string {
     if (i === 0) return 'Start';
@@ -93,6 +110,7 @@ export default function Planner({
     const [roundTrip, setRoundTrip] = useState(false);
     const [squadrats, setSquadrats] = useState(true);
     const [preferNewRoads, setPreferNewRoads] = useState(false);
+    const [vibe, setVibe] = useState<PlannerVibe>('standaard');
     const [targetKm, setTargetKm] = useState(40);
     const [refineOpen, setRefineOpen] = useState(false);
     const usesTarget = squadrats || preferNewRoads;
@@ -201,6 +219,23 @@ export default function Planner({
             <section className="panel-section">
                 <h3 className="panel-section-title">Sfeer</h3>
                 <div className="chip-row">
+                    {VIBES.map((v) => (
+                        <button
+                            key={v.key}
+                            className={`chip${v.key === vibe ? ' active' : ''}`}
+                            aria-pressed={v.key === vibe}
+                            onClick={() => setVibe(v.key)}
+                        >
+                            {v.label}
+                        </button>
+                    ))}
+                </div>
+                <p className="planner-hint">{VIBE_HINTS[vibe]}</p>
+            </section>
+
+            <section className="panel-section">
+                <h3 className="panel-section-title">Doel</h3>
+                <div className="chip-row">
                     <button
                         className={`chip chip-toggle${roundTrip ? ' active' : ''}`}
                         aria-pressed={roundTrip}
@@ -298,7 +333,7 @@ export default function Planner({
                                 <button
                                     className="secondary-btn"
                                     disabled={maxSquare.needed.length === 0 || isPlanning}
-                                    onClick={() => onGrowSquare({ mode, roundTrip, squadrats, targetKm, preferNewRoads })}
+                                    onClick={() => onGrowSquare({ mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe })}
                                 >
                                     <Grid3x3 size={15} /> Plan route om te vergroten
                                 </button>
@@ -322,7 +357,7 @@ export default function Planner({
                 <button
                     className="primary-btn"
                     disabled={!canPlan}
-                    onClick={() => onPlan({ mode, roundTrip, squadrats, targetKm, preferNewRoads })}
+                    onClick={() => onPlan({ mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe })}
                 >
                     {isPlanning ? <Loader2 size={16} className="spin" /> : null}
                     {isPlanning ? 'Route plannen…' : 'Plan route'}

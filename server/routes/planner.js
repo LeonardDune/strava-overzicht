@@ -35,11 +35,16 @@ function newTilesOnRoute(geometry, visited) {
  *   mode, roundTrip:boolean,
  *   squadrats:boolean,         // bias the loop's tiles toward unvisited squadrats
  *   preferNewRoads:boolean,    // bias the loop onto roads in never-visited tiles
- *   targetKm:number            // aimed total distance (loop hits it within ±5%)
+ *   targetKm:number,           // aimed total distance (loop hits it within ±5%)
+ *   vibe:string                // "sfeer" costing preset (natuur/vlak/klimmen/vlot); optional
  * }
  */
+const VIBES = new Set(['natuur', 'vlak', 'klimmen', 'vlot']);
+
 router.post('/', async (req, res) => {
     const { points, mode, roundTrip, squadrats, targetKm, preferNewRoads } = req.body || {};
+    // Unknown/absent vibe → no override (undefined), so old clients keep working.
+    const vibe = VIBES.has(req.body?.vibe) ? req.body.vibe : undefined;
 
     if (!Array.isArray(points) || points.length < 2) {
         return res.status(400).json({ error: 'Kies minstens een begin- en eindpunt.' });
@@ -75,7 +80,7 @@ router.post('/', async (req, res) => {
         // routes (Komoot-style) instead of failing.
         let base;
         try {
-            base = await routing.getRoute(waypoints, mode, { radiusMeters: WP_SNAP_M });
+            base = await routing.getRoute(waypoints, mode, { radiusMeters: WP_SNAP_M, vibe });
         } catch (err) {
             if (routing.isPointNotFound(err)) {
                 return res.status(422).json({ error: routing.routingErrorMessage(err) });
@@ -141,7 +146,7 @@ router.post('/', async (req, res) => {
                 if (miss.length) {
                     let snapped;
                     try {
-                        snapped = await routing.locate(miss, mode, { radiusMeters: ANCHOR_SNAP_M });
+                        snapped = await routing.locate(miss, mode, { radiusMeters: ANCHOR_SNAP_M, vibe });
                     } catch (err) {
                         snapped = miss.map(() => null);
                     }
@@ -247,7 +252,7 @@ router.post('/', async (req, res) => {
                 const { finalCoords, radiuses, count } = buildLoopCoords(anchors);
                 calls++;
                 try {
-                    const rt = await routing.getRoute(finalCoords, mode, { radiuses });
+                    const rt = await routing.getRoute(finalCoords, mode, { radiuses, vibe });
                     consider(rt, count);
                     return rt;
                 } catch (err) {

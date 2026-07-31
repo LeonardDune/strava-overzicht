@@ -74,6 +74,9 @@ export interface MaxSquareResponse {
 
 export type PlannerMode = 'walk' | 'run' | 'hike' | 'cycling' | 'race' | 'mtb';
 
+/** "Sfeer"/vibe costing preset (EPIC 18 stap B). `standaard` = no override. */
+export type PlannerVibe = 'standaard' | 'natuur' | 'vlak' | 'klimmen' | 'vlot';
+
 export interface LatLng {
     lat: number;
     lng: number;
@@ -91,6 +94,7 @@ export interface PlanRequest {
     squadrats: boolean;
     targetKm: number;
     preferNewRoads?: boolean;
+    vibe?: PlannerVibe;
 }
 
 export type RouteGeometry = { type: 'LineString'; coordinates: [number, number][] };
