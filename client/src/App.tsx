@@ -42,7 +42,11 @@ export default function App() {
     const [activeYear, setActiveYear] = useState('All');
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     const [activeTab, setActiveTab] = useState('filters');
-    const [expanded, setExpanded] = useState(false); // mobile bottom-sheet: closed until the user opens it
+    // Mobile bottom-sheet starts closed (user pulls it up); the tablet/desktop side
+    // panel starts open. Either way the handle now toggles it (see styles.css).
+    const [expanded, setExpanded] = useState(
+        () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+    );
 
     // --- location: GPS, home, and the map instance for recentre / set-home ---
     const { location: gps, resolved: gpsResolved } = useGeolocation();

@@ -1037,17 +1037,24 @@ body {
         border-radius: var(--radius);
     }
 
-    .panel-handle {
-        display: none;
+    /* The side panel is collapsible here too (tablets/iPad): the handle acts as a
+       collapse toggle. Expanded fills the height; collapsed shrinks to just the
+       handle + tabs so the map is usable. */
+    .panel:not(.expanded) {
+        bottom: auto;
     }
 
     .panel-tabs {
         padding-top: 10px;
     }
 
-    .panel-body {
+    .panel.expanded .panel-body {
         max-height: none;
         flex: 1;
+    }
+
+    .panel:not(.expanded) .panel-body {
+        display: none;
     }
 
     .toast {
