@@ -318,4 +318,62 @@ function dropBacktrackAnchors(A, B, anchors, maxTurnDeg = 100) {
     return pts.slice(1, pts.length - 1).map((p) => p.ll);
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors };
+/**
+ * Count sharp near-U-turns ("uitstulpingen") in a routed polyline. Unlike the
+ * anchor-level filter, this looks at the ACTUAL geometry the engine drew, so it
+ * also catches spurs the router creates between reasonable anchors (e.g. a poke
+ * into a side street that only connects back the way it came).
+ *
+ * The line is resampled to ~`stepM`-spaced points so we measure heading change at
+ * a street scale rather than per dense vertex; a reversal beyond `turnDeg`
+ * between consecutive resampled segments is counted. Coordinates are projected to
+ * a local metric frame first (lng compressed by cos(lat)).
+ *
+ * @param {Array<[number,number]>} coords - [lng,lat] pairs (a LineString)
+ * @param {{stepM?:number, turnDeg?:number}} [opts]
+ * @returns {number} number of sharp reversals (higher = spikier)
+ */
+function countSharpReversals(coords, opts = {}) {
+    const stepM = opts.stepM ?? 120;
+    // 120° catches both out-and-back spurs (~180°) and jagged zig-zag "combs"
+    // (~130°), while an ordinary 90° street corner stays under it.
+    const turnDeg = opts.turnDeg ?? 120;
+    if (!Array.isArray(coords) || coords.length < 3) return 0;
+    const latRef = coords[0][1];
+    const kx = Math.cos((latRef * Math.PI) / 180) * 111320;
+    const ky = 110540;
+    const xy = ([lng, lat]) => [lng * kx, lat * ky];
+
+    // Resample to roughly stepM spacing.
+    const pts = [xy(coords[0])];
+    let prev = pts[0];
+    let acc = 0;
+    for (let i = 1; i < coords.length; i++) {
+        const cur = xy(coords[i]);
+        acc += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+        if (acc >= stepM) {
+            pts.push(cur);
+            acc = 0;
+        }
+        prev = cur;
+    }
+    const cosThresh = Math.cos((turnDeg * Math.PI) / 180);
+    let count = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const c = pts[i + 1];
+        const v1x = b[0] - a[0];
+        const v1y = b[1] - a[1];
+        const v2x = c[0] - b[0];
+        const v2y = c[1] - b[1];
+        const m1 = Math.hypot(v1x, v1y);
+        const m2 = Math.hypot(v2x, v2y);
+        if (m1 === 0 || m2 === 0) continue;
+        const cos = (v1x * v2x + v1y * v2y) / (m1 * m2);
+        if (cos < cosThresh) count++;
+    }
+    return count;
+}
+
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors, countSharpReversals };

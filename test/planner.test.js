@@ -10,6 +10,7 @@ import {
     sideOfSegment,
     loopAnchors,
     dropBacktrackAnchors,
+    countSharpReversals,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -245,5 +246,43 @@ describe('dropBacktrackAnchors (anti-spur / "uitstulping")', () => {
 
     it('returns [] for no anchors', () => {
         expect(dropBacktrackAnchors(A, [5.01, 52.0], [])).toEqual([]);
+    });
+});
+
+describe('countSharpReversals (spurs in the routed geometry)', () => {
+    it('is 0 for a straight line', () => {
+        const straight = [];
+        for (let i = 0; i < 10; i++) straight.push([4.4 + i * 0.003, 52.0]);
+        expect(countSharpReversals(straight)).toBe(0);
+    });
+
+    it('is 0 for a gentle bend', () => {
+        expect(countSharpReversals([[4.4, 52.0], [4.404, 52.0], [4.408, 52.002]])).toBe(0);
+    });
+
+    it('counts an out-and-back spur (near-U-turn)', () => {
+        const spur = [
+            [4.4, 52.0],
+            [4.403, 52.0],
+            [4.406, 52.0],
+            [4.406, 52.004], // ~440 m north …
+            [4.406, 52.0], // … and straight back → a spike
+            [4.409, 52.0],
+            [4.412, 52.0],
+        ];
+        expect(countSharpReversals(spur)).toBeGreaterThanOrEqual(1);
+    });
+
+    it('a spikier route scores higher than a smoother one', () => {
+        const smooth = [];
+        for (let i = 0; i < 12; i++) smooth.push([4.4 + i * 0.003, 52.0]);
+        const spiky = [];
+        for (let i = 0; i < 12; i++) spiky.push([4.4 + i * 0.003, 52.0 + (i % 2) * 0.004]);
+        expect(countSharpReversals(spiky)).toBeGreaterThan(countSharpReversals(smooth));
+    });
+
+    it('returns 0 for degenerate input', () => {
+        expect(countSharpReversals([])).toBe(0);
+        expect(countSharpReversals([[4.4, 52.0]])).toBe(0);
     });
 });

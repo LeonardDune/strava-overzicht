@@ -3,7 +3,7 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { loopAnchors, dropBacktrackAnchors } = require('../utils/planner');
+const { loopAnchors, dropBacktrackAnchors, countSharpReversals } = require('../utils/planner');
 const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileCenter, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -240,13 +240,32 @@ router.post('/', async (req, res) => {
             let calls = 0;
             let best = base;
             let bestErr = Math.abs(base.distanceMeters - targetM);
+            let bestSpur = countSharpReversals(base.geometry.coordinates);
+            const band = targetM * TARGET_BAND;
+            // Prefer the smoothest route AMONG those that hit the target distance.
+            // Distance stays primary (we still want your ±5%); spikiness is the
+            // tie-breaker so, given two loops that both hit the target, we keep the
+            // one with fewer out-and-back "uitstulpingen".
             const consider = (rt, count) => {
                 if (!rt) return;
                 const err = Math.abs(rt.distanceMeters - targetM);
-                if (err < bestErr) {
+                const within = err <= band;
+                const bestWithin = bestErr <= band;
+                let take = false;
+                let spur = null;
+                if (within && !bestWithin) {
+                    take = true; // first candidate to reach the band wins
+                } else if (within && bestWithin) {
+                    spur = countSharpReversals(rt.geometry.coordinates);
+                    take = spur < bestSpur || (spur === bestSpur && err < bestErr);
+                } else if (!within && !bestWithin) {
+                    take = err < bestErr; // neither hits target → closest distance
+                }
+                if (take) {
                     best = rt;
                     bestErr = err;
                     insertedCount = count;
+                    if (within) bestSpur = spur ?? countSharpReversals(rt.geometry.coordinates);
                 }
             };
             const evalR = async (r) => {
@@ -290,7 +309,9 @@ router.post('/', async (req, res) => {
                     const r = rMin * Math.pow(rMax / rMin, i / (SAMPLES - 1));
                     const rt = await evalR(r);
                     if (rt) sampled.push({ r, d: rt.distanceMeters });
-                    if (bestErr <= targetM * TARGET_BAND) break;
+                    // Don't stop at the first in-band sample: keep sampling so
+                    // `consider` can pick the SMOOTHEST route among those that hit
+                    // the target (spikiness tie-break), not just the first to land.
                 }
                 let below = null;
                 let above = null;
