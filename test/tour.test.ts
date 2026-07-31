@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nearestNeighbourOrder, twoOpt, orderTour, type Pt } from '../client/src/lib/tour';
+import { nearestNeighbourOrder, twoOpt, orderTour, weaveTiles, type Pt } from '../client/src/lib/tour';
 
 // Total path length of start→…→end (open path), in scaled degrees.
 function pathLen(start: Pt, pts: Pt[]): number {
@@ -49,6 +49,51 @@ describe('orderTour (grow-square tile ordering)', () => {
         const nn = nearestNeighbourOrder(start, tiles, kLng);
         const opt = orderTour(start, tiles);
         expect(pathLen(start, opt)).toBeLessThanOrEqual(pathLen(start, nn) + 1e-9);
+    });
+
+    it('weaveTiles keeps the placed points as start/end and inserts tiles between them', () => {
+        const A: Pt = { lat: 52.0, lng: 4.4 };
+        const B: Pt = { lat: 52.0, lng: 4.5 };
+        const tiles: Pt[] = [
+            { lat: 52.001, lng: 4.44 },
+            { lat: 52.001, lng: 4.42 },
+            { lat: 52.001, lng: 4.46 },
+        ];
+        const seq = weaveTiles([A, B], tiles, 48);
+        expect(seq[0]).toEqual(A); // start honoured
+        expect(seq[seq.length - 1]).toEqual(B); // end honoured
+        expect(seq).toHaveLength(2 + tiles.length); // nothing lost
+        const key = (p: Pt) => `${p.lat},${p.lng}`;
+        for (const t of tiles) expect(seq.map(key)).toContain(key(t));
+    });
+
+    it('weaveTiles honours placed vias in their given order', () => {
+        const anchors: Pt[] = [
+            { lat: 52.0, lng: 4.4 },
+            { lat: 52.05, lng: 4.45 },
+            { lat: 52.0, lng: 4.5 },
+        ];
+        const tiles: Pt[] = [{ lat: 52.02, lng: 4.42 }];
+        const seq = weaveTiles(anchors, tiles, 48);
+        // the three anchors keep their relative order
+        const idx = anchors.map((a) => seq.findIndex((p) => p.lat === a.lat && p.lng === a.lng));
+        expect(idx[0]).toBeLessThan(idx[1]);
+        expect(idx[1]).toBeLessThan(idx[2]);
+    });
+
+    it('weaveTiles caps the total length', () => {
+        const anchors: Pt[] = [{ lat: 52.0, lng: 4.4 }, { lat: 52.0, lng: 4.5 }];
+        const tiles: Pt[] = [];
+        for (let i = 0; i < 60; i++) tiles.push({ lat: 52.001 * (1 + i * 1e-4), lng: 4.4 + i * 0.001 });
+        expect(weaveTiles(anchors, tiles, 48)).toHaveLength(48);
+    });
+
+    it('weaveTiles with a single anchor orders the tiles after it', () => {
+        const A: Pt = { lat: 52.0, lng: 4.4 };
+        const tiles: Pt[] = [{ lat: 52.02, lng: 4.4 }, { lat: 52.01, lng: 4.4 }];
+        const seq = weaveTiles([A], tiles, 48);
+        expect(seq[0]).toEqual(A);
+        expect(seq).toHaveLength(3);
     });
 
     it('twoOpt straightens a deliberately tangled order', () => {

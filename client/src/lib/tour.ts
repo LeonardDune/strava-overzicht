@@ -101,3 +101,51 @@ export function orderTour(start: Pt, points: Pt[], maxPoints = 46): Pt[] {
     const tour = twoOpt([start, ...nn], kLng);
     return tour.slice(1);
 }
+
+/**
+ * Weave extra points (e.g. max-square tiles) INTO an existing ordered route
+ * without disturbing it: the `anchors` (your placed waypoints) keep their order
+ * and stay the route's start and end; each tile is dropped onto the edge where it
+ * adds the least detour (cheapest-insertion). This is how "grow my square" can
+ * honour the points you placed instead of throwing them away.
+ *
+ * Tiles are only inserted BETWEEN anchors, so the first and last anchor remain
+ * the true start/end of a one-way ride. Total length is capped at `maxTotal`.
+ *
+ * @param anchors ordered placed points (>= 1)
+ * @param tiles extra points to weave in
+ * @param maxTotal cap on the returned sequence length (routing waypoint budget)
+ */
+export function weaveTiles(anchors: Pt[], tiles: Pt[], maxTotal = 48): Pt[] {
+    if (anchors.length === 0) return tiles.slice(0, maxTotal);
+    if (anchors.length === 1) {
+        // Only a start → nothing to insert between; just order the tiles after it.
+        return [anchors[0], ...orderTour(anchors[0], tiles, Math.max(0, maxTotal - 1))];
+    }
+    const kLng = lngScale(anchors[0].lat);
+    const route = anchors.slice();
+    const rem = tiles.slice();
+    while (rem.length && route.length < maxTotal) {
+        let bestTile = -1;
+        let bestPos = -1;
+        let bestCost = Infinity;
+        for (let t = 0; t < rem.length; t++) {
+            // interior edges only (positions 1..route.length-1), so the endpoints stay put
+            for (let i = 0; i < route.length - 1; i++) {
+                const cost =
+                    dist(route[i], rem[t], kLng) +
+                    dist(rem[t], route[i + 1], kLng) -
+                    dist(route[i], route[i + 1], kLng);
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    bestTile = t;
+                    bestPos = i + 1;
+                }
+            }
+        }
+        if (bestTile < 0) break;
+        route.splice(bestPos, 0, rem[bestTile]);
+        rem.splice(bestTile, 1);
+    }
+    return route;
+}
