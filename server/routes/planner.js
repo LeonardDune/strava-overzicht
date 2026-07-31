@@ -3,7 +3,7 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { loopAnchors } = require('../utils/planner');
+const { loopAnchors, dropBacktrackAnchors } = require('../utils/planner');
 const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileCenter, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -128,8 +128,11 @@ router.post('/', async (req, res) => {
             // --- snapping onto real roads via the engine, biased to unridden tiles ---
             const kLat = 1 / 111320;
             const kLng = 1 / (111320 * Math.cos((points[0].lat * Math.PI) / 180));
-            const NUDGE_M = 500;
-            // Probe the anchor itself plus four points ~500 m around it, so we can
+            // Keep the sideways probe modest: a large nudge pulls an anchor onto a
+            // far side street, which then reads as a spur. 300 m still finds a
+            // nearby unridden road without a big lateral excursion.
+            const NUDGE_M = 300;
+            // Probe the anchor itself plus four points ~300 m around it, so we can
             // pick a nearby road in an unvisited tile when one exists.
             const NUDGES = [[0, 0], [NUDGE_M, 0], [-NUDGE_M, 0], [0, NUDGE_M], [0, -NUDGE_M]];
             const candidatesFor = ([lng, lat]) =>
@@ -249,7 +252,14 @@ router.post('/', async (req, res) => {
             const evalR = async (r) => {
                 if (calls >= MAX_ROUTING_CALLS) return null;
                 const anchors = await snapAnchors(loopAnchors(waypoints, r, N));
-                const { finalCoords, radiuses, count } = buildLoopCoords(anchors);
+                // Drop anchors that would make the route poke into a street and
+                // double straight back (the "uitstulping"): each leg is checked
+                // against its own start/end so only sharp reversals are removed,
+                // gentle detour bulges survive.
+                const deSpurred = anchors.map((arr, leg) =>
+                    dropBacktrackAnchors(waypoints[leg], waypoints[leg + 1], arr)
+                );
+                const { finalCoords, radiuses, count } = buildLoopCoords(deSpurred);
                 calls++;
                 try {
                     const rt = await routing.getRoute(finalCoords, mode, { radiuses, vibe });
