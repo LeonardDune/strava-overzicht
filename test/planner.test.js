@@ -9,6 +9,7 @@ import {
     chooseDetourTiles,
     sideOfSegment,
     loopAnchors,
+    dropBacktrackAnchors,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -194,5 +195,55 @@ describe('loopAnchors', () => {
         const near = loopAnchors([S, P], 500, 6).flat()[0][1] - 52.0;
         const far = loopAnchors([S, P], 2000, 6).flat()[0][1] - 52.0;
         expect(Math.abs(far)).toBeGreaterThan(Math.abs(near));
+    });
+});
+
+describe('dropBacktrackAnchors (anti-spur / "uitstulping")', () => {
+    // Leg roughly W→E at Dutch latitude.
+    const A = [5.0, 52.0];
+
+    it('keeps a gentle detour bulge along the leg', () => {
+        const B = [5.02, 52.0];
+        const anchors = [
+            [5.005, 52.002],
+            [5.01, 52.0025],
+            [5.015, 52.002],
+        ];
+        expect(dropBacktrackAnchors(A, B, anchors)).toEqual(anchors);
+    });
+
+    it('drops a single far side-anchor that pokes out and back (a spur)', () => {
+        const B = [5.01, 52.0];
+        // ~2.2 km north offset on a ~0.7 km leg → an out-and-back spur.
+        expect(dropBacktrackAnchors(A, B, [[5.005, 52.02]])).toEqual([]);
+    });
+
+    it('removes the reversal tip but keeps the smooth anchors around it', () => {
+        const B = [5.03, 52.0];
+        const anchors = [
+            [5.007, 52.002], // gentle
+            [5.014, 52.03], // spike far north
+            [5.015, 52.002], // back down → 5.014 is a U-turn tip
+            [5.023, 52.002], // gentle
+        ];
+        const kept = dropBacktrackAnchors(A, B, anchors);
+        expect(kept).not.toContainEqual([5.014, 52.03]);
+        expect(kept).toContainEqual([5.007, 52.002]);
+        expect(kept).toContainEqual([5.023, 52.002]);
+    });
+
+    it('keeps a legitimate ~90° corner (below the reversal threshold)', () => {
+        const B = [5.005, 52.01]; // leg turns north at the anchor
+        expect(dropBacktrackAnchors(A, B, [[5.005, 52.0]])).toEqual([[5.005, 52.0]]);
+    });
+
+    it('drops a duplicated anchor (zero-length step)', () => {
+        const B = [5.01, 52.0];
+        const kept = dropBacktrackAnchors(A, B, [[5.005, 52.0], [5.005, 52.0]]);
+        expect(kept).toEqual([[5.005, 52.0]]);
+    });
+
+    it('returns [] for no anchors', () => {
+        expect(dropBacktrackAnchors(A, [5.01, 52.0], [])).toEqual([]);
     });
 });

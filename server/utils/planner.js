@@ -258,4 +258,64 @@ function nearestOnPath(point, path, fromIdx = 0) {
     return best;
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors };
+/**
+ * Drop detour anchors that would force a near-U-turn — the "uitstulping" where a
+ * route pokes into a side street and doubles straight back to the main line.
+ *
+ * A detour leg is the polyline A → anchor₁ → … → B. At each interior point we
+ * compare the incoming direction (prev→point) with the outgoing one
+ * (point→next); a sharp reversal (turn beyond `maxTurnDeg`) means the router
+ * would go out and come back, so we remove that point. Removal is iterative,
+ * because dropping one point changes its neighbours' angles. Endpoints A and B
+ * are fixed and never dropped.
+ *
+ * Points are projected to a local metric frame first (lng is compressed by
+ * cos(lat)); otherwise the angle test is skewed at Dutch latitudes.
+ *
+ * @param {[number,number]} A - leg start [lng, lat]
+ * @param {[number,number]} B - leg end [lng, lat]
+ * @param {Array<[number,number]>} anchors - ordered interior anchors [lng, lat]
+ * @param {number} [maxTurnDeg=100] - drop a point whose turn exceeds this
+ * @returns {Array<[number,number]>} the anchors that survive, in order
+ */
+function dropBacktrackAnchors(A, B, anchors, maxTurnDeg = 100) {
+    if (!Array.isArray(anchors) || anchors.length === 0) return [];
+    const latRef = A[1];
+    const kx = Math.cos((latRef * Math.PI) / 180) * 111320;
+    const ky = 110540;
+    const xy = ([lng, lat]) => [lng * kx, lat * ky];
+    const cosThresh = Math.cos((maxTurnDeg * Math.PI) / 180);
+
+    let pts = [A, ...anchors, B].map((p) => ({ ll: p, m: xy(p) }));
+    let changed = true;
+    while (changed && pts.length > 2) {
+        changed = false;
+        for (let i = 1; i < pts.length - 1; i++) {
+            const p = pts[i - 1].m;
+            const c = pts[i].m;
+            const nx = pts[i + 1].m;
+            const v1x = c[0] - p[0];
+            const v1y = c[1] - p[1];
+            const v2x = nx[0] - c[0];
+            const v2y = nx[1] - c[1];
+            const m1 = Math.hypot(v1x, v1y);
+            const m2 = Math.hypot(v2x, v2y);
+            // A zero-length step is a duplicate point → drop it.
+            if (m1 === 0 || m2 === 0) {
+                pts.splice(i, 1);
+                changed = true;
+                break;
+            }
+            // cos of the heading change: 1 = straight on, -1 = full reversal.
+            const cos = (v1x * v2x + v1y * v2y) / (m1 * m2);
+            if (cos < cosThresh) {
+                pts.splice(i, 1);
+                changed = true;
+                break;
+            }
+        }
+    }
+    return pts.slice(1, pts.length - 1).map((p) => p.ll);
+}
+
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors };
