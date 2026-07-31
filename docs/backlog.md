@@ -338,6 +338,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ **F18.B (Stap B — sfeer-presets bedraden)** — sfeer-chiprail (Standaard · Natuur & rustig · Vlak · Klimmen · Vlot) die per keuze Valhalla-costing bijstelt (`use_roads`/`use_hills`/`use_tracks`/`use_living_streets`), gated per costing-type (bicycle/pedestrian). "Vlot" is een benadering (Valhalla kent geen stoplichten → stuurt op doorgaande wegen). `vibe` stroomt client → `/api/plan` → `costingFor(mode, vibe)`; onbekende/`standaard` = geen override (oude clients blijven werken). Levert tegelijk EPIC 16 **F16.2**. *(feat/planner-sfeer-costing)*
 - ❌ **F18.C (Stap C — sheet-standen)** — bottom-sheet met standen (kijk / half / vol) op mobiel, met een vaste "Plan route" onderaan zodat de kaart zichtbaar blijft.
 - ❌ **F18.D** — "Bewaard" als eigen top-tab (naast Filters/Statistieken/Planner) i.p.v. sectie onder de planner. Raakt App-state.
+- ✅ **Fix (iPad/tablet)** — de zijbalk (≥768px) was niet inklapbaar (inklap-greep stond op `display:none`); greep is nu ook daar zichtbaar als toggle, ingeklapt krimpt het paneel tot greep + tabs zodat de kaart vrijkomt. Zijbalk start open, mobiel blijft dicht. *(fix/ipad-panel-collapse)*
 
 ---
 
