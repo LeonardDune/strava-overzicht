@@ -170,6 +170,7 @@ De app slimmer en rijker maken. Technisch onafhankelijk van het infra-spoor.
 - ✅ **P4.3** Gevarieerde rondrit-terugweg (Stap C): heen- en terugleg krijgen tegels aan tegenoverliggende kanten, dus de terugweg volgt niet meer dezelfde weg maar sluit de lus.
 - 🗑️ **P4.4** Onbereikbaar-detectie — **grotendeels vervallen**: de planner routet niet meer naar losse tegel-punten (anchors + snap i.p.v. tegel-waypoints), dus water-/wegloze tegels vormen geen routeprobleem meer. Alleen de overlay toont ze nog als "te pakken" — kleine polish, niet urgent.
 - ✅ **P4.5** "Max square" als doelfunctie: server berekent je grootste aaneengesloten KxK-vierkant + de tegels om naar (K+1) te groeien (`/api/maxsquare`); planner toont het (omkadering + amber tegels) en plant met één knop een rondrit via die tegels. Clustergroei blijft een variant.
+  - ✅ *Fix (spurs bij "vergroten"):* de benodigde tegels werden in pure nearest-neighbour-volgorde als waypoints aangereden → zig-zag/heen-en-weer = uitstulpingen. Nu geordend met NN **+ 2-opt** (`client/src/lib/tour.ts`), wat de kruisingen en out-and-backs eruit haalt. *(fix/grow-square-tour-order)*
 - ❌ **P4.6** Zware berekeningen (frequent points, chaining, tegels) naar een Web Worker.
 
 **Verdere features** (detail in Deel B): opgeslagen routes (EPIC 13), delen/export (EPIC 14), en analyse/segmenten/fitness (EPIC 6–10).
