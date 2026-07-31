@@ -338,13 +338,17 @@ export default function Planner({
                                     <Grid3x3 size={15} /> Plan route om te vergroten
                                 </button>
                                 <p className="planner-hint">
+                                    {points.length >= 2
+                                        ? 'Weeft de tegels tussen je geplaatste punten (begin en eind blijven staan)'
+                                        : 'Start vanaf je punt, Thuis of GPS'}
+                                    {'. '}
                                     Gebruikt je opties hierboven: {usesTarget ? `wordt een lus van ~${targetKm} km` : 'kortste route langs de tegels'}
                                     {roundTrip ? ', terug naar start' : ''}.
                                 </p>
                                 {maxSquare.needed.length > 46 && (
                                     <p className="planner-hint">
-                                        Veel tegels nodig ({maxSquare.needed.length}); de route pakt de dichtstbijzijnde 46 vanaf je
-                                        startpunt (Thuis/GPS/eerste punt).
+                                        Veel tegels nodig ({maxSquare.needed.length}); de route pakt de dichtstbijzijnde
+                                        (tot de waypoint-limiet van de routing-engine).
                                     </p>
                                 )}
                             </>

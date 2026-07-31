@@ -12,7 +12,7 @@ import {
     deleteSavedRoute,
 } from './api/client';
 import { routeToGpx, downloadGpx, shareGpx, canShareGpx } from './lib/gpx';
-import { orderTour } from './lib/tour';
+import { orderTour, weaveTiles } from './lib/tour';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry } from './types';
 import AppBar from './components/AppBar';
@@ -110,16 +110,24 @@ export default function App() {
     function handleGrowSquare(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) {
         const info = maxSquareQ.data;
         if (!info || info.needed.length === 0) return;
-        const start: LatLng | null = home ?? gps ?? (points[0] ? { lat: points[0].lat, lng: points[0].lng } : null);
-        if (!start) {
-            window.alert('Stel eerst een startpunt in: zet "Thuis", gebruik je GPS-locatie, of tik een punt op de kaart.');
-            return;
+        const placed: LatLng[] = points.map((p) => ({ lat: p.lat, lng: p.lng }));
+        const tiles: LatLng[] = info.needed.map((t) => ({ lat: t.lat, lng: t.lng }));
+
+        // Honour the points you placed: with two or more, they stay the route's
+        // skeleton (start/vias/end in order) and the tiles are woven in between
+        // (cheapest-insertion). With one or none, that point is the start and the
+        // tiles are ordered after it (nearest-neighbour + 2-opt, low backtrack).
+        let pts: LatLng[];
+        if (placed.length >= 2) {
+            pts = weaveTiles(placed, tiles, 48);
+        } else {
+            const start: LatLng | null = placed[0] ?? home ?? gps;
+            if (!start) {
+                window.alert('Stel eerst een startpunt in: zet "Thuis", gebruik je GPS-locatie, of tik een punt op de kaart.');
+                return;
+            }
+            pts = [start, ...orderTour(start, tiles, 46)];
         }
-        // Order the needed tiles into a low-backtrack sequence (nearest-neighbour
-        // + 2-opt), capped to the engine's waypoint budget. Plain nearest-neighbour
-        // zig-zagged, which the route then drew as out-and-back "uitstulpingen".
-        const ordered = orderTour(start, info.needed.map((t) => ({ lat: t.lat, lng: t.lng })), 46);
-        const pts = [start, ...ordered];
         setOpenedRoute(null);
         setPoints(pts.map((p) => ({ id: crypto.randomUUID(), ...p })));
         // Honour the planner's options (target distance, squadrats, ongereden
