@@ -112,10 +112,16 @@ export default function Planner({
     const [preferNewRoads, setPreferNewRoads] = useState(false);
     const [vibe, setVibe] = useState<PlannerVibe>('standaard');
     const [targetKm, setTargetKm] = useState(40);
+    const [growSquare, setGrowSquare] = useState(false);
     const [refineOpen, setRefineOpen] = useState(false);
     const usesTarget = squadrats || preferNewRoads;
 
-    const canPlan = points.length >= 2 && !isPlanning;
+    const squareTiles = maxSquare && maxSquare.square.size > 0 ? maxSquare.needed.length : 0;
+    const canGrowSquare = growSquare && squareTiles > 0;
+    // The main "Plan route" button drives grow-square when that goal is active
+    // (it needs a start via Home/GPS/a point, not a full begin+end).
+    const canPlan = (growSquare ? squareTiles > 0 : points.length >= 2) && !isPlanning;
+    const planParams = { mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe };
 
     return (
         <>
@@ -257,7 +263,23 @@ export default function Planner({
                     >
                         <Sparkles size={14} /> Squadrats
                     </button>
+                    <button
+                        className={`chip chip-toggle${growSquare ? ' active' : ''}`}
+                        aria-pressed={growSquare}
+                        disabled={squareTiles === 0}
+                        title={squareTiles === 0 ? 'Nog geen tegels nodig (square compleet of niet gevonden)' : undefined}
+                        onClick={() => setGrowSquare((v) => !v)}
+                    >
+                        <Grid3x3 size={14} /> Max square
+                    </button>
                 </div>
+                {growSquare && maxSquare && squareTiles > 0 && (
+                    <p className="planner-hint">
+                        Plan een route langs de <b>{squareTiles}</b> tegel{squareTiles === 1 ? '' : 's'} om je square naar{' '}
+                        <b>{maxSquare.nextSize}×{maxSquare.nextSize}</b> te groeien
+                        {points.length >= 2 ? ', geweven tussen je geplaatste punten' : ' vanaf Thuis/GPS/je punt'}. Tik “Plan route”.
+                    </p>
+                )}
                 {usesTarget && (
                     <>
                         <div className="planner-distance" style={{ marginTop: 10 }}>
@@ -330,27 +352,10 @@ export default function Planner({
                                     <b>{maxSquare.needed.length}</b> tegel{maxSquare.needed.length === 1 ? '' : 's'} voor{' '}
                                     <b>{maxSquare.nextSize}×{maxSquare.nextSize}</b> (amber op de kaart).
                                 </p>
-                                <button
-                                    className="secondary-btn"
-                                    disabled={maxSquare.needed.length === 0 || isPlanning}
-                                    onClick={() => onGrowSquare({ mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe })}
-                                >
-                                    <Grid3x3 size={15} /> Plan route om te vergroten
-                                </button>
                                 <p className="planner-hint">
-                                    {points.length >= 2
-                                        ? 'Weeft de tegels tussen je geplaatste punten (begin en eind blijven staan)'
-                                        : 'Start vanaf je punt, Thuis of GPS'}
-                                    {'. '}
-                                    Gebruikt je opties hierboven: {usesTarget ? `wordt een lus van ~${targetKm} km` : 'kortste route langs de tegels'}
-                                    {roundTrip ? ', terug naar start' : ''}.
+                                    Zet <b>Max square</b> aan bij <b>Doel</b> (bovenaan) en tik “Plan route” om deze tegels
+                                    mee te pakken{maxSquare.needed.length > 46 ? '; de route pakt de dichtstbijzijnde tot de waypoint-limiet' : ''}.
                                 </p>
-                                {maxSquare.needed.length > 46 && (
-                                    <p className="planner-hint">
-                                        Veel tegels nodig ({maxSquare.needed.length}); de route pakt de dichtstbijzijnde
-                                        (tot de waypoint-limiet van de routing-engine).
-                                    </p>
-                                )}
                             </>
                         )}
                     </div>
@@ -361,12 +366,14 @@ export default function Planner({
                 <button
                     className="primary-btn"
                     disabled={!canPlan}
-                    onClick={() => onPlan({ mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe })}
+                    onClick={() => (canGrowSquare ? onGrowSquare(planParams) : onPlan(planParams))}
                 >
                     {isPlanning ? <Loader2 size={16} className="spin" /> : null}
-                    {isPlanning ? 'Route plannen…' : 'Plan route'}
+                    {isPlanning ? 'Route plannen…' : growSquare ? 'Plan route (vergroot square)' : 'Plan route'}
                 </button>
-                {points.length < 2 && <p className="planner-hint">Kies minstens een begin- en eindpunt.</p>}
+                {!growSquare && points.length < 2 && (
+                    <p className="planner-hint">Kies minstens een begin- en eindpunt.</p>
+                )}
 
                 {error && (
                     <p className="planner-error">
