@@ -12,6 +12,7 @@ import {
     deleteSavedRoute,
 } from './api/client';
 import { routeToGpx, downloadGpx, shareGpx, canShareGpx } from './lib/gpx';
+import { orderTour } from './lib/tour';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry } from './types';
 import AppBar from './components/AppBar';
@@ -114,26 +115,10 @@ export default function App() {
             window.alert('Stel eerst een startpunt in: zet "Thuis", gebruik je GPS-locatie, of tik een punt op de kaart.');
             return;
         }
-        // Nearest-neighbour order from the start, capped to the engine's budget.
-        const rem = info.needed.map((t) => ({ lat: t.lat, lng: t.lng }));
-        const ordered: LatLng[] = [];
-        let cur: LatLng = start;
-        while (rem.length && ordered.length < 46) {
-            let bi = 0;
-            let bd = Infinity;
-            for (let i = 0; i < rem.length; i++) {
-                const dx = rem[i].lat - cur.lat;
-                const dy = rem[i].lng - cur.lng;
-                const d = dx * dx + dy * dy;
-                if (d < bd) {
-                    bd = d;
-                    bi = i;
-                }
-            }
-            cur = rem[bi];
-            ordered.push(cur);
-            rem.splice(bi, 1);
-        }
+        // Order the needed tiles into a low-backtrack sequence (nearest-neighbour
+        // + 2-opt), capped to the engine's waypoint budget. Plain nearest-neighbour
+        // zig-zagged, which the route then drew as out-and-back "uitstulpingen".
+        const ordered = orderTour(start, info.needed.map((t) => ({ lat: t.lat, lng: t.lng })), 46);
         const pts = [start, ...ordered];
         setOpenedRoute(null);
         setPoints(pts.map((p) => ({ id: crypto.randomUUID(), ...p })));
