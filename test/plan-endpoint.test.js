@@ -62,8 +62,27 @@ beforeAll(async () => {
     routing.supportsLocate = () => true;
     routing.locate = async (coords) =>
         coords.map((c) => (c[0] < SEA_LNG ? null : { lat: c[1], lng: c[0] }));
-    routing.getRoute = async (coords) => {
-        for (const c of coords) {
+    routing.getRoute = async (coords, mode, opts = {}) => {
+        // A return leg that must avoid the outbound (exclude_locations) diverts to a
+        // different path — simulate that with one perpendicular bulge (kept out of
+        // the sea), so the round trip is a real loop, not a retrace.
+        let path = coords;
+        if (opts.excludeLocations && opts.excludeLocations.length) {
+            const A = coords[0];
+            const B = coords[coords.length - 1];
+            const dx = B[0] - A[0];
+            const dy = B[1] - A[1];
+            const L = Math.hypot(dx, dy) || 1;
+            const amp = 0.05;
+            let ox = (A[0] + B[0]) / 2 + (-dy / L) * amp;
+            let oy = (A[1] + B[1]) / 2 + (dx / L) * amp;
+            if (ox < SEA_LNG + 0.05) {
+                ox = (A[0] + B[0]) / 2 - (-dy / L) * amp;
+                oy = (A[1] + B[1]) / 2 - (dx / L) * amp;
+            }
+            path = [A, [ox, oy], B];
+        }
+        for (const c of path) {
             if (c[0] < SEA_LNG) {
                 const e = new Error('point not found (sea)');
                 e.pointNotFound = true;
@@ -71,13 +90,13 @@ beforeAll(async () => {
             }
         }
         let m = 0;
-        for (let i = 1; i < coords.length; i++) m += haversine(coords[i - 1], coords[i]);
+        for (let i = 1; i < path.length; i++) m += haversine(path[i - 1], path[i]);
         // Densify like a real engine returns (a road-following polyline), so
         // tile-crossing stats reflect route *length*, not the number of waypoints.
-        const dense = [coords[0]];
-        for (let i = 1; i < coords.length; i++) {
-            const [x0, y0] = coords[i - 1];
-            const [x1, y1] = coords[i];
+        const dense = [path[0]];
+        for (let i = 1; i < path.length; i++) {
+            const [x0, y0] = path[i - 1];
+            const [x1, y1] = path[i];
             const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 0.004));
             for (let s = 1; s <= steps; s++) dense.push([x0 + ((x1 - x0) * s) / steps, y0 + ((y1 - y0) * s) / steps]);
         }
@@ -155,6 +174,9 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.stats.distanceKm).toBeGreaterThan(56.9);
         expect(json.stats.distanceKm).toBeLessThan(63.1);
         expect(json.warnings).toEqual([]);
+        // Smooth whichever way it was built (out-and-back, or the ring fallback when
+        // a far placed point makes the short target unreachable out-and-back).
+        expect(countSharpReversals(json.route.geometry.coordinates)).toBeLessThanOrEqual(3);
     });
 
     it('one-way (no round trip): hits the target with a smooth bow, not a comb', async () => {
