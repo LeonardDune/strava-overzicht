@@ -384,6 +384,16 @@ export default function App() {
                         onOpenRoute={handleOpenRoute}
                         onRenameRoute={handleRenameRoute}
                         onDeleteRoute={handleDeleteRoute}
+                        currentRoute={
+                            planMutation.data?.route
+                                ? {
+                                      distanceKm: planMutation.data.stats.distanceKm,
+                                      newTileCount: planMutation.data.stats.newTileCount,
+                                  }
+                                : null
+                        }
+                        savingRoute={saveMutation.isPending}
+                        onSaveCurrent={handleSaveRoute}
                     />
                 )}
                 {activeTab === 'stats' && <StatsDashboard type={activeType} year={activeYear} />}
@@ -404,8 +414,6 @@ export default function App() {
                         error={planMutation.error ? (planMutation.error as Error).message : null}
                         onPlan={handlePlan}
                         onDownloadGpx={handleDownloadGpx}
-                        onSaveRoute={handleSaveRoute}
-                        savingRoute={saveMutation.isPending}
                         openedRoute={openedRoute}
                         maxSquare={maxSquareQ.data ?? null}
                         onGrowSquare={handleGrowSquare}
