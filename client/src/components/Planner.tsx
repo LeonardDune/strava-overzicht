@@ -351,6 +351,11 @@ export default function Planner({
                                 <Download size={15} /> GPX
                             </button>
                         </div>
+                        <p className="planner-hint">
+                            {canShare
+                                ? 'Deel stuurt het GPX-bestand naar Komoot/Strava/Garmin — kies die app in het deelmenu en importeer daar de route. Een directe koppeling bieden die apps niet.'
+                                : 'Strava/Komoot bieden geen directe koppeling; download het GPX en importeer het in hun app.'}
+                        </p>
                         {result.warnings.map((w, i) => (
                             <p key={i} className="planner-warning">
                                 {w}

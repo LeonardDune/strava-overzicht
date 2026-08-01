@@ -20,12 +20,19 @@ function gpxFile(gpx: string, filename = 'squadrats-route.gpx'): File {
 
 /** Whether the browser can share a GPX file via the Web Share API (mobile, HTTPS). */
 export function canShareGpx(): boolean {
-    if (typeof navigator === 'undefined' || !navigator.canShare) return false;
-    try {
-        return navigator.canShare({ files: [gpxFile('', 'x.gpx')] });
-    } catch {
-        return false;
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
+    // Probe with a REAL, non-empty .gpx: iOS Safari reports canShare=false for a
+    // 0-byte file, which was hiding the Deel button entirely. If canShare isn't
+    // implemented but share is, offer it anyway (we fall back to a download when
+    // the actual share throws).
+    if (typeof navigator.canShare === 'function') {
+        try {
+            return navigator.canShare({ files: [gpxFile('<gpx version="1.1"></gpx>', 'route.gpx')] });
+        } catch {
+            return false;
+        }
     }
+    return true;
 }
 
 /**
@@ -39,7 +46,10 @@ export async function shareGpx(gpx: string, name = 'Squadrats route', filename =
     // messaging/text targets and hide file-import targets (Komoot, OsmAnd, Drive…).
     const safe = name.replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 60) || 'squadrats-route';
     const file = gpxFile(gpx, filename === 'squadrats-route.gpx' ? `${safe}.gpx` : filename);
-    if (!navigator.canShare?.({ files: [file] })) return false;
+    if (typeof navigator.share !== 'function') return false;
+    // Only block when the engine can feature-detect files AND says no; if canShare
+    // is absent, try anyway and let the catch fall back to a download.
+    if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) return false;
     try {
         await navigator.share({ files: [file] });
     } catch (err) {

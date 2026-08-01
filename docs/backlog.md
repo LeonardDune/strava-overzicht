@@ -311,6 +311,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 *Realiteit: de meeste platforms bieden geen open API om een route aan te maken. GPX + share-sheet is de universele weg.*
 - ✅ F14.1 — GPX-export hergebruikt als deelbron
 - ✅ F14.2 — Web Share API (`navigator.share` met GPX-bestand): op mobiel delen naar élke app die GPX accepteert (Komoot, Garmin Connect, …); valt op desktop terug op download
+  - ✅ *Fix (Deel-knop ontbrak):* de capability-check toetste met een **leeg** bestand, waarvoor iOS `canShare=false` teruggeeft → de knop verdween. Nu wordt met een echt (niet-leeg) `.gpx` getoetst, en delen wordt tóch geprobeerd als `canShare` ontbreekt (met download-fallback). Hint bij de knoppen legt uit dat delen via GPX-import gaat (geen directe Strava/Komoot-API). *(fix/share-gpx-availability)*
 - ❌ F14.3 — Strava: **geen** API om routes aan te maken (Routes-API is alleen-lezen) → alleen handmatige GPX-import; in UI zo communiceren
 - ❌ F14.4 — Komoot: geen openbare create-tour API → alleen GPX-import
 - 🗑️ F14.5 — Garmin Courses-API-push: **vervallen** (te grote integratie, developer-programma + OAuth vereist). GPX-delen + web-import volstaat.
