@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { SlidersHorizontal, BarChart3, Compass, LocateFixed } from 'lucide-react';
+import { SlidersHorizontal, BarChart3, Compass, LocateFixed, Bookmark } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
 import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus } from './hooks';
 import {
@@ -22,11 +22,13 @@ import Filters from './components/Filters';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import Planner from './components/Planner';
+import SavedRoutes from './components/SavedRoutes';
 
 const TABS: PanelTab[] = [
     { key: 'filters', label: 'Filters', icon: SlidersHorizontal },
-    { key: 'stats', label: 'Statistieken', icon: BarChart3 },
+    { key: 'stats', label: 'Stats', icon: BarChart3 },
     { key: 'planner', label: 'Planner', icon: Compass },
+    { key: 'saved', label: 'Bewaard', icon: Bookmark },
 ];
 
 export default function App() {
@@ -93,7 +95,7 @@ export default function App() {
     const savedRoutesQ = useQuery({
         queryKey: ['savedRoutes'],
         queryFn: fetchSavedRoutes,
-        enabled: authed && plannerActive,
+        enabled: authed && (plannerActive || activeTab === 'saved'),
     });
     const invalidateSaved = () => queryClient.invalidateQueries({ queryKey: ['savedRoutes'] });
     const saveMutation = useMutation({ mutationFn: apiSaveRoute, onSuccess: invalidateSaved });
@@ -360,8 +362,36 @@ export default function App() {
                         <section className="panel-section">
                             <h3 className="panel-section-title">Lagen</h3>
                             <LayerToggles visibility={visibility} onToggle={toggleLayer} />
+                            <label className="switch-row" style={{ marginTop: 6 }}>
+                                <input
+                                    type="checkbox"
+                                    checked={showSquadrats}
+                                    onChange={(e) => setShowSquadrats(e.target.checked)}
+                                />
+                                <span>Squadrats-raster</span>
+                            </label>
+                            {showSquadrats && (
+                                <div className="squadrats-legend">
+                                    <span>
+                                        <i className="sw sw-14" /> Squadrats (z14) — vanaf zoom 11
+                                    </span>
+                                    <span>
+                                        <i className="sw sw-17" /> Squadratinhos (z17) — vanaf zoom 14
+                                    </span>
+                                    <span className="planner-hint">Gevuld = aangetikt · lege cellen = nog te pakken</span>
+                                </div>
+                            )}
                         </section>
                     </>
+                )}
+                {activeTab === 'saved' && (
+                    <SavedRoutes
+                        savedRoutes={savedRoutesQ.data ?? []}
+                        openedRouteId={openedRoute?.id ?? null}
+                        onOpenRoute={handleOpenRoute}
+                        onRenameRoute={handleRenameRoute}
+                        onDeleteRoute={handleDeleteRoute}
+                    />
                 )}
                 {activeTab === 'stats' && <StatsDashboard type={activeType} year={activeYear} />}
                 {activeTab === 'planner' && (
@@ -379,8 +409,6 @@ export default function App() {
                         isPlanning={planMutation.isPending}
                         result={planMutation.data ?? null}
                         error={planMutation.error ? (planMutation.error as Error).message : null}
-                        showSquadrats={showSquadrats}
-                        onToggleSquadrats={setShowSquadrats}
                         onPlan={handlePlan}
                         onDownloadGpx={handleDownloadGpx}
                         canShare={canShareGpx()}
@@ -388,10 +416,6 @@ export default function App() {
                         onSaveRoute={handleSaveRoute}
                         savingRoute={saveMutation.isPending}
                         openedRoute={openedRoute}
-                        savedRoutes={savedRoutesQ.data ?? []}
-                        onOpenRoute={handleOpenRoute}
-                        onRenameRoute={handleRenameRoute}
-                        onDeleteRoute={handleDeleteRoute}
                         maxSquare={maxSquareQ.data ?? null}
                         onGrowSquare={handleGrowSquare}
                         showMaxSquare={showMaxSquare}
