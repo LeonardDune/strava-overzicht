@@ -11,7 +11,7 @@ import {
     renameSavedRoute,
     deleteSavedRoute,
 } from './api/client';
-import { routeToGpx, downloadGpx, shareGpx, canShareGpx } from './lib/gpx';
+import { routeToGpx, downloadGpx } from './lib/gpx';
 import { orderTour, weaveTiles } from './lib/tour';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry } from './types';
@@ -209,13 +209,6 @@ export default function App() {
         if (displayGeometry) downloadGpx(routeToGpx(displayGeometry.coordinates, displayName));
     }
 
-    async function handleShareGpx() {
-        if (!displayGeometry) return;
-        const gpx = routeToGpx(displayGeometry.coordinates, displayName);
-        const shared = await shareGpx(gpx, displayName).catch(() => false);
-        if (!shared) downloadGpx(gpx); // no share sheet (e.g. desktop) → download
-    }
-
     function handleSaveRoute() {
         const route = planMutation.data?.route;
         const stats = planMutation.data?.stats;
@@ -411,8 +404,6 @@ export default function App() {
                         error={planMutation.error ? (planMutation.error as Error).message : null}
                         onPlan={handlePlan}
                         onDownloadGpx={handleDownloadGpx}
-                        canShare={canShareGpx()}
-                        onShareGpx={handleShareGpx}
                         onSaveRoute={handleSaveRoute}
                         savingRoute={saveMutation.isPending}
                         openedRoute={openedRoute}
