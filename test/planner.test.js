@@ -14,6 +14,7 @@ import {
     destPoint,
     ringLoopPoints,
     bestArcBearing,
+    bowPoints,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -326,5 +327,30 @@ describe('ring-loop geometry (option 1)', () => {
         // The 120° arc centred on east (30–150°) should be chosen → start near 30°.
         const mid = start + 60;
         expect(Math.cos(((mid - 90) * Math.PI) / 180)).toBeGreaterThan(0.5);
+    });
+
+    it('bowPoints bows to one side, max in the middle, and flips with side', () => {
+        const A = { lat: 52.0, lng: 4.4 };
+        const B = { lat: 52.0, lng: 4.5 }; // due east
+        const left = bowPoints(A, B, 2000, 5, 1);
+        expect(left).toHaveLength(5);
+        // For an eastward leg, side +1 (perpendicular = north) bows north (higher lat).
+        const lats = left.map((p) => p[1]);
+        expect(Math.min(...lats)).toBeGreaterThan(52.0); // all north of the line
+        expect(lats[2]).toBeGreaterThan(lats[0]); // middle bulges most
+        expect(lats[2]).toBeGreaterThan(lats[4]);
+        // Endpoints stay between A and B in longitude, in order.
+        expect(left[0][0]).toBeGreaterThan(4.4);
+        expect(left[4][0]).toBeLessThan(4.5);
+        // Opposite side bows the other way.
+        const right = bowPoints(A, B, 2000, 5, -1);
+        expect(Math.max(...right.map((p) => p[1]))).toBeLessThan(52.0);
+    });
+
+    it('a straight-line bow route has no sharp reversals', () => {
+        const A = { lat: 52.0, lng: 4.4 };
+        const B = { lat: 52.0, lng: 4.55 };
+        const route = [[A.lng, A.lat], ...bowPoints(A, B, 3000, 4, 1), [B.lng, B.lat]];
+        expect(countSharpReversals(route)).toBe(0);
     });
 });

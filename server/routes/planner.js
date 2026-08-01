@@ -3,7 +3,7 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { loopAnchors, dropBacktrackAnchors, countSharpReversals, ringLoopPoints, bestArcBearing } = require('../utils/planner');
+const { dropBacktrackAnchors, countSharpReversals, ringLoopPoints, bestArcBearing, bowPoints } = require('../utils/planner');
 const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileCenter, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -140,16 +140,26 @@ router.post('/', async (req, res) => {
                 } catch {
                     snapped = flat.map(() => null);
                 }
+                const mPerLng = 111320 * Math.cos((C.lat * Math.PI) / 180);
                 const out = [];
-                for (const m of meta) {
+                ring.forEach((p, idx) => {
+                    const m = meta[idx];
+                    // Pick the snapped road CLOSEST to the ideal ring point, so points
+                    // stay on the smooth arc instead of jumping ~400 m to whichever
+                    // nudge happened to snap first (which bends the loop into a spur).
+                    let best = null;
+                    let bestD = Infinity;
                     for (let j = 0; j < NUDGES.length; j++) {
                         const s = snapped[m.start + j];
-                        if (s) {
-                            out.push([s.lng, s.lat]);
-                            break;
+                        if (!s) continue;
+                        const d = Math.hypot((s.lng - p[0]) * mPerLng, (s.lat - p[1]) * 110540);
+                        if (d < bestD) {
+                            bestD = d;
+                            best = [s.lng, s.lat];
                         }
                     }
-                }
+                    if (best) out.push(best);
+                });
                 return out; // may be shorter than `ring` if some points couldn't snap
             };
 
@@ -184,6 +194,10 @@ router.post('/', async (req, res) => {
                 // Order the ring points + any extra placed points around the
                 // centroid by bearing, so the loop sweeps cleanly around instead of
                 // doubling back. Start/end stay at the user's start point.
+                // Order ring points + any placed extras around the centroid by
+                // bearing, so the loop sweeps cleanly around. (No backtrack-filter
+                // here: the ring is convex by construction; filtering would clip the
+                // radial→arc transition at the first/last point.)
                 const loopPts = [...snapped, ...extras].sort((a, b) => bearingFrom(a) - bearingFrom(b));
                 const coords = [[S.lng, S.lat], ...loopPts, [S.lng, S.lat]];
                 const radiuses = coords.map((_, i) => (i === 0 || i === coords.length - 1 ? WP_SNAP_M : ANCHOR_SNAP_M));
@@ -233,158 +247,63 @@ router.post('/', async (req, res) => {
                 );
             }
         } else if ((squadrats || preferNewRoads) && targetM > 0) {
-            // One-way distance target: offset detour anchors along each leg (kept on
-            // the smooth offset line so the bulge stays smooth), swept for distance.
-            const N = Math.min(14, Math.max(2, MAX_COORDS - waypoints.length));
-            const rMax = Math.min(Math.max(targetM / 4, 5000), 25000);
-            const useLocate = routing.supportsLocate();
+            // One-way distance target: a smooth BOW out to the unridden side on
+            // each leg (a few points on a half-sine, NOT a comb of offset anchors),
+            // swept on the bulge for distance. Few points, far apart → each leg is a
+            // natural route and the bows curve gently: no out-and-back combs.
+            const legs = waypoints.length - 1;
+            const perLeg = Math.max(2, Math.min(4, Math.floor((MAX_COORDS - waypoints.length - 1) / Math.max(1, legs))));
 
-            const buildLoopCoords = (anchorsByLeg) => {
-                const finalCoords = [waypoints[0]];
-                const radiuses = [WP_SNAP_M];
-                let count = 0;
-                for (let i = 0; i < waypoints.length - 1; i++) {
-                    for (const a of anchorsByLeg[i] || []) {
-                        finalCoords.push(a);
-                        radiuses.push(ANCHOR_SNAP_M);
-                        count++;
-                    }
-                    finalCoords.push(waypoints[i + 1]);
-                    radiuses.push(WP_SNAP_M);
-                }
-                return { finalCoords, radiuses, count };
+            const scoreAt = ([lng, lat]) => {
+                const { x, y } = lngLatToTile(lat, lng, Z);
+                const key = tileKey(x, y);
+                if (!visited.has(key)) return 1;
+                return freq ? -(freq.get(key) || 0) : 0;
             };
+            // Which side of leg A→B holds more unridden terrain (sample both bows).
+            const sideFor = (A, B, bulge) =>
+                scoreAt(bowPoints(A, B, bulge, 1, 1)[0]) >= scoreAt(bowPoints(A, B, bulge, 1, -1)[0]) ? 1 : -1;
 
-            // --- snapping onto real roads via the engine, biased to unridden tiles ---
-            const kLat = 1 / 111320;
-            const kLng = 1 / (111320 * Math.cos((points[0].lat * Math.PI) / 180));
-            // Keep the sideways probe modest: a large nudge pulls an anchor onto a
-            // far side street, which then reads as a spur. 300 m still finds a
-            // nearby unridden road without a big lateral excursion.
-            const NUDGE_M = 300;
-            // Probe the anchor itself plus four points ~300 m around it, so we can
-            // pick a nearby road in an unvisited tile when one exists.
-            const NUDGES = [[0, 0], [NUDGE_M, 0], [-NUDGE_M, 0], [0, NUDGE_M], [0, -NUDGE_M]];
-            const candidatesFor = ([lng, lat]) =>
-                NUDGES.map(([de, dn]) => [lng + de * kLng, lat + dn * kLat]);
-
-            // Cache snaps across sweep iterations (nearby r's probe similar points).
-            const locCache = new Map();
-            const lkey = (lng, lat) => `${lat.toFixed(4)},${lng.toFixed(4)}`;
-            const locateMany = async (pts) => {
-                const miss = [];
-                for (const [lng, lat] of pts) {
-                    if (!locCache.has(lkey(lng, lat))) miss.push([lng, lat]);
-                }
-                if (miss.length) {
-                    let snapped;
-                    try {
-                        snapped = await routing.locate(miss, mode, { radiusMeters: ANCHOR_SNAP_M, vibe });
-                    } catch (err) {
-                        snapped = miss.map(() => null);
-                    }
-                    miss.forEach((p, i) => locCache.set(lkey(p[0], p[1]), snapped[i] || null));
-                }
-                return pts.map(([lng, lat]) => locCache.get(lkey(lng, lat)) || null);
-            };
-
-            const snapViaLocate = async (anchorsByLeg) => {
+            // Snap [lng,lat] points onto roads: probe a few nearby offsets, keep the
+            // road CLOSEST to the ideal point (so the bow stays smooth); null = none.
+            const kLat = 1 / 110540;
+            const OFF = 300;
+            const snapMany = async (pts) => {
                 const flat = [];
                 const meta = [];
-                anchorsByLeg.forEach((arr, leg) => {
-                    for (const a of arr) {
-                        const cands = candidatesFor(a);
-                        meta.push({ leg, raw: a, start: flat.length, n: cands.length });
-                        for (const c of cands) flat.push(c);
-                    }
-                });
-                const snapped = await locateMany(flat);
-                const out = anchorsByLeg.map(() => []);
-                const prevKey = anchorsByLeg.map(() => null);
-                // Pick the road CLOSEST to where the anchor wants to be (on the
-                // smooth offset line), so the bulge stays smooth. An unvisited
-                // (unridden) tile only wins when it's within UNVISITED_BONUS_M of
-                // that closest option — i.e. essentially on the way. This keeps the
-                // whole bulge in unridden terrain (it's offset off your ridden
-                // corridor) WITHOUT yanking each anchor onto a far side street,
-                // which was turning the loop into a comb of spurs.
-                const UNVISITED_BONUS_M = 150;
-                for (const m of meta) {
-                    const mPerDegLng = 111320 * Math.cos((m.raw[1] * Math.PI) / 180);
+                for (const p of pts) {
+                    const kLng = 1 / (111320 * Math.cos((p[1] * Math.PI) / 180));
+                    const cand = [[0, 0], [OFF, 0], [-OFF, 0], [0, OFF], [0, -OFF]].map(([de, dn]) => [p[0] + de * kLng, p[1] + dn * kLat]);
+                    meta.push({ start: flat.length, raw: p, n: cand.length });
+                    for (const c of cand) flat.push(c);
+                }
+                let snapped;
+                try {
+                    snapped = await routing.locate(flat, mode, { radiusMeters: ANCHOR_SNAP_M, vibe });
+                } catch {
+                    snapped = flat.map(() => null);
+                }
+                return meta.map((m) => {
+                    const mLng = 111320 * Math.cos((m.raw[1] * Math.PI) / 180);
                     let best = null;
-                    let bestKey = null;
-                    let bestCost = Infinity;
+                    let bestD = Infinity;
                     for (let j = 0; j < m.n; j++) {
                         const s = snapped[m.start + j];
                         if (!s) continue;
-                        const { x, y } = lngLatToTile(s.lat, s.lng, Z);
-                        const key = tileKey(x, y);
-                        const dMeters = Math.hypot(
-                            (s.lng - m.raw[0]) * mPerDegLng,
-                            (s.lat - m.raw[1]) * 111320
-                        );
-                        const cost = dMeters - (visited.has(key) ? 0 : UNVISITED_BONUS_M);
-                        if (cost < bestCost) {
-                            bestCost = cost;
+                        const d = Math.hypot((s.lng - m.raw[0]) * mLng, (s.lat - m.raw[1]) * 110540);
+                        if (d < bestD) {
+                            bestD = d;
                             best = [s.lng, s.lat];
-                            bestKey = key;
                         }
                     }
-                    if (best && bestKey !== prevKey[m.leg]) {
-                        out[m.leg].push(best);
-                        prevKey[m.leg] = bestKey;
-                    }
-                }
-                return out;
-            };
-
-            // Fallback when the engine can't snap (e.g. ORS primary): keep anchors on
-            // tiles the athlete has actually ridden so they stay routable.
-            const W = SNAP_TILE_WINDOW;
-            const snapToRidden = (anchorsByLeg) =>
-                anchorsByLeg.map((arr) => {
-                    const out = [];
-                    let prev = null;
-                    for (const [lng, lat] of arr) {
-                        const { x, y } = lngLatToTile(lat, lng, Z);
-                        let best = null;
-                        let bestKey = null;
-                        let bestScore = Infinity;
-                        let bestD = Infinity;
-                        for (let dx = -W; dx <= W; dx++) {
-                            for (let dy = -W; dy <= W; dy++) {
-                                const key = tileKey(x + dx, y + dy);
-                                if (!visited.has(key)) continue;
-                                const f = freq ? freq.get(key) || 0 : 0;
-                                const c = tileCenter(x + dx, y + dy, Z);
-                                const d = Math.hypot(c.lng - lng, c.lat - lat);
-                                const score = preferNewRoads ? f : d;
-                                if (score < bestScore || (score === bestScore && d < bestD)) {
-                                    bestScore = score;
-                                    bestD = d;
-                                    best = [c.lng, c.lat];
-                                    bestKey = key;
-                                }
-                            }
-                        }
-                        if (best && bestKey !== prev) {
-                            out.push(best);
-                            prev = bestKey;
-                        }
-                    }
-                    return out;
+                    return best;
                 });
-
-            const snapAnchors = useLocate ? snapViaLocate : async (abl) => snapToRidden(abl);
+            };
 
             let calls = 0;
             let best = base;
             let bestErr = Math.abs(base.distanceMeters - targetM);
             let bestSpur = countSharpReversals(base.geometry.coordinates);
-            // Prefer the smoothest route AMONG those that hit the target distance.
-            // Distance stays primary (we still want your ±5%); spikiness is the
-            // tie-breaker so, given two loops that both hit the target, we keep the
-            // one with fewer out-and-back "uitstulpingen".
             const consider = (rt, count) => {
                 if (!rt) return;
                 const err = Math.abs(rt.distanceMeters - targetM);
@@ -392,14 +311,11 @@ router.post('/', async (req, res) => {
                 const bestWithin = bestErr <= band;
                 let take = false;
                 let spur = null;
-                if (within && !bestWithin) {
-                    take = true; // first candidate to reach the band wins
-                } else if (within && bestWithin) {
+                if (within && !bestWithin) take = true;
+                else if (within && bestWithin) {
                     spur = countSharpReversals(rt.geometry.coordinates);
                     take = spur < bestSpur || (spur === bestSpur && err < bestErr);
-                } else if (!within && !bestWithin) {
-                    take = err < bestErr; // neither hits target → closest distance
-                }
+                } else if (!within && !bestWithin) take = err < bestErr;
                 if (take) {
                     best = rt;
                     bestErr = err;
@@ -407,23 +323,40 @@ router.post('/', async (req, res) => {
                     if (within) bestSpur = spur ?? countSharpReversals(rt.geometry.coordinates);
                 }
             };
-            const evalR = async (r) => {
+            const evalBulge = async (bulge) => {
                 if (calls >= MAX_ROUTING_CALLS) return null;
-                const anchors = await snapAnchors(loopAnchors(waypoints, r, N));
-                // Drop anchors that would make the route poke into a street and
-                // double straight back (the "uitstulping"): each leg is checked
-                // against its own start/end so only sharp reversals are removed,
-                // gentle detour bulges survive.
-                const deSpurred = anchors.map((arr, leg) =>
-                    dropBacktrackAnchors(waypoints[leg], waypoints[leg + 1], arr)
-                );
-                const { finalCoords, radiuses, count } = buildLoopCoords(deSpurred);
+                const legBows = [];
+                for (let i = 0; i < legs; i++) {
+                    const A = { lat: waypoints[i][1], lng: waypoints[i][0] };
+                    const B = { lat: waypoints[i + 1][1], lng: waypoints[i + 1][0] };
+                    legBows.push(bowPoints(A, B, bulge, perLeg, sideFor(A, B, bulge)));
+                }
+                const snappedAll = await snapMany(legBows.flat());
+                const coords = [waypoints[0]];
+                const radiuses = [WP_SNAP_M];
+                let count = 0;
+                let k = 0;
+                for (let i = 0; i < legs; i++) {
+                    const snappedLeg = [];
+                    for (let j = 0; j < legBows[i].length; j++) {
+                        const s = snappedAll[k++];
+                        if (s) snappedLeg.push(s);
+                    }
+                    const kept = dropBacktrackAnchors(waypoints[i], waypoints[i + 1], snappedLeg);
+                    for (const p of kept) {
+                        coords.push(p);
+                        radiuses.push(ANCHOR_SNAP_M);
+                        count++;
+                    }
+                    coords.push(waypoints[i + 1]);
+                    radiuses.push(WP_SNAP_M);
+                }
                 calls++;
                 try {
-                    const rt = await routing.getRoute(finalCoords, mode, { radiuses, vibe });
+                    const rt = await routing.getRoute(coords, mode, { radiuses, vibe });
                     consider(rt, count);
                     return rt;
-                } catch (err) {
+                } catch {
                     return null;
                 }
             };
@@ -435,22 +368,14 @@ router.post('/', async (req, res) => {
             } else if (base.distanceMeters >= targetM * (1 - TARGET_BAND)) {
                 // Already within ±5% through the waypoints alone; leave it be.
             } else {
-                // Sweep the offset r across its range and keep whatever routes
-                // closest to the target. Snapping onto real roads makes distance
-                // grow with r but not perfectly smoothly (and a sea-bound leg simply
-                // stops adding), so we sample the range rather than assume a clean
-                // monotonic curve, then refine between the two samples that bracket
-                // the target.
-                const rMin = Math.min(Math.max(targetM / 40, 800), rMax);
+                const bMin = Math.min(Math.max(targetM / 40, 800), 40000);
+                const bMax = Math.min(Math.max(targetM / 2, 4000), 40000);
                 const SAMPLES = 8;
                 const sampled = [];
                 for (let i = 0; i < SAMPLES && calls < MAX_ROUTING_CALLS; i++) {
-                    const r = rMin * Math.pow(rMax / rMin, i / (SAMPLES - 1));
-                    const rt = await evalR(r);
-                    if (rt) sampled.push({ r, d: rt.distanceMeters });
-                    // Don't stop at the first in-band sample: keep sampling so
-                    // `consider` can pick the SMOOTHEST route among those that hit
-                    // the target (spikiness tie-break), not just the first to land.
+                    const bulge = bMin * Math.pow(bMax / bMin, i / (SAMPLES - 1));
+                    const rt = await evalBulge(bulge);
+                    if (rt) sampled.push({ b: bulge, d: rt.distanceMeters });
                 }
                 let below = null;
                 let above = null;
@@ -459,20 +384,19 @@ router.post('/', async (req, res) => {
                     if (s.d >= targetM && (!above || s.d < above.d)) above = s;
                 }
                 if (below && above) {
-                    let a = below.r;
-                    let b = above.r;
+                    let a = below.b;
+                    let b = above.b;
                     for (let i = 0; i < 4 && calls < MAX_ROUTING_CALLS; i++) {
-                        if (bestErr <= targetM * TARGET_BAND) break;
+                        if (bestErr <= band) break;
                         const mid = (a + b) / 2;
-                        const rt = await evalR(mid);
+                        const rt = await evalBulge(mid);
                         if (!rt) break;
                         if (rt.distanceMeters < targetM) a = mid;
                         else b = mid;
                     }
                 }
-
                 route = best;
-                if (bestErr > targetM * TARGET_BAND) {
+                if (bestErr > band) {
                     warnings.push(
                         `Kon de streefafstand niet binnen 5% halen: ~${Math.round(route.distanceMeters / 1000)} km bij streef ${Math.round(targetM / 1000)} km. Er is in die richting mogelijk te weinig berijdbaar wegennet; probeer een andere streefafstand of andere punten.`
                     );
