@@ -376,4 +376,74 @@ function countSharpReversals(coords, opts = {}) {
     return count;
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors, countSharpReversals };
+/**
+ * Destination point a given distance and bearing from a centre (equirectangular
+ * approximation — fine for the sub-30 km radii we use).
+ * @param {{lat:number,lng:number}} center
+ * @param {number} bearingDeg - 0 = north, 90 = east
+ * @param {number} distM
+ * @returns {[number, number]} [lng, lat]
+ */
+function destPoint(center, bearingDeg, distM) {
+    const br = (bearingDeg * Math.PI) / 180;
+    const dLat = (distM * Math.cos(br)) / 110540;
+    const dLng = (distM * Math.sin(br)) / (111320 * Math.cos((center.lat * Math.PI) / 180));
+    return [center.lng + dLng, center.lat + dLat];
+}
+
+/**
+ * Points spread along an arc of a circle around `center`, in order. Routing
+ * start → P1 → … → PK → start through these traces a rough loop where every leg
+ * is a natural shortest path and consecutive turns are gentle — so it can't form
+ * the out-and-back "combs" that offset via-points do.
+ *
+ * @param {{lat:number,lng:number}} center
+ * @param {number} radiusM
+ * @param {number} count - number of points (K)
+ * @param {number} arcDeg - angular span of the arc (e.g. 280 for a near-full loop)
+ * @param {number} startBearingDeg
+ * @returns {Array<[number, number]>} K [lng, lat] points
+ */
+function ringLoopPoints(center, radiusM, count, arcDeg, startBearingDeg) {
+    const pts = [];
+    for (let i = 0; i < count; i++) {
+        const b = startBearingDeg + (count > 1 ? (arcDeg * i) / (count - 1) : 0);
+        pts.push(destPoint(center, b, radiusM));
+    }
+    return pts;
+}
+
+/**
+ * Pick the start bearing of the arc (width `arcDeg`) around `center` that scores
+ * highest — used to aim the loop at the most unridden terrain. `scoreAt([lng,lat])`
+ * returns a per-point score (higher = more desirable, e.g. unridden tiles).
+ *
+ * @param {{lat:number,lng:number}} center
+ * @param {number} radiusM - sample radius
+ * @param {(p:[number,number]) => number} scoreAt
+ * @param {{samples?:number, arcDeg?:number}} [opts]
+ * @returns {number} start bearing in degrees [0,360)
+ */
+function bestArcBearing(center, radiusM, scoreAt, opts = {}) {
+    const samples = opts.samples ?? 36;
+    const arcDeg = opts.arcDeg ?? 280;
+    const scores = [];
+    for (let i = 0; i < samples; i++) {
+        const b = (360 * i) / samples;
+        scores.push(scoreAt(destPoint(center, b, radiusM)));
+    }
+    const win = Math.max(1, Math.round((arcDeg / 360) * samples));
+    let best = 0;
+    let bestSum = -Infinity;
+    for (let s = 0; s < samples; s++) {
+        let sum = 0;
+        for (let k = 0; k < win; k++) sum += scores[(s + k) % samples];
+        if (sum > bestSum) {
+            bestSum = sum;
+            best = s;
+        }
+    }
+    return (360 * best) / samples;
+}
+
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors, countSharpReversals, destPoint, ringLoopPoints, bestArcBearing };

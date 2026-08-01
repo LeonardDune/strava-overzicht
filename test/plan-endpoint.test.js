@@ -12,6 +12,7 @@ import polyline from '@mapbox/polyline';
 // the target distance.
 
 const require = createRequire(import.meta.url);
+const { countSharpReversals } = require('../server/utils/planner.js');
 
 const SEA_LNG = 4.3; // west of this is the sea: unroutable
 function haversine(a, b) {
@@ -71,9 +72,18 @@ beforeAll(async () => {
         }
         let m = 0;
         for (let i = 1; i < coords.length; i++) m += haversine(coords[i - 1], coords[i]);
+        // Densify like a real engine returns (a road-following polyline), so
+        // tile-crossing stats reflect route *length*, not the number of waypoints.
+        const dense = [coords[0]];
+        for (let i = 1; i < coords.length; i++) {
+            const [x0, y0] = coords[i - 1];
+            const [x1, y1] = coords[i];
+            const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 0.004));
+            for (let s = 1; s <= steps; s++) dense.push([x0 + ((x1 - x0) * s) / steps, y0 + ((y1 - y0) * s) / steps]);
+        }
         return {
             distanceMeters: m * 1.25, // road detour factor
-            geometry: { type: 'LineString', coordinates: coords.map((c) => [c[0], c[1]]) },
+            geometry: { type: 'LineString', coordinates: dense },
             engine: 'valhalla',
         };
     };
@@ -123,11 +133,14 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.stats.distanceKm).toBeLessThan(105.1);
         expect(json.warnings).toEqual([]);
         expect(json.stats.insertedCount).toBeGreaterThan(0);
-        // The corridor was ridden ~8×; the loop must route its detours over
-        // UNRIDDEN roads, so the average visit frequency stays far below that.
+        // The corridor was ridden ~8×; the smooth ring loop is aimed at unridden
+        // terrain (bestArcBearing), so its average visit frequency stays far below.
         expect(json.stats.avgVisitFreq).toBeLessThan(2);
         // Most of the loop crosses tiles never visited before.
         expect(json.stats.newTileCount).toBeGreaterThan(10);
+        // The whole point of the ring loop: it is SMOOTH — no comb of out-and-back
+        // "uitstulpingen". Far fewer sharp reversals than the old offset approach.
+        expect(countSharpReversals(json.route.geometry.coordinates)).toBeLessThanOrEqual(3);
     });
 
     it('hits a 60 km round trip within ±5%', async () => {
