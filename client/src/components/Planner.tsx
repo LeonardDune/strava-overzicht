@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
-    Share2, Save, Route, Grid3x3, RotateCcw, Compass, Sparkles,
+    Save, Route, Grid3x3, RotateCcw, Compass, Sparkles,
 } from 'lucide-react';
 import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse } from '../types';
 
@@ -21,8 +21,6 @@ interface Props {
     error: string | null;
     onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     onDownloadGpx: () => void;
-    canShare: boolean;
-    onShareGpx: () => void;
     onSaveRoute: () => void;
     savingRoute: boolean;
     openedRoute: { id: string; name: string; distanceKm: number; newTileCount: number } | null;
@@ -80,8 +78,6 @@ export default function Planner({
     error,
     onPlan,
     onDownloadGpx,
-    canShare,
-    onShareGpx,
     onSaveRoute,
     savingRoute,
     openedRoute,
@@ -342,21 +338,13 @@ export default function Planner({
                             <button className="secondary-btn" onClick={onSaveRoute} disabled={savingRoute}>
                                 {savingRoute ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Bewaar
                             </button>
-                            {canShare && (
-                                <button className="secondary-btn" onClick={onShareGpx}>
-                                    <Share2 size={15} /> Deel
-                                </button>
-                            )}
                             <button className="secondary-btn" onClick={onDownloadGpx}>
                                 <Download size={15} /> GPX
                             </button>
                         </div>
                         <p className="planner-hint">
-                            Naar Komoot/Strava/Garmin: die apps bieden geen directe koppeling (hun Routes-API is
-                            alleen-lezen), dus het gaat via het GPX-bestand.
-                            {canShare
-                                ? ' Probeer Deel; staat de app niet in het menu (iOS beperkt dat soms), tik dan GPX → open het bestand → “Kopieer naar …”.'
-                                : ' Tik GPX en open het bestand daarna in de app.'}
+                            Naar Komoot/Strava/Garmin: tik <b>GPX</b>, open daarna het bestand en kies “Kopieer naar …”.
+                            (Die apps hebben geen directe koppeling — hun Routes-API is alleen-lezen.)
                         </p>
                         {result.warnings.map((w, i) => (
                             <p key={i} className="planner-warning">
@@ -382,11 +370,6 @@ export default function Planner({
                             </div>
                         </div>
                         <div className="route-actions">
-                            {canShare && (
-                                <button className="secondary-btn" onClick={onShareGpx}>
-                                    <Share2 size={15} /> Deel
-                                </button>
-                            )}
                             <button className="secondary-btn" onClick={onDownloadGpx}>
                                 <Download size={15} /> GPX
                             </button>
