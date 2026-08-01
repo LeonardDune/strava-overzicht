@@ -3,7 +3,7 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { loopAnchors, dropBacktrackAnchors, countSharpReversals } = require('../utils/planner');
+const { loopAnchors, dropBacktrackAnchors, countSharpReversals, ringLoopPoints, bestArcBearing } = require('../utils/planner');
 const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileCenter, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -89,22 +89,152 @@ router.post('/', async (req, res) => {
         }
         let route = base;
         let insertedCount = 0;
+        const band = targetM * TARGET_BAND;
 
-        // Stap B: hit the requested distance with a detour loop. Distance is added
-        // by pushing evenly-spaced "anchor" points out from each leg — for a round
-        // trip the outbound and return legs bulge to opposite sides, so it forms a
-        // real loop instead of retracing — and we sweep how far to push them
-        // (offset r) against the ACTUAL routed distance, landing within ±5% of the
-        // target.
-        //
-        // Each raw offset anchor is snapped onto a real road using the engine's
-        // road network (Valhalla /locate): the router knows every road, including
-        // ones you've never ridden, so anchors land on genuine roads and a bulge
-        // into the sea or a car-free reserve simply drops out instead of failing
-        // the whole request. When "ongereden wegen" / "squadrats" is on we probe a
-        // few nearby points per anchor and prefer the road that lies in a tile you
-        // have NEVER visited — actually-unridden roads, not merely rarely-ridden.
-        if ((squadrats || preferNewRoads) && targetM > 0) {
+        // Option 1 — smooth RING LOOP for round trips. Instead of forcing the
+        // route through many offset via-points (each pokes in and out: the
+        // "uitstulpingen"), we place a few points on an arc around the start,
+        // aimed at the most unridden terrain, and ride them as a loop. Few points,
+        // far apart, on through-roads → every leg is a natural shortest path and
+        // consecutive turns stay gentle, so no out-and-back combs by construction.
+        const useRingLoop = (squadrats || preferNewRoads) && targetM > 0 && roundTrip;
+        if (useRingLoop) {
+            const S = { lat: points[0].lat, lng: points[0].lng };
+            // Centre the ring on the centroid of the placed points, so a loop that
+            // must pass through several points doesn't degenerate into a long
+            // out-and-back to a far point. Placed points (besides the start) join
+            // the loop, ordered by bearing so the ride goes cleanly around.
+            const C = {
+                lat: points.reduce((s, p) => s + p.lat, 0) / points.length,
+                lng: points.reduce((s, p) => s + p.lng, 0) / points.length,
+            };
+            const extras = points.slice(1).map((p) => [p.lng, p.lat]);
+            const bearingFrom = ([lng, lat]) =>
+                Math.atan2((lng - C.lng) * Math.cos((C.lat * Math.PI) / 180), lat - C.lat);
+            const K = Math.max(4, Math.min(6, MAX_COORDS - points.length - 2));
+            const ARC = 285;
+
+            const scoreAt = ([lng, lat]) => {
+                const { x, y } = lngLatToTile(lat, lng, Z);
+                const key = tileKey(x, y);
+                if (!visited.has(key)) return 1; // unridden — best
+                return freq ? -(freq.get(key) || 0) : 0; // ridden: worse the more often
+            };
+
+            // Snap a ring point onto a road, probing a few nearby offsets since a
+            // road may be a few hundred metres from the ideal point.
+            const kLat = 1 / 110540;
+            const kLng = 1 / (111320 * Math.cos((C.lat * Math.PI) / 180));
+            const OFF = 400;
+            const NUDGES = [[0, 0], [OFF, 0], [-OFF, 0], [0, OFF], [0, -OFF]];
+            const snapRing = async (ring) => {
+                const flat = [];
+                const meta = [];
+                for (const p of ring) {
+                    meta.push({ start: flat.length });
+                    for (const [de, dn] of NUDGES) flat.push([p[0] + de * kLng, p[1] + dn * kLat]);
+                }
+                let snapped;
+                try {
+                    snapped = await routing.locate(flat, mode, { radiusMeters: ANCHOR_SNAP_M });
+                } catch {
+                    snapped = flat.map(() => null);
+                }
+                const out = [];
+                for (const m of meta) {
+                    for (let j = 0; j < NUDGES.length; j++) {
+                        const s = snapped[m.start + j];
+                        if (s) {
+                            out.push([s.lng, s.lat]);
+                            break;
+                        }
+                    }
+                }
+                return out; // may be shorter than `ring` if some points couldn't snap
+            };
+
+            let best = base;
+            let bestErr = Math.abs(base.distanceMeters - targetM);
+            let bestSpur = countSharpReversals(base.geometry.coordinates);
+            let calls = 0;
+            const consider = (rt, count) => {
+                if (!rt) return;
+                const err = Math.abs(rt.distanceMeters - targetM);
+                const within = err <= band;
+                const bestWithin = bestErr <= band;
+                let take = false;
+                let spur = null;
+                if (within && !bestWithin) take = true;
+                else if (within && bestWithin) {
+                    spur = countSharpReversals(rt.geometry.coordinates);
+                    take = spur < bestSpur || (spur === bestSpur && err < bestErr);
+                } else if (!within && !bestWithin) take = err < bestErr;
+                if (take) {
+                    best = rt;
+                    bestErr = err;
+                    insertedCount = count;
+                    if (within) bestSpur = spur ?? countSharpReversals(rt.geometry.coordinates);
+                }
+            };
+            const evalR = async (R) => {
+                if (calls >= MAX_ROUTING_CALLS) return null;
+                const theta = bestArcBearing(C, R, scoreAt, { arcDeg: ARC });
+                const snapped = await snapRing(ringLoopPoints(C, R, K, ARC, theta));
+                if (snapped.length + extras.length < 2) return null;
+                // Order the ring points + any extra placed points around the
+                // centroid by bearing, so the loop sweeps cleanly around instead of
+                // doubling back. Start/end stay at the user's start point.
+                const loopPts = [...snapped, ...extras].sort((a, b) => bearingFrom(a) - bearingFrom(b));
+                const coords = [[S.lng, S.lat], ...loopPts, [S.lng, S.lat]];
+                const radiuses = coords.map((_, i) => (i === 0 || i === coords.length - 1 ? WP_SNAP_M : ANCHOR_SNAP_M));
+                calls++;
+                try {
+                    const rt = await routing.getRoute(coords, mode, { radiuses, vibe });
+                    consider(rt, snapped.length);
+                    return rt;
+                } catch {
+                    return null;
+                }
+            };
+
+            // Loop perimeter grows ~monotonically with the ring radius R; sample
+            // the range, then refine between the samples bracketing the target.
+            const rMin = Math.min(Math.max(targetM / 12, 1500), 30000);
+            const rMax = Math.min(Math.max(targetM / 4, 4000), 30000);
+            const SAMPLES = 8;
+            const sampled = [];
+            for (let i = 0; i < SAMPLES && calls < MAX_ROUTING_CALLS; i++) {
+                const R = rMin * Math.pow(rMax / rMin, i / (SAMPLES - 1));
+                const rt = await evalR(R);
+                if (rt) sampled.push({ R, d: rt.distanceMeters });
+            }
+            let below = null;
+            let above = null;
+            for (const s of sampled) {
+                if (s.d <= targetM && (!below || s.d > below.d)) below = s;
+                if (s.d >= targetM && (!above || s.d < above.d)) above = s;
+            }
+            if (below && above) {
+                let a = below.R;
+                let b = above.R;
+                for (let i = 0; i < 4 && calls < MAX_ROUTING_CALLS; i++) {
+                    if (bestErr <= band) break;
+                    const mid = (a + b) / 2;
+                    const rt = await evalR(mid);
+                    if (!rt) break;
+                    if (rt.distanceMeters < targetM) a = mid;
+                    else b = mid;
+                }
+            }
+            route = best;
+            if (bestErr > band) {
+                warnings.push(
+                    `Kon de streefafstand niet binnen 5% halen: ~${Math.round(route.distanceMeters / 1000)} km bij streef ${Math.round(targetM / 1000)} km. Probeer een andere streefafstand of een ander startpunt.`
+                );
+            }
+        } else if ((squadrats || preferNewRoads) && targetM > 0) {
+            // One-way distance target: offset detour anchors along each leg (kept on
+            // the smooth offset line so the bulge stays smooth), swept for distance.
             const N = Math.min(14, Math.max(2, MAX_COORDS - waypoints.length));
             const rMax = Math.min(Math.max(targetM / 4, 5000), 25000);
             const useLocate = routing.supportsLocate();
@@ -251,7 +381,6 @@ router.post('/', async (req, res) => {
             let best = base;
             let bestErr = Math.abs(base.distanceMeters - targetM);
             let bestSpur = countSharpReversals(base.geometry.coordinates);
-            const band = targetM * TARGET_BAND;
             // Prefer the smoothest route AMONG those that hit the target distance.
             // Distance stays primary (we still want your ±5%); spikiness is the
             // tie-breaker so, given two loops that both hit the target, we keep the

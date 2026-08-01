@@ -11,6 +11,9 @@ import {
     loopAnchors,
     dropBacktrackAnchors,
     countSharpReversals,
+    destPoint,
+    ringLoopPoints,
+    bestArcBearing,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -284,5 +287,44 @@ describe('countSharpReversals (spurs in the routed geometry)', () => {
     it('returns 0 for degenerate input', () => {
         expect(countSharpReversals([])).toBe(0);
         expect(countSharpReversals([[4.4, 52.0]])).toBe(0);
+    });
+});
+
+describe('ring-loop geometry (option 1)', () => {
+    const C = { lat: 52.0, lng: 4.5 };
+
+    it('destPoint goes north/east by roughly the requested distance', () => {
+        const [lng, lat] = destPoint(C, 0, 1000); // due north
+        expect(lng).toBeCloseTo(4.5, 4);
+        expect((lat - 52.0) * 110540).toBeCloseTo(1000, -1);
+        const [lng2] = destPoint(C, 90, 1000); // due east
+        expect(lng2).toBeGreaterThan(4.5);
+    });
+
+    it('ringLoopPoints returns count points on the circle across the arc', () => {
+        const R = 8000;
+        const pts = ringLoopPoints(C, R, 5, 280, 30);
+        expect(pts).toHaveLength(5);
+        for (const [lng, lat] of pts) {
+            const dx = (lng - C.lng) * 111320 * Math.cos((C.lat * Math.PI) / 180);
+            const dy = (lat - C.lat) * 110540;
+            expect(Math.hypot(dx, dy)).toBeCloseTo(R, -2); // on the radius-R circle
+        }
+    });
+
+    it('routing start→ring→start is a smooth loop (few sharp reversals)', () => {
+        const ring = ringLoopPoints(C, 8000, 6, 300, 0);
+        const loop = [[C.lng, C.lat], ...ring, [C.lng, C.lat]];
+        // straight-line loop through evenly-spread ring points barely reverses
+        expect(countSharpReversals(loop)).toBeLessThanOrEqual(1);
+    });
+
+    it('bestArcBearing aims at the highest-scoring sector', () => {
+        // Score high only to the east (bearing ~90°).
+        const scoreAt = ([lng]) => (lng > C.lng ? 1 : 0);
+        const start = bestArcBearing(C, 8000, scoreAt, { arcDeg: 120, samples: 36 });
+        // The 120° arc centred on east (30–150°) should be chosen → start near 30°.
+        const mid = start + 60;
+        expect(Math.cos(((mid - 90) * Math.PI) / 180)).toBeGreaterThan(0.5);
     });
 });
