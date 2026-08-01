@@ -446,4 +446,39 @@ function bestArcBearing(center, radiusM, scoreAt, opts = {}) {
     return (360 * best) / samples;
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors, countSharpReversals, destPoint, ringLoopPoints, bestArcBearing };
+/**
+ * Points along a smooth bow (half-sine) that bulges perpendicular to the A→B
+ * line — the one-way analogue of the ring loop. Few points, offset most in the
+ * middle and zero at the ends, so routing A → …points… → B curves out and back
+ * gently: no comb of via-points.
+ *
+ * @param {{lat:number,lng:number}} A
+ * @param {{lat:number,lng:number}} B
+ * @param {number} bulgeM - max perpendicular offset (mid-bow)
+ * @param {number} count - interior points
+ * @param {number} side - +1 or -1 (which side to bow toward)
+ * @returns {Array<[number, number]>} [lng, lat] points from near A to near B
+ */
+function bowPoints(A, B, bulgeM, count, side) {
+    const latRef = (A.lat + B.lat) / 2;
+    const kx = Math.cos((latRef * Math.PI) / 180) * 111320;
+    const ky = 110540;
+    const ax = A.lng * kx;
+    const ay = A.lat * ky;
+    const dx = B.lng * kx - ax;
+    const dy = B.lat * ky - ay;
+    const L = Math.hypot(dx, dy) || 1;
+    const px = (-dy / L) * side; // unit perpendicular * side
+    const py = (dx / L) * side;
+    const pts = [];
+    for (let i = 1; i <= count; i++) {
+        const f = i / (count + 1);
+        const off = bulgeM * Math.sin(Math.PI * f); // 0 at ends, max in the middle
+        const x = ax + dx * f + px * off;
+        const y = ay + dy * f + py * off;
+        pts.push([x / kx, y / ky]);
+    }
+    return pts;
+}
+
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors, countSharpReversals, destPoint, ringLoopPoints, bestArcBearing, bowPoints };

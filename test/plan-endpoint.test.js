@@ -157,6 +157,25 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.warnings).toEqual([]);
     });
 
+    it('one-way (no round trip): hits the target with a smooth bow, not a comb', async () => {
+        const { status, json } = await plan({
+            points: [S, E],
+            mode: 'cycling',
+            roundTrip: false,
+            squadrats: true,
+            preferNewRoads: true,
+            targetKm: 45,
+        });
+        expect(status).toBe(200);
+        expect(json.route).toBeTruthy();
+        expect(json.stats.distanceKm).toBeGreaterThan(42.7);
+        expect(json.stats.distanceKm).toBeLessThan(47.3);
+        // Smooth: the bow adds distance without out-and-back spikes.
+        expect(countSharpReversals(json.route.geometry.coordinates)).toBeLessThanOrEqual(3);
+        // Still fresh terrain.
+        expect(json.stats.avgVisitFreq).toBeLessThan(2);
+    });
+
     it('does not grow the route when no distance goal is set', async () => {
         const { json } = await plan({
             points: [S, E],
