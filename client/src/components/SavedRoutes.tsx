@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2, Loader2, Save } from 'lucide-react';
 import type { SavedRoute } from '../types';
 
 const MODE_LABELS: Record<string, string> = {
@@ -11,14 +11,37 @@ interface Props {
     onOpenRoute: (r: SavedRoute) => void;
     onRenameRoute: (r: SavedRoute) => void;
     onDeleteRoute: (r: SavedRoute) => void;
+    /** The route currently planned on the map, if any — offered to save here. */
+    currentRoute: { distanceKm: number; newTileCount: number } | null;
+    savingRoute: boolean;
+    onSaveCurrent: () => void;
 }
 
-export default function SavedRoutes({ savedRoutes, openedRouteId, onOpenRoute, onRenameRoute, onDeleteRoute }: Props) {
+export default function SavedRoutes({
+    savedRoutes,
+    openedRouteId,
+    onOpenRoute,
+    onRenameRoute,
+    onDeleteRoute,
+    currentRoute,
+    savingRoute,
+    onSaveCurrent,
+}: Props) {
     return (
         <section className="panel-section">
+            {currentRoute && (
+                <div className="save-current">
+                    <button className="primary-btn" onClick={onSaveCurrent} disabled={savingRoute}>
+                        {savingRoute ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Bewaar huidige route
+                    </button>
+                    <p className="planner-hint">
+                        De zojuist geplande route ({currentRoute.distanceKm} km · {currentRoute.newTileCount} nieuwe squadrats).
+                    </p>
+                </div>
+            )}
             <h3 className="panel-section-title">Bewaarde routes</h3>
             {savedRoutes.length === 0 ? (
-                <p className="planner-hint">Nog geen bewaarde routes. Plan er een in de Planner en tik op “Bewaar”.</p>
+                <p className="planner-hint">Nog geen bewaarde routes. Plan er een in de Planner en bewaar 'm hierboven.</p>
             ) : (
                 <ul className="saved-list">
                     {savedRoutes.map((r) => (

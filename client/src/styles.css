@@ -829,6 +829,12 @@ body {
 }
 
 /* ---------- Saved routes ---------- */
+.save-current {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--glass-border);
+}
+
 .saved-list {
     list-style: none;
     margin: 0;

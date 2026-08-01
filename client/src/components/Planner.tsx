@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
-    Save, Route, Grid3x3, RotateCcw, Compass, Sparkles,
+    Route, Grid3x3, RotateCcw, Compass, Sparkles,
 } from 'lucide-react';
 import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse } from '../types';
 
@@ -21,8 +21,6 @@ interface Props {
     error: string | null;
     onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     onDownloadGpx: () => void;
-    onSaveRoute: () => void;
-    savingRoute: boolean;
     openedRoute: { id: string; name: string; distanceKm: number; newTileCount: number } | null;
     maxSquare: MaxSquareResponse | null;
     onGrowSquare: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
@@ -78,8 +76,6 @@ export default function Planner({
     error,
     onPlan,
     onDownloadGpx,
-    onSaveRoute,
-    savingRoute,
     openedRoute,
     maxSquare,
     onGrowSquare,
@@ -335,16 +331,13 @@ export default function Planner({
                             </p>
                         )}
                         <div className="route-actions">
-                            <button className="secondary-btn" onClick={onSaveRoute} disabled={savingRoute}>
-                                {savingRoute ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Bewaar
-                            </button>
                             <button className="secondary-btn" onClick={onDownloadGpx}>
                                 <Download size={15} /> GPX
                             </button>
                         </div>
                         <p className="planner-hint">
-                            Naar Komoot/Strava/Garmin: tik <b>GPX</b>, open daarna het bestand en kies “Kopieer naar …”.
-                            (Die apps hebben geen directe koppeling — hun Routes-API is alleen-lezen.)
+                            Opslaan kan in het tabblad <b>Bewaard</b>. Naar Komoot/Strava/Garmin: tik <b>GPX</b>, open
+                            daarna het bestand en kies “Kopieer naar …” (die apps hebben geen directe koppeling).
                         </p>
                         {result.warnings.map((w, i) => (
                             <p key={i} className="planner-warning">
