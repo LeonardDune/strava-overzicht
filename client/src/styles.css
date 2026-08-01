@@ -278,6 +278,7 @@ body {
 
 .panel-tab {
     flex: 1;
+    min-width: 0; /* allow the label to shrink instead of overflowing the row */
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -292,6 +293,23 @@ body {
     font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
+}
+
+.panel-tab svg {
+    flex-shrink: 0;
+}
+
+.panel-tab span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Very narrow phones: drop to icon-only so four tabs stay tappable. */
+@media (max-width: 360px) {
+    .panel-tab span {
+        display: none;
+    }
 }
 
 .panel-tab:hover {

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
-    Share2, Save, Pencil, Trash2, Route, Grid3x3, ChevronDown, RotateCcw, Compass, Sparkles,
+    Share2, Save, Route, Grid3x3, RotateCcw, Compass, Sparkles,
 } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, SavedRoute, MaxSquareResponse } from '../types';
+import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse } from '../types';
 
 interface Props {
     points: Waypoint[];
@@ -19,8 +19,6 @@ interface Props {
     isPlanning: boolean;
     result: PlanResponse | null;
     error: string | null;
-    showSquadrats: boolean;
-    onToggleSquadrats: (on: boolean) => void;
     onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     onDownloadGpx: () => void;
     canShare: boolean;
@@ -28,19 +26,11 @@ interface Props {
     onSaveRoute: () => void;
     savingRoute: boolean;
     openedRoute: { id: string; name: string; distanceKm: number; newTileCount: number } | null;
-    savedRoutes: SavedRoute[];
-    onOpenRoute: (r: SavedRoute) => void;
-    onRenameRoute: (r: SavedRoute) => void;
-    onDeleteRoute: (r: SavedRoute) => void;
     maxSquare: MaxSquareResponse | null;
     onGrowSquare: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     showMaxSquare: boolean;
     onToggleMaxSquare: (on: boolean) => void;
 }
-
-const MODE_LABELS: Record<string, string> = {
-    walk: 'Wandelen', run: 'Hardlopen', hike: 'Wandeltocht', cycling: 'Fietsen', race: 'Racefiets', mtb: 'MTB',
-};
 
 const MODES: { key: PlannerMode; label: string }[] = [
     { key: 'walk', label: 'Wandelen' },
@@ -88,8 +78,6 @@ export default function Planner({
     isPlanning,
     result,
     error,
-    showSquadrats,
-    onToggleSquadrats,
     onPlan,
     onDownloadGpx,
     canShare,
@@ -97,10 +85,6 @@ export default function Planner({
     onSaveRoute,
     savingRoute,
     openedRoute,
-    savedRoutes,
-    onOpenRoute,
-    onRenameRoute,
-    onDeleteRoute,
     maxSquare,
     onGrowSquare,
     showMaxSquare,
@@ -113,7 +97,6 @@ export default function Planner({
     const [vibe, setVibe] = useState<PlannerVibe>('standaard');
     const [targetKm, setTargetKm] = useState(40);
     const [growSquare, setGrowSquare] = useState(false);
-    const [refineOpen, setRefineOpen] = useState(false);
     const usesTarget = squadrats || preferNewRoads;
 
     const squareTiles = maxSquare && maxSquare.square.size > 0 ? maxSquare.needed.length : 0;
@@ -274,11 +257,16 @@ export default function Planner({
                     </button>
                 </div>
                 {growSquare && maxSquare && squareTiles > 0 && (
-                    <p className="planner-hint">
-                        Plan een route langs de <b>{squareTiles}</b> tegel{squareTiles === 1 ? '' : 's'} om je square naar{' '}
-                        <b>{maxSquare.nextSize}×{maxSquare.nextSize}</b> te groeien
-                        {points.length >= 2 ? ', geweven tussen je geplaatste punten' : ' vanaf Thuis/GPS/je punt'}. Tik “Plan route”.
-                    </p>
+                    <>
+                        <p className="planner-hint">
+                            Plan een route langs de <b>{squareTiles}</b> tegel{squareTiles === 1 ? '' : 's'} om je square naar{' '}
+                            <b>{maxSquare.nextSize}×{maxSquare.nextSize}</b> te groeien
+                            {points.length >= 2 ? ', geweven tussen je geplaatste punten' : ' vanaf Thuis/GPS/je punt'}. Tik “Plan route”.
+                        </p>
+                        <button className="link-btn" onClick={() => onToggleMaxSquare(!showMaxSquare)}>
+                            {showMaxSquare ? 'Verberg tegels op kaart' : 'Toon tegels op kaart'}
+                        </button>
+                    </>
                 )}
                 {usesTarget && (
                     <>
@@ -299,66 +287,6 @@ export default function Planner({
                             {squadrats ? ' en onderweg nieuwe squadrats meepakt' : ''}.
                         </p>
                     </>
-                )}
-            </section>
-
-            <section className="panel-section">
-                <button
-                    className="disclosure-head"
-                    aria-expanded={refineOpen}
-                    onClick={() => setRefineOpen((v) => !v)}
-                >
-                    <ChevronDown size={16} className={`disclosure-chevron${refineOpen ? '' : ' closed'}`} />
-                    <span className="panel-section-title disclosure-title">Verfijn</span>
-                    {!refineOpen && <span className="disclosure-hint">raster · max square</span>}
-                </button>
-
-                {refineOpen && (
-                    <div className="disclosure-body">
-                        <label className="switch-row">
-                            <input
-                                type="checkbox"
-                                checked={showSquadrats}
-                                onChange={(e) => onToggleSquadrats(e.target.checked)}
-                            />
-                            <span>Toon squadrats-raster op de kaart</span>
-                        </label>
-                        {showSquadrats && (
-                            <div className="squadrats-legend">
-                                <span>
-                                    <i className="sw sw-14" /> Squadrats (z14) — vanaf zoom 11
-                                </span>
-                                <span>
-                                    <i className="sw sw-17" /> Squadratinhos (z17) — vanaf zoom 14
-                                </span>
-                                <span className="planner-hint">Gevuld = aangetikt · lege cellen = nog te pakken</span>
-                            </div>
-                        )}
-
-                        <div className="panel-section-head" style={{ marginTop: 12 }}>
-                            <h4 className="panel-section-title">Max square</h4>
-                            {maxSquare && maxSquare.square.size > 0 && (
-                                <button className="link-btn" onClick={() => onToggleMaxSquare(!showMaxSquare)}>
-                                    {showMaxSquare ? 'Verberg op kaart' : 'Toon op kaart'}
-                                </button>
-                            )}
-                        </div>
-                        {!maxSquare || maxSquare.square.size === 0 ? (
-                            <p className="planner-hint">Nog geen aaneengesloten vierkant gevonden.</p>
-                        ) : (
-                            <>
-                                <p className="planner-hint">
-                                    Grootste vierkant: <b>{maxSquare.square.size}×{maxSquare.square.size}</b>. Nog{' '}
-                                    <b>{maxSquare.needed.length}</b> tegel{maxSquare.needed.length === 1 ? '' : 's'} voor{' '}
-                                    <b>{maxSquare.nextSize}×{maxSquare.nextSize}</b> (amber op de kaart).
-                                </p>
-                                <p className="planner-hint">
-                                    Zet <b>Max square</b> aan bij <b>Doel</b> (bovenaan) en tik “Plan route” om deze tegels
-                                    mee te pakken{maxSquare.needed.length > 46 ? '; de route pakt de dichtstbijzijnde tot de waypoint-limiet' : ''}.
-                                </p>
-                            </>
-                        )}
-                    </div>
                 )}
             </section>
 
@@ -457,33 +385,6 @@ export default function Planner({
                             </button>
                         </div>
                     </div>
-                )}
-            </section>
-
-            <section className="panel-section">
-                <h3 className="panel-section-title">Bewaard</h3>
-                {savedRoutes.length === 0 ? (
-                    <p className="planner-hint">Nog geen bewaarde routes. Plan er een en tik op “Bewaar”.</p>
-                ) : (
-                    <ul className="saved-list">
-                        {savedRoutes.map((r) => (
-                            <li key={r.id} className={`saved-item${openedRoute?.id === r.id ? ' open' : ''}`}>
-                                <button className="saved-open" onClick={() => onOpenRoute(r)} title="Open op de kaart">
-                                    <span className="saved-name">{r.name}</span>
-                                    <span className="saved-meta">
-                                        {r.distanceKm} km
-                                        {r.mode ? ` · ${MODE_LABELS[r.mode] ?? r.mode}` : ''} · {r.newTileCount} squadrats
-                                    </span>
-                                </button>
-                                <button className="wp-btn" onClick={() => onRenameRoute(r)} aria-label="Hernoem">
-                                    <Pencil size={14} />
-                                </button>
-                                <button className="wp-btn" onClick={() => onDeleteRoute(r)} aria-label="Verwijder">
-                                    <Trash2 size={14} />
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
                 )}
             </section>
         </>
