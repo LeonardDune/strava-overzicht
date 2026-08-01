@@ -352,9 +352,11 @@ export default function Planner({
                             </button>
                         </div>
                         <p className="planner-hint">
+                            Naar Komoot/Strava/Garmin: die apps bieden geen directe koppeling (hun Routes-API is
+                            alleen-lezen), dus het gaat via het GPX-bestand.
                             {canShare
-                                ? 'Deel stuurt het GPX-bestand naar Komoot/Strava/Garmin — kies die app in het deelmenu en importeer daar de route. Een directe koppeling bieden die apps niet.'
-                                : 'Strava/Komoot bieden geen directe koppeling; download het GPX en importeer het in hun app.'}
+                                ? ' Probeer Deel; staat de app niet in het menu (iOS beperkt dat soms), tik dan GPX → open het bestand → “Kopieer naar …”.'
+                                : ' Tik GPX en open het bestand daarna in de app.'}
                         </p>
                         {result.warnings.map((w, i) => (
                             <p key={i} className="planner-warning">

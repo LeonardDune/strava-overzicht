@@ -14,8 +14,14 @@ ${points}
 </gpx>`;
 }
 
-function gpxFile(gpx: string, filename = 'squadrats-route.gpx'): File {
-    return new File([gpx], filename, { type: 'application/gpx+xml' });
+// iOS Web Share assigns the shared item's type from the File's MIME. With the
+// specific `application/gpx+xml`, iOS often maps it to a generic/text type and
+// the share sheet drops GPX-import apps (Komoot, Strava, …), leaving only AirDrop
+// and Messages. A generic `application/octet-stream` makes iOS fall back to the
+// `.gpx` filename extension for the type, which is what surfaces those apps — the
+// same reason a *downloaded* .gpx opens straight into them.
+function gpxFile(gpx: string, filename = 'squadrats-route.gpx', type = 'application/octet-stream'): File {
+    return new File([gpx], filename, { type });
 }
 
 /** Whether the browser can share a GPX file via the Web Share API (mobile, HTTPS). */
