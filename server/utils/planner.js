@@ -481,4 +481,56 @@ function bowPoints(A, B, bulgeM, count, side) {
     return pts;
 }
 
-module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors, countSharpReversals, destPoint, ringLoopPoints, bestArcBearing, bowPoints };
+/**
+ * Resample a polyline to points roughly `stepM` apart (keeps first & last).
+ * Used to derive `exclude_locations` along an outbound leg so the return leg
+ * avoids those roads.
+ * @param {Array<[number,number]>} coords - [lng,lat]
+ * @param {number} stepM
+ * @returns {Array<[number,number]>} [lng,lat]
+ */
+function resamplePolyline(coords, stepM) {
+    if (!Array.isArray(coords) || coords.length === 0) return [];
+    const out = [coords[0]];
+    let acc = 0;
+    for (let i = 1; i < coords.length; i++) {
+        acc += haversineMeters([coords[i - 1][1], coords[i - 1][0]], [coords[i][1], coords[i][0]]);
+        if (acc >= stepM) {
+            out.push(coords[i]);
+            acc = 0;
+        }
+    }
+    const last = coords[coords.length - 1];
+    if (out[out.length - 1] !== last) out.push(last);
+    return out;
+}
+
+/**
+ * Fraction of polyline B whose points lie within `tolM` of any point of A.
+ * ~1 means B retraces A (a degenerate out-and-back); low means a real loop.
+ * O(n·m) but only used on two legs of one candidate.
+ * @param {Array<[number,number]>} a - [lng,lat]
+ * @param {Array<[number,number]>} b - [lng,lat]
+ * @param {number} tolM
+ * @returns {number} 0..1
+ */
+function polylineOverlapFraction(a, b, tolM) {
+    if (!a.length || !b.length) return 0;
+    // Sample both sides so the cost stays bounded on dense geometry.
+    const sa = resamplePolyline(a, Math.max(tolM, 60));
+    const sb = resamplePolyline(b, Math.max(tolM, 60));
+    let near = 0;
+    for (const [blng, blat] of sb) {
+        let hit = false;
+        for (const [alng, alat] of sa) {
+            if (haversineMeters([alat, alng], [blat, blng]) <= tolM) {
+                hit = true;
+                break;
+            }
+        }
+        if (hit) near++;
+    }
+    return near / sb.length;
+}
+
+module.exports = { haversineMeters, tilesInBounds, pointInPolygon, radiusBounds, greedyTour, nearestOnPath, chooseDetourTiles, sideOfSegment, loopAnchors, dropBacktrackAnchors, countSharpReversals, destPoint, ringLoopPoints, bestArcBearing, bowPoints, resamplePolyline, polylineOverlapFraction };

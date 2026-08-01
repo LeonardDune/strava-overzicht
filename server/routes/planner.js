@@ -3,7 +3,7 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { dropBacktrackAnchors, countSharpReversals, ringLoopPoints, bestArcBearing, bowPoints } = require('../utils/planner');
+const { dropBacktrackAnchors, countSharpReversals, ringLoopPoints, bestArcBearing, bowPoints, destPoint, resamplePolyline, polylineOverlapFraction } = require('../utils/planner');
 const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileCenter, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -100,6 +100,101 @@ router.post('/', async (req, res) => {
         const useRingLoop = (squadrats || preferNewRoads) && targetM > 0 && roundTrip;
         if (useRingLoop) {
             const S = { lat: points[0].lat, lng: points[0].lng };
+            const vias = points.slice(1).map((p) => [p.lng, p.lat]);
+            const scoreAt = ([lng, lat]) => {
+                const { x, y } = lngLatToTile(lat, lng, Z);
+                const key = tileKey(x, y);
+                if (!visited.has(key)) return 1; // unridden — best
+                return freq ? -(freq.get(key) || 0) : 0; // ridden: worse the more often
+            };
+
+            // === Primary: spur-free loop — out to a far turnaround, back a
+            // DIFFERENT way. There are NO intermediate via-points, so neither leg
+            // can U-turn (a shortest path never doubles back). The return avoids the
+            // outbound roads (exclude_locations), so it's a real loop, not a retrace.
+            let solvedByOutBack = false;
+            {
+                const snapPoint = async (p) => {
+                    const kLng = 1 / (111320 * Math.cos((p[1] * Math.PI) / 180));
+                    const kLat = 1 / 110540;
+                    const cand = [[0, 0], [400, 0], [-400, 0], [0, 400], [0, -400]].map(([de, dn]) => [p[0] + de * kLng, p[1] + dn * kLat]);
+                    let snapped;
+                    try {
+                        snapped = await routing.locate(cand, mode, { radiusMeters: ANCHOR_SNAP_M, vibe });
+                    } catch {
+                        snapped = cand.map(() => null);
+                    }
+                    const s = snapped.find(Boolean);
+                    return s ? [s.lng, s.lat] : null;
+                };
+                let obCalls = 0;
+                let obBest = null; // { route, err }
+                const evalTurn = async (d) => {
+                    if (obCalls >= MAX_ROUTING_CALLS) return null;
+                    const theta = bestArcBearing(S, d, scoreAt, { arcDeg: 90 }) + 45; // aim at unridden terrain
+                    const P = await snapPoint(destPoint(S, theta, d));
+                    if (!P) return null;
+                    obCalls++;
+                    let out;
+                    try {
+                        out = await routing.getRoute([[S.lng, S.lat], ...vias, P], mode, { radiusMeters: WP_SNAP_M, vibe });
+                    } catch {
+                        return null;
+                    }
+                    const excl = resamplePolyline(out.geometry.coordinates, 800);
+                    let back;
+                    try {
+                        back = await routing.getRoute([P, [S.lng, S.lat]], mode, { radiusMeters: WP_SNAP_M, vibe, excludeLocations: excl });
+                    } catch {
+                        back = null;
+                    }
+                    if (!back) return null;
+                    // Degenerate if the return just retraces the outbound → not a loop.
+                    if (polylineOverlapFraction(out.geometry.coordinates, back.geometry.coordinates, 60) > 0.6) return { dist: null };
+                    const coords = out.geometry.coordinates.concat(back.geometry.coordinates.slice(1));
+                    const dist = out.distanceMeters + back.distanceMeters;
+                    const err = Math.abs(dist - targetM);
+                    if (!obBest || err < obBest.err) {
+                        obBest = { route: { geometry: { type: 'LineString', coordinates: coords }, distanceMeters: dist, engine: out.engine }, err };
+                    }
+                    return { d, dist };
+                };
+                const dMin = Math.min(Math.max(targetM / 4, 1500), 60000);
+                const dMax = Math.min(Math.max(targetM / 1.7, 4000), 60000);
+                const SAMPLES = 7;
+                const sampled = [];
+                for (let i = 0; i < SAMPLES && obCalls < MAX_ROUTING_CALLS - 2; i++) {
+                    const d = dMin * Math.pow(dMax / dMin, i / (SAMPLES - 1));
+                    const r = await evalTurn(d);
+                    if (r && r.dist) sampled.push({ d, dist: r.dist });
+                }
+                let below = null;
+                let above = null;
+                for (const s of sampled) {
+                    if (s.dist <= targetM && (!below || s.dist > below.dist)) below = s;
+                    if (s.dist >= targetM && (!above || s.dist < above.dist)) above = s;
+                }
+                if (below && above) {
+                    let a = below.d;
+                    let b = above.d;
+                    for (let i = 0; i < 3 && obCalls < MAX_ROUTING_CALLS; i++) {
+                        const mid = (a + b) / 2;
+                        const r = await evalTurn(mid);
+                        if (!r || !r.dist) break;
+                        if (r.dist < targetM) a = mid;
+                        else b = mid;
+                    }
+                }
+                if (obBest && obBest.err <= band) {
+                    route = obBest.route;
+                    insertedCount = 1;
+                    solvedByOutBack = true;
+                }
+            }
+
+            // === Fallback: ring loop (used only if the out-and-back couldn't find a
+            // varied return that hits the target — e.g. a dead-end peninsula). ===
+            if (!solvedByOutBack) {
             // Centre the ring on the centroid of the placed points, so a loop that
             // must pass through several points doesn't degenerate into a long
             // out-and-back to a far point. Placed points (besides the start) join
@@ -113,13 +208,6 @@ router.post('/', async (req, res) => {
                 Math.atan2((lng - C.lng) * Math.cos((C.lat * Math.PI) / 180), lat - C.lat);
             const K = Math.max(4, Math.min(6, MAX_COORDS - points.length - 2));
             const ARC = 285;
-
-            const scoreAt = ([lng, lat]) => {
-                const { x, y } = lngLatToTile(lat, lng, Z);
-                const key = tileKey(x, y);
-                if (!visited.has(key)) return 1; // unridden — best
-                return freq ? -(freq.get(key) || 0) : 0; // ridden: worse the more often
-            };
 
             // Snap a ring point onto a road, probing a few nearby offsets since a
             // road may be a few hundred metres from the ideal point.
@@ -246,6 +334,7 @@ router.post('/', async (req, res) => {
                     `Kon de streefafstand niet binnen 5% halen: ~${Math.round(route.distanceMeters / 1000)} km bij streef ${Math.round(targetM / 1000)} km. Probeer een andere streefafstand of een ander startpunt.`
                 );
             }
+            } // end fallback ring loop
         } else if ((squadrats || preferNewRoads) && targetM > 0) {
             // One-way distance target: a smooth BOW out to the unridden side on
             // each leg (a few points on a half-sine, NOT a comb of offset anchors),

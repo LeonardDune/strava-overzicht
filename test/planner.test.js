@@ -15,6 +15,8 @@ import {
     ringLoopPoints,
     bestArcBearing,
     bowPoints,
+    resamplePolyline,
+    polylineOverlapFraction,
 } from '../server/utils/planner.js';
 import { lngLatToTile, tileKey } from '../shared/tiles.js';
 
@@ -352,5 +354,24 @@ describe('ring-loop geometry (option 1)', () => {
         const B = { lat: 52.0, lng: 4.55 };
         const route = [[A.lng, A.lat], ...bowPoints(A, B, 3000, 4, 1), [B.lng, B.lat]];
         expect(countSharpReversals(route)).toBe(0);
+    });
+
+    it('resamplePolyline spaces points and keeps the ends', () => {
+        const line = [];
+        for (let i = 0; i <= 20; i++) line.push([4.4 + i * 0.001, 52.0]); // ~1.4 km, ~68 m steps
+        const rs = resamplePolyline(line, 300);
+        expect(rs[0]).toEqual(line[0]);
+        expect(rs[rs.length - 1]).toEqual(line[line.length - 1]);
+        expect(rs.length).toBeLessThan(line.length); // thinned
+        expect(rs.length).toBeGreaterThan(2);
+    });
+
+    it('polylineOverlapFraction: retrace ≈ 1, a separate loop ≈ 0', () => {
+        const out = [];
+        for (let i = 0; i <= 20; i++) out.push([4.4 + i * 0.003, 52.0]);
+        const backSame = [...out].reverse(); // retraces
+        expect(polylineOverlapFraction(out, backSame, 60)).toBeGreaterThan(0.9);
+        const backAway = out.map(([lng]) => [lng, 52.03]); // ~3.3 km north — a real loop
+        expect(polylineOverlapFraction(out, backAway, 60)).toBeLessThan(0.1);
     });
 });
