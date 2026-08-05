@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
+import type { Snap } from '../lib/sheet';
 
 export interface PanelTab {
     key: string;
@@ -11,14 +12,17 @@ interface Props {
     tabs: PanelTab[];
     activeTab: string;
     onTabChange: (key: string) => void;
-    expanded: boolean;
-    onToggleExpanded: () => void;
+    snap: Snap;
+    /** Tap the handle: App advances the stand (peek→half→full→peek on touch). */
+    onHandleTap: () => void;
+    /** Swipe the handle: dir=1 opens one stand, dir=-1 closes one. */
+    onSwipe: (dir: 1 | -1) => void;
     children: ReactNode;
 }
 
 const SWIPE_THRESHOLD = 30; // px of vertical travel that counts as a swipe
 
-export default function Panel({ tabs, activeTab, onTabChange, expanded, onToggleExpanded, children }: Props) {
+export default function Panel({ tabs, activeTab, onTabChange, snap, onHandleTap, onSwipe, children }: Props) {
     const startY = useRef<number | null>(null);
 
     function onTouchStart(e: React.TouchEvent) {
@@ -30,22 +34,21 @@ export default function Panel({ tabs, activeTab, onTabChange, expanded, onToggle
         startY.current = null;
         if (Math.abs(dy) < SWIPE_THRESHOLD) return; // a tap → let onClick handle it
         e.preventDefault(); // swipe: suppress the click that would double-toggle
-        const wantExpanded = dy < 0; // swipe up = open, down = close
-        if (wantExpanded !== expanded) onToggleExpanded();
+        onSwipe(dy < 0 ? 1 : -1); // swipe up (dy<0) opens a stand, down closes one
     }
 
     return (
-        <aside className={`panel glass${expanded ? ' expanded' : ''}`}>
+        <aside className="panel glass" data-snap={snap}>
             <button
                 className="panel-handle"
-                onClick={onToggleExpanded}
+                onClick={onHandleTap}
                 onTouchStart={onTouchStart}
                 onTouchEnd={onTouchEnd}
-                aria-label={expanded ? 'Paneel inklappen' : 'Paneel uitklappen'}
-                aria-expanded={expanded}
+                aria-label={snap === 'full' ? 'Paneel inklappen' : 'Paneel verder openen'}
+                aria-expanded={snap !== 'peek'}
             >
                 <span className="panel-handle-grip" />
-                <ChevronDown size={16} className={`panel-handle-chevron${expanded ? '' : ' up'}`} />
+                <ChevronDown size={16} className={`panel-handle-chevron${snap === 'full' ? '' : ' up'}`} />
             </button>
 
             <nav className="panel-tabs" role="tablist">

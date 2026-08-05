@@ -13,6 +13,7 @@ import {
 } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
 import { orderTour, weaveTiles } from './lib/tour';
+import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry } from './types';
 import AppBar from './components/AppBar';
@@ -31,6 +32,13 @@ const TABS: PanelTab[] = [
     { key: 'saved', label: 'Bewaard', icon: Bookmark },
 ];
 
+// True on mouse/pointer desktops, where the panel is a collapsible side panel
+// rather than the three-stand bottom sheet. The 'half' stand is meaningless
+// there, so on desktop the handle just toggles between peek and full.
+function isDesktopPanel() {
+    return typeof window !== 'undefined' && window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
+}
+
 export default function App() {
     const { theme, toggleTheme } = useTheme();
     const { canInstall, promptInstall } = useInstallPrompt();
@@ -45,12 +53,11 @@ export default function App() {
     const [activeYear, setActiveYear] = useState('All');
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     const [activeTab, setActiveTab] = useState('filters');
-    // The bottom-sheet (phones AND touch tablets/iPad) starts closed — you pull it
-    // up. Only the pointer/mouse desktop side panel starts open. Same media query
-    // as the side-panel layout in styles.css.
-    const [expanded, setExpanded] = useState(
-        () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px) and (pointer: fine)').matches
-    );
+    // The bottom-sheet (phones AND touch tablets/iPad) is a three-stand sheet
+    // (peek / half / full) so the map stays visible while you work; it starts at
+    // 'peek' — you pull it up. Only the pointer/mouse desktop side panel starts
+    // open ('full'). Same media query as the side-panel layout in styles.css.
+    const [snap, setSnap] = useState<Snap>(() => (isDesktopPanel() ? 'full' : 'peek'));
 
     // --- location: GPS, home, and the map instance for recentre / set-home ---
     const { location: gps, resolved: gpsResolved } = useGeolocation();
@@ -158,15 +165,30 @@ export default function App() {
         setVisibility((v) => ({ ...v, [key]: !v[key] }));
     }
 
+    // Opening the sheet to at least 'half' keeps the map visible above it; the
+    // desktop side panel only knows peek/full so it goes straight to full.
+    function openSheet() {
+        setSnap((s) => (s === 'peek' ? (isDesktopPanel() ? 'full' : 'half') : s));
+    }
+
     function selectTab(key: string) {
         // Tapping the active tab toggles the sheet (a reliable collapse control
         // on mobile); tapping a different tab switches to it and opens the sheet.
         if (key === activeTab) {
-            setExpanded((e) => !e);
+            setSnap((s) => (s === 'peek' ? (isDesktopPanel() ? 'full' : 'half') : 'peek'));
         } else {
             setActiveTab(key);
-            setExpanded(true);
+            openSheet();
         }
+    }
+
+    // Handle gestures: a tap cycles the stands (peek→half→full→peek) on touch, or
+    // toggles peek/full on desktop; a swipe steps one stand in its direction.
+    function handleSheetTap() {
+        setSnap((s) => (isDesktopPanel() ? (s === 'peek' ? 'full' : 'peek') : cycleSnap(s)));
+    }
+    function handleSheetSwipe(dir: 1 | -1) {
+        setSnap((s) => (isDesktopPanel() ? (dir === 1 ? 'full' : 'peek') : stepSnap(s, dir)));
     }
 
     // Editing the points means we're building a new route, so drop any re-opened
@@ -245,7 +267,7 @@ export default function App() {
             if (latlngs.length) mapInstance.fitBounds(latlngs, { padding: [40, 40] });
         }
         if (!plannerActive) setActiveTab('planner');
-        setExpanded(true);
+        openSheet();
     }
 
     function handleRenameRoute(r: SavedRoute) {
@@ -340,8 +362,9 @@ export default function App() {
                 tabs={TABS}
                 activeTab={activeTab}
                 onTabChange={selectTab}
-                expanded={expanded}
-                onToggleExpanded={() => setExpanded((e) => !e)}
+                snap={snap}
+                onHandleTap={handleSheetTap}
+                onSwipe={handleSheetSwipe}
             >
                 {activeTab === 'filters' && (
                     <>
