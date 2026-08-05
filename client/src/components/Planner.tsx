@@ -282,19 +282,8 @@ export default function Planner({
                 )}
             </section>
 
-            <section className="panel-section">
-                <button
-                    className="primary-btn"
-                    disabled={!canPlan}
-                    onClick={() => (canGrowSquare ? onGrowSquare(planParams) : onPlan(planParams))}
-                >
-                    {isPlanning ? <Loader2 size={16} className="spin" /> : null}
-                    {isPlanning ? 'Route plannen…' : growSquare ? 'Plan route (vergroot square)' : 'Plan route'}
-                </button>
-                {!growSquare && points.length < 2 && (
-                    <p className="planner-hint">Kies minstens een begin- en eindpunt.</p>
-                )}
-
+            {(error || result?.route || (openedRoute && !result?.route)) && (
+            <section className="panel-section planner-feedback">
                 {error && (
                     <p className="planner-error">
                         <AlertTriangle size={15} /> {error}
@@ -370,6 +359,23 @@ export default function Planner({
                     </div>
                 )}
             </section>
+            )}
+
+            {/* Pinned "Plan route" (F18.C): stays at the bottom edge of the sheet so
+                the primary action is reachable in every stand without scrolling. */}
+            <div className="planner-cta">
+                <button
+                    className="primary-btn"
+                    disabled={!canPlan}
+                    onClick={() => (canGrowSquare ? onGrowSquare(planParams) : onPlan(planParams))}
+                >
+                    {isPlanning ? <Loader2 size={16} className="spin" /> : null}
+                    {isPlanning ? 'Route plannen…' : growSquare ? 'Plan route (vergroot square)' : 'Plan route'}
+                </button>
+                {!growSquare && points.length < 2 && (
+                    <p className="planner-hint planner-cta-hint">Kies minstens een begin- en eindpunt.</p>
+                )}
+            </div>
         </>
     );
 }
