@@ -141,27 +141,26 @@ router.post('/', async (req, res) => {
 
         // Monotonic 1-D search on a shape parameter `p` (loop radius, or bulge
         // size) whose routed length grows with `p`: sample a few geometrically,
-        // then bisect toward the target, keeping the closest route seen.
+        // then bisect toward the target. Among the candidates that land within the
+        // ±band we pick the SMOOTHEST (fewest sharp reversals), not merely the
+        // closest distance — so if a slightly different size avoids a spur (e.g. a
+        // bow point that would otherwise detour across water), that one wins.
         const sweep = async (buildAt, pMin, pMax, calls) => {
-            let best = null;
-            let bestErr = Infinity;
-            const consider = (rt) => {
-                if (!rt) return;
-                const err = Math.abs(rt.distanceMeters - targetM);
-                if (err < bestErr) {
-                    bestErr = err;
-                    best = rt;
-                }
+            const cands = []; // { route, dist, err, rev }
+            const add = (rt) => {
+                if (!rt) return null;
+                const dist = rt.distanceMeters;
+                const rev = countSharpReversals(rt.geometry.coordinates, { stepM: 120, turnDeg: 120 });
+                cands.push({ route: rt, dist, err: Math.abs(dist - targetM), rev });
+                return dist;
             };
             const samples = [];
             const N = 6;
             for (let i = 0; i < N && calls.n < MAX_ROUTING_CALLS; i++) {
                 const p = pMin * Math.pow(pMax / pMin, i / (N - 1));
                 calls.n++;
-                const rt = await buildAt(p);
-                consider(rt);
-                if (rt) samples.push({ p, d: rt.distanceMeters });
-                if (bestErr <= band) break;
+                const d = add(await buildAt(p));
+                if (d != null) samples.push({ p, d });
             }
             let below = null;
             let above = null;
@@ -169,21 +168,23 @@ router.post('/', async (req, res) => {
                 if (s.d <= targetM && (!below || s.d > below.d)) below = s;
                 if (s.d >= targetM && (!above || s.d < above.d)) above = s;
             }
-            if (below && above && bestErr > band) {
+            if (below && above) {
                 let a = below.p;
                 let b = above.p;
-                for (let i = 0; i < 5 && calls.n < MAX_ROUTING_CALLS; i++) {
+                for (let i = 0; i < 4 && calls.n < MAX_ROUTING_CALLS; i++) {
                     const mid = Math.sqrt(a * b);
                     calls.n++;
-                    const rt = await buildAt(mid);
-                    consider(rt);
-                    if (bestErr <= band) break;
-                    if (!rt) break;
-                    if (rt.distanceMeters < targetM) a = mid;
+                    const d = add(await buildAt(mid));
+                    if (d == null) break;
+                    if (d < targetM) a = mid;
                     else b = mid;
                 }
             }
-            return { route: best, err: bestErr };
+            if (!cands.length) return { route: null, err: Infinity };
+            const inBand = cands.filter((c) => c.err <= band);
+            const pool = inBand.length ? inBand : cands;
+            pool.sort(inBand.length ? (x, y) => x.rev - y.rev || x.err - y.err : (x, y) => x.err - y.err);
+            return { route: pool[0].route, err: pool[0].err };
         };
 
         const calls = { n: 0 };
