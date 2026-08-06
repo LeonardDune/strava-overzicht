@@ -106,6 +106,14 @@ router.post('/', async (req, res) => {
         // per-point heading is what keeps the line free of out-and-back spurs. If
         // the heading constraint makes a leg unroutable, retry the same points once
         // without headings rather than failing outright.
+        let lastRouteErr = null; // most recent routing failure, for diagnostics
+        const noteErr = (e) => {
+            lastRouteErr = {
+                message: (e && e.message) || String(e),
+                code: e?.response?.data?.error_code ?? null,
+                valhalla: e?.response?.data?.error ?? null,
+            };
+        };
         const routeVia = async (coords) => {
             const headings = headingsAlong(coords);
             try {
@@ -117,14 +125,17 @@ router.post('/', async (req, res) => {
                     vibe,
                 });
             } catch (e1) {
-                if (routing.isPointNotFound(e1)) {
-                    try {
-                        return await routing.getRoute(coords, mode, { radiusMeters: RING_SNAP_M, vibe });
-                    } catch {
-                        return null;
-                    }
+                // Any failure (a generated point in an awkward spot, or the engine
+                // rejecting the heading hint): retry once WITHOUT headings; if that
+                // also fails, skip this shape so the sweep moves on rather than
+                // failing the whole request.
+                noteErr(e1);
+                try {
+                    return await routing.getRoute(coords, mode, { radiusMeters: RING_SNAP_M, vibe });
+                } catch (e2) {
+                    noteErr(e2);
+                    return null;
                 }
-                throw e1;
             }
         };
 
@@ -327,6 +338,15 @@ router.post('/', async (req, res) => {
             );
         }
 
+        // A growth branch ran but couldn't build any loop that routes (e.g. every
+        // generated point in that direction ran into water/unconnected roads). Fall
+        // back to the base route through the points and say so, rather than erroring.
+        if (targetM > 0 && branch !== 'base' && route === base) {
+            warnings.push(
+                `Kon in deze omgeving geen lus van ~${Math.round(targetM / 1000)} km bouwen die overal berijdbaar is (mogelijk te veel water of te weinig wegennet in de buurt). Dit is de basisroute door je punten; probeer een ander startpunt of een andere streefafstand.`
+            );
+        }
+
         const newTiles = newTilesOnRoute(route.geometry, visited);
 
         // Newness of the final route: the average times you've ridden the tiles it
@@ -375,6 +395,7 @@ router.post('/', async (req, res) => {
                           insertedCount,
                           reversals120: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 120 }),
                           reversals150: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 150 }),
+                          lastRouteErr,
                       },
                   }
                 : {}),
@@ -464,12 +485,58 @@ router.get('/probe', async (req, res) => {
                 ok: false,
                 error: routing.routingErrorMessage(err) || err.message,
                 code: err?.response?.data?.error_code ?? null,
+                raw: err?.response?.data ?? null, // the engine's own error body, if any
             };
         }
     }
 
     const A = await run(false);
     const B = await run(true);
+
+    // Optional: reproduce the REAL planner "inflate" loop through a start + end
+    // point (add &lat2=..&lng2=..), so a failing plan can be diagnosed exactly —
+    // it returns the engine's raw error instead of an opaque 502.
+    let loop;
+    const lat2 = Number(req.query.lat2);
+    const lng2 = Number(req.query.lng2);
+    if (Number.isFinite(lat2) && Number.isFinite(lng2)) {
+        const seq = [S, [lng2, lat2], S]; // start → end → start
+        const bulge = (km * 1000) / 8;
+        const M = 3;
+        const lc = [seq[0]];
+        for (let i = 0; i < seq.length - 1; i++) {
+            const Aa = seq[i];
+            const Bb = seq[i + 1];
+            const brg = bearingBetween(Aa, Bb);
+            const lenM = ((a, b) => {
+                const la = ((a[1] + b[1]) / 2 * Math.PI) / 180;
+                return Math.hypot((b[0] - a[0]) * Math.cos(la) * 111320, (b[1] - a[1]) * 110540);
+            })(Aa, Bb);
+            for (let j = 1; j <= M; j++) {
+                const f = j / (M + 1);
+                const off = bulge * Math.sin(Math.PI * f);
+                const on = destPoint({ lat: Aa[1], lng: Aa[0] }, brg, f * lenM);
+                lc.push(destPoint({ lat: on[1], lng: on[0] }, (brg + 90) % 360, off));
+            }
+            lc.push(Bb);
+        }
+        const lh = lc.map((p, i) => (i < lc.length - 1 ? bearingBetween(p, lc[i + 1]) : null));
+        try {
+            const rt = await routing.getRoute(lc, mode, { radiusMeters: 1500, headings: lh, headingTolerance: tol, throughVias: true });
+            loop = {
+                ok: true,
+                distanceKm: Math.round((rt.distanceMeters / 1000) * 10) / 10,
+                reversals120: countSharpReversals(rt.geometry.coordinates, { stepM: 120, turnDeg: 120 }),
+            };
+        } catch (err) {
+            loop = {
+                ok: false,
+                error: routing.routingErrorMessage(err) || err.message,
+                code: err?.response?.data?.error_code ?? null,
+                raw: err?.response?.data ?? null,
+            };
+        }
+    }
 
     if ((req.query.format || 'json') === 'gpx') {
         const wantB = req.query.variant === 'B';
@@ -492,9 +559,11 @@ router.get('/probe', async (req, res) => {
         mode,
         A: strip(A),
         B: strip(B),
+        ...(loop ? { loop } : {}),
         note:
             'A = zonder heading (huidige aanpak), B = met heading+through (nieuwe aanpak). '
             + 'Lager reversals120/150 bij B = de heading-hendel onderdrukt de spurs. '
+            + 'Voeg &lat2=..&lng2=.. toe om de echte planner-lus (start→eind→start) te reproduceren. '
             + 'Bekijk de vormen: voeg &format=gpx&variant=A of &variant=B toe aan de URL.',
     });
 });

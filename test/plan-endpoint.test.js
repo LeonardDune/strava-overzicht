@@ -231,4 +231,32 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.stats.insertedCount).toBe(0);
         expect(json.stats.distanceKm).toBeLessThan(60);
     });
+
+    it('degrades to the base route with a warning (not a 502) when loop shapes fail', async () => {
+        // The base route (S→E→S, 3 points) succeeds, but every generated loop shape
+        // (more points) makes the engine throw a non-"point-not-found" error. The
+        // request must still return 200 with the base route + a warning.
+        const routing = require('../server/services/routing');
+        const real = routing.getRoute;
+        routing.getRoute = async (coords, mode, opts) => {
+            if (coords.length > 3) throw new Error('engine boom (unconnected region)');
+            return real(coords, mode, opts);
+        };
+        try {
+            const { status, json } = await plan({
+                points: [S, E],
+                mode: 'cycling',
+                roundTrip: true,
+                squadrats: true,
+                preferNewRoads: true,
+                targetKm: 100,
+            });
+            expect(status).toBe(200);
+            expect(json.route).toBeTruthy();
+            expect(json.stats.insertedCount).toBe(0); // no loop could be built
+            expect(json.warnings.length).toBeGreaterThan(0);
+        } finally {
+            routing.getRoute = real;
+        }
+    });
 });
