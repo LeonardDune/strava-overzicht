@@ -84,6 +84,37 @@ describe('Valhalla "sfeer"/vibe costing overrides (EPIC 18 stap B)', () => {
     });
 });
 
+describe('Valhalla location building (heading / through)', () => {
+    const coords = [
+        [4.55, 52.05], // start
+        [4.60, 52.08], // via
+        [4.55, 52.05], // end (back to start)
+    ];
+
+    it('emits no heading or type without the options (plain locations)', () => {
+        const locs = valhalla.toLocations(coords, { radiusMeters: 1500 });
+        expect(locs.every((l) => l.heading === undefined && l.type === undefined)).toBe(true);
+        expect(locs[0]).toMatchObject({ lat: 52.05, lon: 4.55, radius: 200 });
+    });
+
+    it('sets a normalised heading + tolerance from the headings array', () => {
+        const locs = valhalla.toLocations(coords, {
+            headings: [null, 450, null], // 450° must wrap to 90°
+            headingTolerance: 45,
+        });
+        expect(locs[0].heading).toBeUndefined();
+        expect(locs[1].heading).toBe(90);
+        expect(locs[1].heading_tolerance).toBe(45);
+    });
+
+    it('marks only intermediate points as "through" (never the endpoints)', () => {
+        const locs = valhalla.toLocations(coords, { throughVias: true });
+        expect(locs[0].type).toBeUndefined();
+        expect(locs[1].type).toBe('through');
+        expect(locs[locs.length - 1].type).toBeUndefined();
+    });
+});
+
 describe('engine selection factory', () => {
     let saved;
     beforeEach(() => {

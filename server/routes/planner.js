@@ -89,6 +89,7 @@ router.post('/', async (req, res) => {
         }
         let route = base;
         let insertedCount = 0;
+        let branch = 'base'; // which strategy produced the final route (for debug)
         const band = targetM * TARGET_BAND;
 
         // Option 1 — smooth RING LOOP for round trips. Instead of forcing the
@@ -189,12 +190,14 @@ router.post('/', async (req, res) => {
                     route = obBest.route;
                     insertedCount = 1;
                     solvedByOutBack = true;
+                    branch = 'roundtrip-outback';
                 }
             }
 
             // === Fallback: ring loop (used only if the out-and-back couldn't find a
             // varied return that hits the target — e.g. a dead-end peninsula). ===
             if (!solvedByOutBack) {
+            branch = 'roundtrip-ring';
             // Centre the ring on the centroid of the placed points, so a loop that
             // must pass through several points doesn't degenerate into a long
             // out-and-back to a far point. Placed points (besides the start) join
@@ -336,6 +339,7 @@ router.post('/', async (req, res) => {
             }
             } // end fallback ring loop
         } else if ((squadrats || preferNewRoads) && targetM > 0) {
+            branch = 'oneway-bow';
             // One-way distance target: a smooth BOW out to the unridden side on
             // each leg (a few points on a half-sine, NOT a comb of offset anchors),
             // swept on the bulge for distance. Few points, far apart → each leg is a
@@ -522,6 +526,28 @@ router.post('/', async (req, res) => {
                 ...(avgVisitFreq != null ? { avgVisitFreq } : {}),
             },
             warnings,
+            // Diagnostics (opt-in via `debug:true`) so we can see, from a real run,
+            // which strategy ran and how far off the target it landed — without
+            // exposing anything or guessing.
+            ...(req.body?.debug
+                ? {
+                      debug: {
+                          branch,
+                          roundTrip: !!roundTrip,
+                          squadrats: !!squadrats,
+                          preferNewRoads: !!preferNewRoads,
+                          targetKm: Math.round((targetM / 1000) * 10) / 10,
+                          achievedKm: Math.round((route.distanceMeters / 1000) * 10) / 10,
+                          overshootPct: targetM
+                              ? Math.round(((route.distanceMeters - targetM) / targetM) * 1000) / 10
+                              : null,
+                          baseKm: Math.round((base.distanceMeters / 1000) * 10) / 10,
+                          insertedCount,
+                          reversals120: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 120 }),
+                          reversals150: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 150 }),
+                      },
+                  }
+                : {}),
         });
     } catch (err) {
         const detail = err.response ? JSON.stringify(err.response.data) : err.message;
@@ -529,6 +555,118 @@ router.post('/', async (req, res) => {
         const status = routing.isPointNotFound(err) ? 422 : 502;
         res.status(status).json({ error: routing.routingErrorMessage(err), detail });
     }
+});
+
+/** Minimal GPX track from [lng,lat] coordinates, for visual inspection. */
+function coordsToGpx(coords, name) {
+    const pts = coords
+        .map(([lng, lat]) => `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}"></trkpt>`)
+        .join('\n');
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<gpx version="1.1" creator="Strava Activity Map" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+        `  <trk>\n    <name>${name}</name>\n    <trkseg>\n${pts}\n    </trkseg>\n  </trk>\n</gpx>\n`
+    );
+}
+
+/**
+ * GET /api/plan/probe — a self-contained A/B test of Valhalla's `heading` lever
+ * on the REAL engine, so we can verify (not guess) whether telling the router to
+ * pass through each via-point in the loop's tangent direction suppresses the
+ * spurs. Builds a ring of `points` via-points on a circle of radius km/(2π) and
+ * routes start→ring→start twice: A = plain (today's behaviour, no heading),
+ * B = each via marked `through` with a tangent `heading`. Returns the reversal
+ * counts + distances side by side; add &format=gpx&variant=A|B to download either
+ * shape and eyeball it.
+ *
+ *   /api/plan/probe?lat=52.05&lng=4.55&km=40&points=6&mode=cycling&tol=45
+ */
+router.get('/probe', async (req, res) => {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return res.status(400).json({ error: 'Geef lat en lng op, bv. /api/plan/probe?lat=52.05&lng=4.55&km=40' });
+    }
+    const km = Math.min(Math.max(Number(req.query.km) || 40, 5), 200);
+    const mode = req.query.mode || 'cycling';
+    const n = Math.min(Math.max(parseInt(req.query.points, 10) || 6, 3), 10);
+    const tol = Math.min(Math.max(Number(req.query.tol) || 45, 5), 180);
+    const startBearing = Number(req.query.bearing) || 0;
+    if (!routing.supportsMode(mode)) {
+        return res.status(400).json({ error: `Modus '${mode}' wordt niet ondersteund.` });
+    }
+    if (!routing.isConfigured()) {
+        return res.status(503).json({ error: 'Routeplanning is niet geconfigureerd (VALHALLA_URL/ORS_API_KEY).' });
+    }
+
+    const center = { lat, lng };
+    const R = (km * 1000) / (2 * Math.PI);
+    // Ring points at increasing bearing (clockwise); travelling v_i → v_{i+1} goes
+    // clockwise, so the tangent direction of travel at a point is bearing + 90°.
+    const ring = [];
+    for (let i = 0; i < n; i++) {
+        const b = (startBearing + (360 * i) / n) % 360;
+        const p = destPoint(center, b, R); // [lng, lat]
+        ring.push({ lng: p[0], lat: p[1], heading: (b + 90) % 360 });
+    }
+    const S = [center.lng, center.lat];
+    const coords = [S, ...ring.map((p) => [p.lng, p.lat]), S];
+    const headings = [null, ...ring.map((p) => p.heading), null];
+
+    async function run(withHeading) {
+        try {
+            const opts = withHeading
+                ? { radiusMeters: 1500, headings, headingTolerance: tol, throughVias: true }
+                : { radiusMeters: 1500 };
+            const rt = await routing.getRoute(coords, mode, opts);
+            const c = rt.geometry.coordinates;
+            return {
+                ok: true,
+                distanceKm: Math.round((rt.distanceMeters / 1000) * 10) / 10,
+                reversals120: countSharpReversals(c, { stepM: 120, turnDeg: 120 }),
+                reversals150: countSharpReversals(c, { stepM: 120, turnDeg: 150 }),
+                vertices: c.length,
+                engine: rt.engine || null,
+                geometry: c,
+            };
+        } catch (err) {
+            return {
+                ok: false,
+                error: routing.routingErrorMessage(err) || err.message,
+                code: err?.response?.data?.error_code ?? null,
+            };
+        }
+    }
+
+    const A = await run(false);
+    const B = await run(true);
+
+    if ((req.query.format || 'json') === 'gpx') {
+        const wantB = req.query.variant === 'B';
+        const v = wantB ? B : A;
+        if (!v.ok || !v.geometry) {
+            return res.status(422).json({ error: 'Geen route voor deze variant.', detail: v });
+        }
+        res.setHeader('Content-Type', 'application/gpx+xml');
+        res.setHeader('Content-Disposition', `attachment; filename="probe-${wantB ? 'B-heading' : 'A-plain'}.gpx"`);
+        return res.send(coordsToGpx(v.geometry, wantB ? 'probe B (heading)' : 'probe A (plain)'));
+    }
+
+    const strip = ({ geometry, ...rest }) => rest;
+    res.json({
+        center,
+        km,
+        radiusM: Math.round(R),
+        points: n,
+        headingToleranceDeg: tol,
+        mode,
+        A: strip(A),
+        B: strip(B),
+        note:
+            'A = zonder heading (huidige aanpak), B = met heading+through (nieuwe aanpak). '
+            + 'Lager reversals120/150 bij B = de heading-hendel onderdrukt de spurs. '
+            + 'Bekijk de vormen: voeg &format=gpx&variant=A of &variant=B toe aan de URL.',
+    });
 });
 
 module.exports = router;
