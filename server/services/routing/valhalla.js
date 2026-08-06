@@ -176,11 +176,6 @@ async function getRoute(coordinates, mode, opts = {}) {
         units: 'kilometers',
         directions_type: 'none',
     };
-    // Roads to avoid (e.g. the outbound leg, so a round trip returns a different
-    // way). Valhalla maps each to its nearest road and excludes it.
-    if (opts.excludeLocations && opts.excludeLocations.length) {
-        body.exclude_locations = opts.excludeLocations.map(([lng, lat]) => ({ lat, lon: lng }));
-    }
     const res = await axios.post(`${BASE()}/route`, body);
     const trip = res.data.trip;
     return {
