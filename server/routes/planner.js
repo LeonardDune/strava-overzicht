@@ -302,14 +302,19 @@ router.post('/', async (req, res) => {
             const sideScore = (pt, snapped) => (routing.supportsLocate() && !snapped ? -1000 : scoreAt(pt));
             const sign = sideScore(leftPt, snap[0]) >= sideScore(rightPt, snap[1]) ? -90 : 90;
 
-            // Each leg becomes a smooth half-sine BOW of a few points on the chosen
-            // side (zero offset at the ends, max in the middle), not one sharp apex —
-            // so the leg curves out and back gently. Headings keep it spur-free.
-            const M = 3;
+            // Each leg becomes a smooth half-sine BOW of points on the chosen side
+            // (zero offset at the ends, max in the middle), not one sharp apex — so
+            // the leg curves out and back gently. The number of bow points scales with
+            // the leg length (~one every 4 km, capped), so a long leg gets a
+            // fine-grained bow instead of a coarse one the router jogs across; short
+            // legs stay simple. Headings keep every point spur-free.
+            const bowCount = (lenM) => Math.max(2, Math.min(6, Math.round(lenM / 4000)));
+            const totalBowPts = legs.reduce((s, l) => s + bowCount(l.lenM), 0);
             const buildAt = async (bulge) => {
                 const coords = [seq[0]];
                 for (const leg of legs) {
                     const perp = (leg.bearing + sign + 360) % 360;
+                    const M = bowCount(leg.lenM);
                     for (let j = 1; j <= M; j++) {
                         const f = j / (M + 1);
                         const off = bulge * Math.sin(Math.PI * f); // 0 at ends, max mid-bow
@@ -323,7 +328,7 @@ router.post('/', async (req, res) => {
             const { route: swept, err } = await sweep(buildAt, bMin, bMax, calls);
             if (swept) {
                 route = swept;
-                insertedCount = seq.length - 1;
+                insertedCount = totalBowPts;
                 if (err > band) {
                     warnings.push(
                         `Kon de streefafstand niet binnen 5% halen: ~${Math.round(route.distanceMeters / 1000)} km bij streef ${Math.round(targetM / 1000)} km. Probeer een andere streefafstand of andere punten.`
