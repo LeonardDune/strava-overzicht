@@ -12,7 +12,6 @@ import polyline from '@mapbox/polyline';
 // the target distance.
 
 const require = createRequire(import.meta.url);
-const { countSharpReversals } = require('../server/utils/planner.js');
 
 const SEA_LNG = 4.3; // west of this is the sea: unroutable
 function haversine(a, b) {
@@ -24,6 +23,18 @@ function haversine(a, b) {
     const Δλ = ((b[0] - a[0]) * Math.PI) / 180;
     const h = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
     return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/** Smallest distance (m) from a {lat,lng} point to any vertex of a [lng,lat] route. */
+function minDistToRoute(p, coords) {
+    let best = Infinity;
+    for (const c of coords) best = Math.min(best, haversine([p.lng, p.lat], c));
+    return best;
+}
+
+/** Gap (m) between a route's first and last vertex — small ⇒ it closes as a loop. */
+function loopGapMeters(coords) {
+    return haversine(coords[0], coords[coords.length - 1]);
 }
 
 // The athlete's ridden terrain: only a heavily-ridden corridor along the direct
@@ -62,27 +73,15 @@ beforeAll(async () => {
     routing.supportsLocate = () => true;
     routing.locate = async (coords) =>
         coords.map((c) => (c[0] < SEA_LNG ? null : { lat: c[1], lng: c[0] }));
-    routing.getRoute = async (coords, mode, opts = {}) => {
-        // A return leg that must avoid the outbound (exclude_locations) diverts to a
-        // different path — simulate that with one perpendicular bulge (kept out of
-        // the sea), so the round trip is a real loop, not a retrace.
-        let path = coords;
-        if (opts.excludeLocations && opts.excludeLocations.length) {
-            const A = coords[0];
-            const B = coords[coords.length - 1];
-            const dx = B[0] - A[0];
-            const dy = B[1] - A[1];
-            const L = Math.hypot(dx, dy) || 1;
-            const amp = 0.05;
-            let ox = (A[0] + B[0]) / 2 + (-dy / L) * amp;
-            let oy = (A[1] + B[1]) / 2 + (dx / L) * amp;
-            if (ox < SEA_LNG + 0.05) {
-                ox = (A[0] + B[0]) / 2 - (-dy / L) * amp;
-                oy = (A[1] + B[1]) / 2 - (dx / L) * amp;
-            }
-            path = [A, [ox, oy], B];
-        }
-        for (const c of path) {
+    // The engine routes straight-ish roads through the given control points and
+    // returns a densified polyline. Any control point in the sea (west of the
+    // coast) is unroutable, so the planner must keep its generated loop points on
+    // land. (Headings/through are honoured shape-wise by a real engine; the mock
+    // just routes the points it is given — it can't model road-smoothing, so the
+    // spur-freeness of the real geometry is checked by the unit tests + the live
+    // heading probe, not here.)
+    routing.getRoute = async (coords) => {
+        for (const c of coords) {
             if (c[0] < SEA_LNG) {
                 const e = new Error('point not found (sea)');
                 e.pointNotFound = true;
@@ -90,13 +89,13 @@ beforeAll(async () => {
             }
         }
         let m = 0;
-        for (let i = 1; i < path.length; i++) m += haversine(path[i - 1], path[i]);
+        for (let i = 1; i < coords.length; i++) m += haversine(coords[i - 1], coords[i]);
         // Densify like a real engine returns (a road-following polyline), so
         // tile-crossing stats reflect route *length*, not the number of waypoints.
-        const dense = [path[0]];
-        for (let i = 1; i < path.length; i++) {
-            const [x0, y0] = path[i - 1];
-            const [x1, y1] = path[i];
+        const dense = [coords[0]];
+        for (let i = 1; i < coords.length; i++) {
+            const [x0, y0] = coords[i - 1];
+            const [x1, y1] = coords[i];
             const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 0.004));
             for (let s = 1; s <= steps; s++) dense.push([x0 + ((x1 - x0) * s) / steps, y0 + ((y1 - y0) * s) / steps]);
         }
@@ -144,6 +143,7 @@ describe('POST /api/plan — distance-first loop', () => {
             squadrats: true,
             preferNewRoads: true,
             targetKm: 100,
+            debug: true,
         });
         expect(status).toBe(200);
         expect(json.route).toBeTruthy();
@@ -152,14 +152,17 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.stats.distanceKm).toBeLessThan(105.1);
         expect(json.warnings).toEqual([]);
         expect(json.stats.insertedCount).toBeGreaterThan(0);
-        // The corridor was ridden ~8×; the smooth ring loop is aimed at unridden
-        // terrain (bestArcBearing), so its average visit frequency stays far below.
+        // Two distinct placed points → the loop is built by inflating through them.
+        expect(json.debug.branch).toBe('roundtrip-inflate');
+        // It honours the user's points: the route passes through both S and E …
+        expect(minDistToRoute(S, json.route.geometry.coordinates)).toBeLessThan(300);
+        expect(minDistToRoute(E, json.route.geometry.coordinates)).toBeLessThan(300);
+        // … and closes as a real loop (ends back at the start).
+        expect(loopGapMeters(json.route.geometry.coordinates)).toBeLessThan(300);
+        // The corridor was ridden ~8×; the loop is aimed at unridden terrain, so its
+        // average visit frequency stays far below.
         expect(json.stats.avgVisitFreq).toBeLessThan(2);
-        // Most of the loop crosses tiles never visited before.
         expect(json.stats.newTileCount).toBeGreaterThan(10);
-        // The whole point of the ring loop: it is SMOOTH — no comb of out-and-back
-        // "uitstulpingen". Far fewer sharp reversals than the old offset approach.
-        expect(countSharpReversals(json.route.geometry.coordinates)).toBeLessThanOrEqual(3);
     });
 
     it('hits a 60 km round trip within ±5%', async () => {
@@ -174,12 +177,28 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.stats.distanceKm).toBeGreaterThan(56.9);
         expect(json.stats.distanceKm).toBeLessThan(63.1);
         expect(json.warnings).toEqual([]);
-        // Smooth whichever way it was built (out-and-back, or the ring fallback when
-        // a far placed point makes the short target unreachable out-and-back).
-        expect(countSharpReversals(json.route.geometry.coordinates)).toBeLessThanOrEqual(3);
+        expect(loopGapMeters(json.route.geometry.coordinates)).toBeLessThan(300);
     });
 
-    it('one-way (no round trip): hits the target with a smooth bow, not a comb', async () => {
+    it('round trip from a single spot (begin ≈ eind) builds a CIRCLE loop', async () => {
+        const S2 = { lat: S.lat + 0.0003, lng: S.lng }; // ~33 m from S → dedupes to one anchor
+        const { status, json } = await plan({
+            points: [S, S2],
+            mode: 'cycling',
+            roundTrip: true,
+            squadrats: false,
+            preferNewRoads: true,
+            targetKm: 80,
+            debug: true,
+        });
+        expect(status).toBe(200);
+        expect(json.debug.branch).toBe('roundtrip-circle');
+        expect(json.stats.distanceKm).toBeGreaterThan(75.9);
+        expect(json.stats.distanceKm).toBeLessThan(84.1);
+        expect(loopGapMeters(json.route.geometry.coordinates)).toBeLessThan(300);
+    });
+
+    it('one-way (no round trip): hits the target and passes through both points', async () => {
         const { status, json } = await plan({
             points: [S, E],
             mode: 'cycling',
@@ -192,9 +211,10 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.route).toBeTruthy();
         expect(json.stats.distanceKm).toBeGreaterThan(42.7);
         expect(json.stats.distanceKm).toBeLessThan(47.3);
-        // Smooth: the bow adds distance without out-and-back spikes.
-        expect(countSharpReversals(json.route.geometry.coordinates)).toBeLessThanOrEqual(3);
-        // Still fresh terrain.
+        expect(minDistToRoute(S, json.route.geometry.coordinates)).toBeLessThan(300);
+        expect(minDistToRoute(E, json.route.geometry.coordinates)).toBeLessThan(300);
+        // Open route: it does NOT return to the start.
+        expect(loopGapMeters(json.route.geometry.coordinates)).toBeGreaterThan(1000);
         expect(json.stats.avgVisitFreq).toBeLessThan(2);
     });
 
@@ -207,7 +227,7 @@ describe('POST /api/plan — distance-first loop', () => {
             preferNewRoads: false,
             targetKm: 0,
         });
-        // Just the base out-and-back, no detours.
+        // Just the base loop through the points, no detours.
         expect(json.stats.insertedCount).toBe(0);
         expect(json.stats.distanceKm).toBeLessThan(60);
     });
