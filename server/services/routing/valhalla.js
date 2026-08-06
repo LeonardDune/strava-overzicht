@@ -125,10 +125,23 @@ function clampRadius(m) {
  * honouring the same per-point / uniform snap options the ORS adapter accepts.
  */
 function toLocations(coordinates, opts = {}) {
+    const last = coordinates.length - 1;
     return coordinates.map(([lng, lat], i) => {
         const loc = { lat, lon: lng };
         const r = opts.radiuses ? opts.radiuses[i] : opts.radiusMeters;
         if (r) loc.radius = clampRadius(r);
+        // Per-location preferred direction of travel (degrees, 0=N). At a via point
+        // this is the anti-spur lever: it filters the candidate edges to those
+        // matching the loop's tangent, so the router can't arrive-and-reverse.
+        const h = opts.headings ? opts.headings[i] : null;
+        if (h != null) {
+            loc.heading = ((Math.round(h) % 360) + 360) % 360;
+            if (opts.headingTolerance != null) loc.heading_tolerance = opts.headingTolerance;
+        }
+        // Mark intermediate points as "through" so the route passes through without
+        // stopping (Valhalla keeps the heading through them instead of allowing a
+        // U-turn back the way it came).
+        if (opts.throughVias && i > 0 && i < last) loc.type = 'through';
         return loc;
     });
 }
@@ -272,6 +285,7 @@ module.exports = {
     isConfigured,
     supportsMode,
     costingFor,
+    toLocations,
     getRoute,
     locate,
     getMatrix,
