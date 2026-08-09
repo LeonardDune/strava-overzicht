@@ -167,6 +167,78 @@ function countSharpReversals(coords, opts = {}) {
     return count;
 }
 
+/**
+ * Count "detour" blobs in a routed polyline: places where the route comes back
+ * near itself after a short excursion. This catches what the eye sees as an
+ * "uitstulping" — out-and-back needles AND rectangular combs (which have 90°
+ * corners, so the reversal-angle test misses them). For each sampled point we
+ * look for a later point that is geographically close (< `nearM`) yet reached
+ * only after `minAlongM`–`maxAlongM` of travel: that gap means the route left
+ * and came back. Nearby events are merged so one blob counts once.
+ *
+ * @param {Array<[number,number]>} coords - [lng,lat] pairs
+ * @param {{nearM?:number, minAlongM?:number, maxAlongM?:number, mergeM?:number}} [opts]
+ * @returns {number} number of distinct detour blobs (higher = messier)
+ */
+function detourCount(coords, opts = {}) {
+    const nearM = opts.nearM ?? 45;
+    const minAlongM = opts.minAlongM ?? 150;
+    const maxAlongM = opts.maxAlongM ?? 4000;
+    const mergeM = opts.mergeM ?? 300;
+    if (!Array.isArray(coords) || coords.length < 4) return 0;
+
+    const cum = [0];
+    for (let i = 1; i < coords.length; i++) {
+        cum[i] = cum[i - 1] + haversineMeters([coords[i - 1][1], coords[i - 1][0]], [coords[i][1], coords[i][0]]);
+    }
+    // Subsample to ~every 40 m to bound the work.
+    const idx = [];
+    let last = -Infinity;
+    for (let i = 0; i < coords.length; i++) {
+        if (cum[i] - last >= 40) {
+            idx.push(i);
+            last = cum[i];
+        }
+    }
+    const cell = nearM;
+    const kx = (lat) => (111320 * Math.cos((lat * Math.PI) / 180)) / cell;
+    const ky = 110540 / cell;
+    const cellOf = (lng, lat) => [Math.round(lng * kx(lat)), Math.round(lat * ky)];
+    const grid = new Map();
+    for (const i of idx) {
+        const [lng, lat] = coords[i];
+        const [cx, cy] = cellOf(lng, lat);
+        const key = cx + '_' + cy;
+        (grid.get(key) || grid.set(key, []).get(key)).push(i);
+    }
+    let count = 0;
+    const marked = [];
+    for (const i of idx) {
+        const [lng, lat] = coords[i];
+        const [cx, cy] = cellOf(lng, lat);
+        let hit = false;
+        for (let dx = -1; dx <= 1 && !hit; dx++) {
+            for (let dy = -1; dy <= 1 && !hit; dy++) {
+                const arr = grid.get(cx + dx + '_' + (cy + dy));
+                if (!arr) continue;
+                for (const j of arr) {
+                    const along = Math.abs(cum[j] - cum[i]);
+                    if (along >= minAlongM && along <= maxAlongM
+                        && haversineMeters([lat, lng], [coords[j][1], coords[j][0]]) <= nearM) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (hit && !marked.some((mm) => Math.abs(cum[i] - mm) < mergeM)) {
+            count++;
+            marked.push(cum[i]);
+        }
+    }
+    return count;
+}
+
 module.exports = {
     haversineMeters,
     destPoint,
@@ -175,4 +247,5 @@ module.exports = {
     ringLoopPoints,
     bestArcBearing,
     countSharpReversals,
+    detourCount,
 };

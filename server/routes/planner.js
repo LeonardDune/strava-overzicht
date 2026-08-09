@@ -3,7 +3,7 @@ const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
-const { destPoint, bearingBetween, headingsAlong, ringLoopPoints, bestArcBearing, countSharpReversals, haversineMeters } = require('../utils/planner');
+const { destPoint, bearingBetween, headingsAlong, ringLoopPoints, bestArcBearing, countSharpReversals, detourCount, haversineMeters } = require('../utils/planner');
 const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -150,7 +150,9 @@ router.post('/', async (req, res) => {
             const add = (rt) => {
                 if (!rt) return null;
                 const dist = rt.distanceMeters;
-                const rev = countSharpReversals(rt.geometry.coordinates, { stepM: 120, turnDeg: 120 });
+                // Roughness = detour blobs (out-and-back needles AND rectangular combs),
+                // which is what the eye reads as an "uitstulping".
+                const rev = detourCount(rt.geometry.coordinates);
                 cands.push({ route: rt, dist, err: Math.abs(dist - targetM), rev });
                 return dist;
             };
@@ -189,10 +191,16 @@ router.post('/', async (req, res) => {
                 }
             }
             if (!cands.length) return { route: null, err: Infinity };
-            const inBand = cands.filter((c) => c.err <= band);
-            const pool = inBand.length ? inBand : cands;
-            pool.sort(inBand.length ? (x, y) => x.rev - y.rev || x.err - y.err : (x, y) => x.err - y.err);
-            return { route: pool[0].route, err: pool[0].err, inserted: pool[0].route._inserted ?? 0 };
+            // Score every candidate on BOTH distance and smoothness, not just
+            // distance. Each sharp reversal costs as much as ~2.5% of the target, so
+            // a clean loop that is a bit off-distance beats a spiky ("comb") one that
+            // happens to sit closer to the target — a spur-free 95 km beats a
+            // comb-riddled 123 km. When bows are genuinely clean (few reversals) they
+            // still win, so this self-adjusts to the terrain.
+            const REV_COST = 0.02; // each detour blob costs ~2% of the target distance
+            const cost = (c) => c.err / targetM + REV_COST * c.rev;
+            cands.sort((x, y) => cost(x) - cost(y));
+            return { route: cands[0].route, err: cands[0].err, inserted: cands[0].route._inserted ?? 0 };
         };
 
         const calls = { n: 0 };
@@ -456,6 +464,7 @@ router.post('/', async (req, res) => {
                           insertedCount,
                           reversals120: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 120 }),
                           reversals150: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 150 }),
+                          detours: detourCount(route.geometry.coordinates),
                           lastRouteErr,
                       },
                   }
