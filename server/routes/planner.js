@@ -291,7 +291,9 @@ router.post('/', async (req, res) => {
             // there — that is what kills the per-waypoint spurs. Larger bulges add
             // distance toward the target.
             const bMin = Math.max(targetM / 40, 800);
-            const bMax = Math.max(targetM / 3, 3000);
+            // Wider ceiling than /3: with fewer bow points each carries more of the
+            // added distance, so a deeper bulge may be needed to reach the target.
+            const bMax = Math.max(targetM / 2, 3000);
             // Choose ONE travel-relative side (−90° left or +90° right) for all legs,
             // preferring the side that is routable (not sea) and more unridden. Probe
             // both sides of the first leg at the LARGEST bulge we'd use, so a side that
@@ -317,7 +319,9 @@ router.post('/', async (req, res) => {
             // the leg length (~one every 4 km, capped), so a long leg gets a
             // fine-grained bow instead of a coarse one the router jogs across; short
             // legs stay simple. Headings keep every point spur-free.
-            const bowCount = (lenM) => Math.max(2, Math.min(6, Math.round(lenM / 4000)));
+            // FEW bow points, far apart (~one per 8 km, capped), so the router has room
+            // to follow natural roads between them instead of combing a dense grid.
+            const bowCount = (lenM) => Math.max(1, Math.min(4, Math.round(lenM / 6000)));
             const buildAt = async (bulge) => {
                 // The bare loop through the user's points (no bows). Points are marked
                 // `through`, so the router can't U-turn at them, and — being far apart —
@@ -328,17 +332,42 @@ router.post('/', async (req, res) => {
                     if (rt) rt._inserted = 0;
                     return rt;
                 }
-                const coords = [seq[0]];
-                for (const leg of legs) {
+                // Build the raw bow points per leg, then SNAP them all to the nearest
+                // real road (one locate call). A point that snaps nowhere (in water /
+                // unroutable terrain — the cause of Valhalla "No path" 442 errors here)
+                // is dropped. This keeps every inserted point on a genuine road, like
+                // the single-start ring does.
+                const rawPerLeg = legs.map((leg) => {
                     const perp = (leg.bearing + sign + 360) % 360;
                     const M = bowCount(leg.lenM);
+                    const arr = [];
                     for (let j = 1; j <= M; j++) {
                         const f = j / (M + 1);
                         const off = bulge * Math.sin(Math.PI * f); // 0 at ends, max mid-bow
                         const on = destPoint({ lat: leg.A[1], lng: leg.A[0] }, leg.bearing, f * leg.lenM);
-                        coords.push(destPoint({ lat: on[1], lng: on[0] }, perp, off));
+                        arr.push(destPoint({ lat: on[1], lng: on[0] }, perp, off));
                     }
-                    coords.push(leg.B);
+                    return arr;
+                });
+                const flat = rawPerLeg.flat();
+                let snapped = flat.map(() => null);
+                if (routing.supportsLocate() && flat.length) {
+                    try {
+                        snapped = await routing.locate(flat, mode, { radiusMeters: RING_SNAP_M, vibe });
+                    } catch {
+                        snapped = flat.map(() => null);
+                    }
+                }
+                const coords = [seq[0]];
+                let k = 0;
+                for (let li = 0; li < legs.length; li++) {
+                    for (let j = 0; j < rawPerLeg[li].length; j++) {
+                        const s = snapped[k++];
+                        // Fall back to the raw point only when locate is unavailable at all.
+                        if (s) coords.push([s.lng, s.lat]);
+                        else if (!routing.supportsLocate()) coords.push(rawPerLeg[li][j]);
+                    }
+                    coords.push(legs[li].B);
                 }
                 const rt = await routeVia(coords);
                 if (rt) rt._inserted = coords.length - seq.length;
@@ -353,10 +382,14 @@ router.post('/', async (req, res) => {
                 if (err > band) {
                     const gotKm = Math.round(route.distanceMeters / 1000);
                     const tgtKm = Math.round(targetM / 1000);
+                    // "Points force a longer loop" only holds when the BARE loop through
+                    // the points already exceeds the target — judge that on the bare-loop
+                    // distance, not on a bowed candidate that overshot for other reasons.
+                    const bareKm = Math.round(base.distanceMeters / 1000);
                     warnings.push(
-                        route.distanceMeters > targetM * (1 + TARGET_BAND)
-                            ? `De kortste vloeiende lus door je punten is al ~${gotKm} km — langer dan je streefafstand van ${tgtKm} km. Zet de tussenpunten dichter bij elkaar of verhoog de streefafstand.`
-                            : `Kon de streefafstand niet binnen 5% halen: ~${gotKm} km bij streef ${tgtKm} km. Probeer een andere streefafstand of andere punten.`
+                        base.distanceMeters > targetM * (1 + TARGET_BAND)
+                            ? `De kortste lus door je punten is al ~${bareKm} km — langer dan je streefafstand van ${tgtKm} km. Zet de tussenpunten dichter bij elkaar of verhoog de streefafstand.`
+                            : `Kon in deze omgeving geen vloeiende lus van ${tgtKm} km rond je punten leggen (te veel water/te weinig wegennet om netjes te verlengen); dit is ~${gotKm} km. Probeer een andere streefafstand of iets andere punten.`
                     );
                 }
             }
