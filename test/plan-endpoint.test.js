@@ -259,4 +259,32 @@ describe('POST /api/plan — distance-first loop', () => {
             routing.getRoute = real;
         }
     });
+
+    it('round trip through intermediate waypoints visits them all and hits the target', async () => {
+        // Start + two intermediate points + end, all inland (east of the coast), for a
+        // round trip. The loop must pass through every placed point AND grow to the
+        // target — the failure mode this guards against is returning a raw over-long
+        // route through the points (with per-waypoint spurs) instead of a controlled,
+        // headed loop.
+        const W1 = { lat: 52.12, lng: 4.55 };
+        const W2 = { lat: 52.09, lng: 4.70 };
+        const Eend = { lat: 52.05, lng: 4.66 };
+        const { status, json } = await plan({
+            points: [S, W1, W2, Eend],
+            mode: 'cycling',
+            roundTrip: true,
+            squadrats: true,
+            preferNewRoads: true,
+            targetKm: 70,
+            debug: true,
+        });
+        expect(status).toBe(200);
+        expect(json.debug.branch).toBe('roundtrip-inflate');
+        expect(json.stats.distanceKm).toBeGreaterThan(66.4);
+        expect(json.stats.distanceKm).toBeLessThan(73.6);
+        for (const p of [S, W1, W2, Eend]) {
+            expect(minDistToRoute(p, json.route.geometry.coordinates)).toBeLessThan(400);
+        }
+        expect(loopGapMeters(json.route.geometry.coordinates)).toBeLessThan(400);
+    });
 });

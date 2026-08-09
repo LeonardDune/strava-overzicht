@@ -253,12 +253,7 @@ router.post('/', async (req, res) => {
                     );
                 }
             }
-        } else if (
-            targetM > 0
-            && anchors.length >= 2
-            && (roundTrip || squadrats || preferNewRoads)
-            && base.distanceMeters < targetM * (1 - TARGET_BAND)
-        ) {
+        } else if (targetM > 0 && anchors.length >= 2 && (roundTrip || squadrats || preferNewRoads)) {
             // === Through the user's waypoints, but longer: INFLATE each leg with a
             // bulge point pushed PERPENDICULAR to that leg (to the same travel-relative
             // side on every leg), each carrying its travel heading so the leg curves
@@ -282,7 +277,12 @@ router.post('/', async (req, res) => {
                     lenM: haversineMeters([A[1], A[0]], [B[1], B[0]]),
                 });
             }
-            const bMin = Math.max(targetM / 40, 500);
+            // The smallest bulge gives a near-tight loop through the user's waypoints;
+            // every candidate is routed WITH headings (routeVia), so the route passes
+            // THROUGH each waypoint in the loop direction and can't dart out-and-back
+            // there — that is what kills the per-waypoint spurs. Larger bulges add
+            // distance toward the target.
+            const bMin = Math.max(targetM / 40, 800);
             const bMax = Math.max(targetM / 3, 3000);
             // Choose ONE travel-relative side (−90° left or +90° right) for all legs,
             // preferring the side that is routable (not sea) and more unridden. Probe
@@ -331,17 +331,15 @@ router.post('/', async (req, res) => {
                 route = swept;
                 insertedCount = totalBowPts;
                 if (err > band) {
+                    const gotKm = Math.round(route.distanceMeters / 1000);
+                    const tgtKm = Math.round(targetM / 1000);
                     warnings.push(
-                        `Kon de streefafstand niet binnen 5% halen: ~${Math.round(route.distanceMeters / 1000)} km bij streef ${Math.round(targetM / 1000)} km. Probeer een andere streefafstand of andere punten.`
+                        route.distanceMeters > targetM * (1 + TARGET_BAND)
+                            ? `De kortste vloeiende lus door je punten is al ~${gotKm} km — langer dan je streefafstand van ${tgtKm} km. Zet de tussenpunten dichter bij elkaar of verhoog de streefafstand.`
+                            : `Kon de streefafstand niet binnen 5% halen: ~${gotKm} km bij streef ${tgtKm} km. Probeer een andere streefafstand of andere punten.`
                     );
                 }
             }
-        } else if (targetM > 0 && base.distanceMeters > targetM * (1 + TARGET_BAND)) {
-            // The route through the placed points is already longer than the target —
-            // we can't shorten below the points the user explicitly asked for.
-            warnings.push(
-                `Je route door de punten is al ~${Math.round(base.distanceMeters / 1000)} km — langer dan je streefafstand van ${Math.round(targetM / 1000)} km. Zet de punten dichter bij elkaar of verhoog de streefafstand.`
-            );
         }
 
         // A growth branch ran but couldn't build any loop that routes (e.g. every
