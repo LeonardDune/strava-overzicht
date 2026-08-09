@@ -76,7 +76,9 @@ export async function postPlan(req: PlanRequest): Promise<PlanResponse> {
     const res = await fetch('/api/plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(req),
+        // Ask for diagnostics too: they get embedded in the downloaded GPX so a
+        // planned route can be inspected after the fact.
+        body: JSON.stringify({ ...req, debug: true }),
     });
     if (!res.ok) {
         const body = await res.json().catch(() => ({}));

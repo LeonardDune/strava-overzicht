@@ -228,7 +228,15 @@ export default function App() {
     }
 
     function handleDownloadGpx() {
-        if (displayGeometry) downloadGpx(routeToGpx(displayGeometry.coordinates, displayName));
+        if (!displayGeometry) return;
+        // Embed planner diagnostics (branch, target vs achieved, reversals, last
+        // routing error) into the GPX so a planned route can be inspected afterwards.
+        const d = planMutation.data;
+        const desc =
+            d?.route?.geometry === displayGeometry && d.debug
+                ? `planner ${JSON.stringify({ ...d.debug, stats: d.stats, warnings: d.warnings })}`
+                : undefined;
+        downloadGpx(routeToGpx(displayGeometry.coordinates, displayName, desc));
     }
 
     function handleSaveRoute() {
