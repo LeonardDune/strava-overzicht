@@ -12,7 +12,7 @@ const Z = 14; // squadrats
 const MAX_COORDS = 50; // keep within routing-engine per-request location limits
 const MAX_TARGET_KM = 400;
 const TARGET_BAND = 0.05; // hit the requested distance within ±5%
-const MAX_ROUTING_CALLS = 20; // budget for the distance sweep + refinement
+const MAX_ROUTING_CALLS = 14; // budget for the distance sweep + refinement (each step may also snap → keep modest)
 // Snap limits (metres). User waypoints stay tight (reach roughly there); the
 // generated loop points snap generously to *some* road — the engine's costing
 // keeps a bike off roads it may not use, so a generous snap is safe.
@@ -290,10 +290,14 @@ router.post('/', async (req, res) => {
             // THROUGH each waypoint in the loop direction and can't dart out-and-back
             // there — that is what kills the per-waypoint spurs. Larger bulges add
             // distance toward the target.
-            const bMin = Math.max(targetM / 40, 800);
-            // Wider ceiling than /3: with fewer bow points each carries more of the
-            // added distance, so a deeper bulge may be needed to reach the target.
-            const bMax = Math.max(targetM / 2, 3000);
+            // Fine low end (the bare loop is often well under target, so most of the
+            // useful bulges are small). The ceiling scales with how much distance we
+            // must ADD (target − bare loop), not with the target itself: too low and a
+            // big gap never reaches the target; too high and a deep bulge snaps to
+            // far-off roads and blows past the engine's max path length (a 154 error).
+            const bMin = 400;
+            const gap = Math.max(targetM - base.distanceMeters, 0);
+            const bMax = Math.min(Math.max(1.3 * gap, 4000), 35000);
             // Choose ONE travel-relative side (−90° left or +90° right) for all legs,
             // preferring the side that is routable (not sea) and more unridden. Probe
             // both sides of the first leg at the LARGEST bulge we'd use, so a side that
@@ -321,7 +325,7 @@ router.post('/', async (req, res) => {
             // legs stay simple. Headings keep every point spur-free.
             // FEW bow points, far apart (~one per 8 km, capped), so the router has room
             // to follow natural roads between them instead of combing a dense grid.
-            const bowCount = (lenM) => Math.max(1, Math.min(4, Math.round(lenM / 6000)));
+            const bowCount = (lenM) => Math.max(2, Math.min(5, Math.round(lenM / 5000)));
             const buildAt = async (bulge) => {
                 // The bare loop through the user's points (no bows). Points are marked
                 // `through`, so the router can't U-turn at them, and — being far apart —
