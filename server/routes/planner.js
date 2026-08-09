@@ -145,7 +145,7 @@ router.post('/', async (req, res) => {
         // ±band we pick the SMOOTHEST (fewest sharp reversals), not merely the
         // closest distance — so if a slightly different size avoids a spur (e.g. a
         // bow point that would otherwise detour across water), that one wins.
-        const sweep = async (buildAt, pMin, pMax, calls) => {
+        const sweep = async (buildAt, pMin, pMax, calls, seeds = []) => {
             const cands = []; // { route, dist, err, rev }
             const add = (rt) => {
                 if (!rt) return null;
@@ -155,6 +155,14 @@ router.post('/', async (req, res) => {
                 return dist;
             };
             const samples = [];
+            // Fixed seed shapes to always evaluate (e.g. p=0: the bare loop through the
+            // user's points, with no bows — usually the smoothest option).
+            for (const s of seeds) {
+                if (calls.n >= MAX_ROUTING_CALLS) break;
+                calls.n++;
+                const d = add(await buildAt(s));
+                if (d != null) samples.push({ p: s, d });
+            }
             const N = 6;
             for (let i = 0; i < N && calls.n < MAX_ROUTING_CALLS; i++) {
                 const p = pMin * Math.pow(pMax / pMin, i / (N - 1));
@@ -184,7 +192,7 @@ router.post('/', async (req, res) => {
             const inBand = cands.filter((c) => c.err <= band);
             const pool = inBand.length ? inBand : cands;
             pool.sort(inBand.length ? (x, y) => x.rev - y.rev || x.err - y.err : (x, y) => x.err - y.err);
-            return { route: pool[0].route, err: pool[0].err };
+            return { route: pool[0].route, err: pool[0].err, inserted: pool[0].route._inserted ?? 0 };
         };
 
         const calls = { n: 0 };
@@ -310,8 +318,16 @@ router.post('/', async (req, res) => {
             // fine-grained bow instead of a coarse one the router jogs across; short
             // legs stay simple. Headings keep every point spur-free.
             const bowCount = (lenM) => Math.max(2, Math.min(6, Math.round(lenM / 4000)));
-            const totalBowPts = legs.reduce((s, l) => s + bowCount(l.lenM), 0);
             const buildAt = async (bulge) => {
+                // The bare loop through the user's points (no bows). Points are marked
+                // `through`, so the router can't U-turn at them, and — being far apart —
+                // it follows natural roads between them without a comb of spurs. This is
+                // the smoothest option and the true floor on distance.
+                if (bulge < 50) {
+                    const rt = await routeVia(seq);
+                    if (rt) rt._inserted = 0;
+                    return rt;
+                }
                 const coords = [seq[0]];
                 for (const leg of legs) {
                     const perp = (leg.bearing + sign + 360) % 360;
@@ -324,12 +340,16 @@ router.post('/', async (req, res) => {
                     }
                     coords.push(leg.B);
                 }
-                return routeVia(coords);
+                const rt = await routeVia(coords);
+                if (rt) rt._inserted = coords.length - seq.length;
+                return rt;
             };
-            const { route: swept, err } = await sweep(buildAt, bMin, bMax, calls);
+            // Seed the search with the bare loop (bulge 0) so the smoothest, tightest
+            // option is always a candidate — then sweep larger bulges to reach the target.
+            const { route: swept, err, inserted } = await sweep(buildAt, bMin, bMax, calls, [0]);
             if (swept) {
                 route = swept;
-                insertedCount = totalBowPts;
+                insertedCount = inserted;
                 if (err > band) {
                     const gotKm = Math.round(route.distanceMeters / 1000);
                     const tgtKm = Math.round(targetM / 1000);

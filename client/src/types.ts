@@ -114,6 +114,8 @@ export interface PlanResponse {
         avgVisitFreq?: number;
     };
     warnings: string[];
+    /** Optional diagnostics (present when the request asked for debug). */
+    debug?: Record<string, unknown>;
 }
 
 /** A route the user saved on the server, scoped to their Strava account. */
