@@ -7,6 +7,7 @@ import {
     ringLoopPoints,
     bestArcBearing,
     countSharpReversals,
+    detourCount,
 } from '../server/utils/planner.js';
 
 describe('haversineMeters', () => {
@@ -115,5 +116,43 @@ describe('countSharpReversals (spur diagnostic)', () => {
     it('returns 0 for degenerate input', () => {
         expect(countSharpReversals([[4.5, 52]])).toBe(0);
         expect(countSharpReversals([])).toBe(0);
+    });
+});
+
+describe('detourCount (out-and-back needles + rectangular combs)', () => {
+    // Build a densified polyline from a few [lng,lat] corners.
+    const densify = (corners, per = 40) => {
+        const out = [];
+        for (let k = 1; k < corners.length; k++) {
+            const a = corners[k - 1];
+            const b = corners[k];
+            for (let s = 0; s < per; s++) out.push([a[0] + ((b[0] - a[0]) * s) / per, a[1] + ((b[1] - a[1]) * s) / per]);
+        }
+        out.push(corners[corners.length - 1]);
+        return out;
+    };
+
+    it('is 0 for a straight line and a clean wide loop', () => {
+        const line = densify([[4.5, 52.0], [4.7, 52.05]]);
+        expect(detourCount(line)).toBe(0);
+        const circle = [];
+        for (let i = 0; i <= 360; i++) {
+            const a = (i * Math.PI) / 180;
+            circle.push([5.0 + (0.12 * Math.cos(a)) / Math.cos((51.95 * Math.PI) / 180), 51.95 + 0.12 * Math.sin(a)]);
+        }
+        expect(detourCount(circle)).toBe(0);
+    });
+
+    it('catches a rectangular comb (90° corners that the reversal test misses)', () => {
+        // Up, right, down, back to the start of the rectangle, then continue.
+        const rect = densify([[5.0, 51.9], [5.0, 51.907], [5.009, 51.907], [5.009, 51.9], [5.0, 51.9], [5.0, 51.893]]);
+        expect(detourCount(rect)).toBeGreaterThanOrEqual(1);
+        // The reversal-angle test does NOT see it (corners are ~90°).
+        expect(countSharpReversals(rect)).toBe(0);
+    });
+
+    it('catches an out-and-back needle', () => {
+        const needle = densify([[5.0, 51.9], [5.004, 51.905], [5.0, 51.9], [5.0, 51.89]]);
+        expect(detourCount(needle)).toBeGreaterThanOrEqual(1);
     });
 });
