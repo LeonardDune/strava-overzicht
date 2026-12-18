@@ -6,7 +6,21 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 import { get, set, del } from 'idb-keyval';
 import 'leaflet/dist/leaflet.css';
 import './styles.css';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App';
+
+// Service worker: after a deploy the new version installs, takes over and the
+// page reloads itself. Also look for a new version whenever the app comes back
+// to the foreground (an installed app can stay open for days).
+registerSW({
+    immediate: true,
+    onRegisteredSW(_url, registration) {
+        if (!registration) return;
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') registration.update().catch(() => {});
+        });
+    },
+});
 
 // Keep fetched data around long enough to survive a reload and serve the app
 // offline. gcTime must be >= the persister maxAge or queries get dropped before
