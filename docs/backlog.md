@@ -389,8 +389,8 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 
 ### 💬 EPIC 19 — Dialogen & opslaan  `NIEUW`
 **Doel:** geen browser-pop-ups meer, en een geplande route bewaren zonder van tab te wisselen.
-- ❌ F19.1 — `window.prompt`/`confirm`/`alert` vervangen: hernoemen direct in de lijst, verwijderen met een melding "Ongedaan maken", foutmeldingen in de app zelf.
-- ❌ F19.2 — **Opslaan met één tik** vanuit het planresultaat, met een automatische naam (achteraf te wijzigen).
+- ✅ F19.1 — `window.prompt`/`confirm`/`alert` vervangen: hernoemen direct in de lijst (Enter/Escape), verwijderen met een melding "Ongedaan maken" (6 s; bij het sluiten van de pagina gaat het verwijderen door), meldingen in de app zelf (`components/Toast.tsx`). *(feat/dialogen-opslaan)*
+- ✅ F19.2 — **Opslaan met één tik**: knop *Bewaar* naast GPX in het planresultaat, automatische naam ("Racefiets 42,5 km rondrit · 18 dec", `lib/routeName.ts`), melding met *Hernoem*. Dezelfde planning wordt niet twee keer bewaard. *(feat/dialogen-opslaan)*
 - ❌ F19.3 — Streefafstand: snelkeuzes (25/50/75/100 km) en een getalveld naast de slider.
 - ❌ F19.4 — Voortgang tonen en annuleren tijdens het plannen (de planner doet tientallen routing-calls).
 - ❌ F19.5 — Punten tonen als adres in plaats van coördinaten; herordenen door te slepen.

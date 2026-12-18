@@ -1274,3 +1274,74 @@ body {
     border: 3px solid #fff;
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
 }
+
+/* --- Toast (F19.1): short message with an optional action, above the sheet --- */
+.app-toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+    transform: translateX(-50%);
+    z-index: 2100;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(92vw, 460px);
+    padding: 10px 10px 10px 14px;
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 13.5px;
+    animation: app-toast-in 160ms ease-out;
+}
+.app-toast-message {
+    flex: 1;
+    min-width: 0;
+}
+.app-toast-action {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    font-weight: 700;
+    cursor: pointer;
+    padding: 4px 6px;
+    white-space: nowrap;
+}
+.app-toast-close {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    padding: 4px;
+}
+@keyframes app-toast-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 8px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-toast {
+        animation: none;
+    }
+}
+
+/* --- Inline rename in the Bewaard list (F19.1) --- */
+.saved-rename {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+.saved-rename-input {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 13.5px;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--accent);
+    background: var(--glass-bg);
+    color: var(--text);
+}
