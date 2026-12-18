@@ -16,6 +16,7 @@ export interface PlannerMapProps {
     onAddPoint: (p: LatLng) => void;
     onUpdatePoint: (id: string, p: LatLng) => void;
     routeGeometry: { coordinates: [number, number][] } | null;
+    hoverPoint: LatLng | null;
     showSquadrats: boolean;
     visited14: Set<string> | null;
     visited17: Set<string> | null;
@@ -114,6 +115,7 @@ export default function MapView({
                     onAddPoint={planner.onAddPoint}
                     onUpdatePoint={planner.onUpdatePoint}
                     routeGeometry={planner.routeGeometry}
+                    hoverPoint={planner.hoverPoint}
                 />
             </MapContainer>
         </div>

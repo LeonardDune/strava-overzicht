@@ -2,7 +2,8 @@ import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
     Route, Grid3x3, RotateCcw, Compass, Sparkles,
 } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse } from '../types';
+import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse, ElevationPoint, ElevationResponse } from '../types';
+import ElevationProfile from './ElevationProfile';
 import { TARGET_KM_MAX, TARGET_KM_MIN, type PlannerOptions } from '../lib/plannerOptions';
 
 interface Props {
@@ -29,6 +30,9 @@ interface Props {
     onGrowSquare: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     showMaxSquare: boolean;
     onToggleMaxSquare: (on: boolean) => void;
+    /** Elevation profile of the route on the map (planned or opened). */
+    elevation: { data: ElevationResponse | undefined; isLoading: boolean; error: string | null };
+    onHoverProfile: (p: ElevationPoint | null) => void;
 }
 
 const MODES: { key: PlannerMode; label: string }[] = [
@@ -86,7 +90,10 @@ export default function Planner({
     onGrowSquare,
     showMaxSquare,
     onToggleMaxSquare,
+    elevation,
+    onHoverProfile,
 }: Props) {
+    const profile = <ElevationProfile {...elevation} onHover={onHoverProfile} />;
     const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = options;
     const usesTarget = squadrats || preferNewRoads;
 
@@ -316,6 +323,7 @@ export default function Planner({
                                 </div>
                             )}
                         </div>
+                        {profile}
                         {result.stats.engine && (
                             <p className="planner-hint planner-engine">
                                 Routing via {result.stats.engine === 'valhalla' ? 'Valhalla' : result.stats.engine === 'ors' ? 'OpenRouteService' : result.stats.engine}
@@ -353,6 +361,7 @@ export default function Planner({
                                 <span>nieuwe squadrats</span>
                             </div>
                         </div>
+                        {profile}
                         <div className="route-actions">
                             <button className="secondary-btn" onClick={onDownloadGpx}>
                                 <Download size={15} /> GPX

@@ -9,6 +9,8 @@ import type {
     SavedRoute,
     SaveRouteRequest,
     MaxSquareResponse,
+    ElevationResponse,
+    RouteGeometry,
 } from '../types';
 
 async function getJson<T>(url: string): Promise<T> {
@@ -85,6 +87,11 @@ export async function postPlan(req: PlanRequest): Promise<PlanResponse> {
         throw new Error(body.error || `Routeplanning mislukt (${res.status}).`);
     }
     return res.json() as Promise<PlanResponse>;
+}
+
+/** Elevation profile for a route geometry (planned or saved). */
+export async function fetchElevation(geometry: RouteGeometry): Promise<ElevationResponse> {
+    return sendJson<ElevationResponse>('/api/plan/elevation', 'POST', { coordinates: geometry.coordinates });
 }
 
 async function sendJson<T>(url: string, method: string, body?: unknown): Promise<T> {

@@ -1132,3 +1132,49 @@ body {
         transform: none;
     }
 }
+
+/* --- Hoogteprofiel (F17.2) --- */
+.elevation {
+    margin: 10px 0 4px;
+}
+.elevation-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+.elevation-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.elevation-totals {
+    display: inline-flex;
+    gap: 12px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.elevation-totals span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+.elevation-chart {
+    position: relative;
+    height: 120px;
+}
+.elevation-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.elevation-hover {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ff2d95;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
