@@ -1852,16 +1852,3 @@ body {
 .switch-row.disabled {
     opacity: 0.6;
 }
-
-/* Heatmap-stijl kiezen (onder de Heatmap-schakelaar) */
-.heatmap-styles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 4px 8px 10px 52px;
-}
-
-/* Stijl "Grijze kaart": ondergrond grijs zodat de heatmap de enige kleur is */
-.heatmap-grey-base .leaflet-tile-pane {
-    filter: grayscale(1) contrast(0.95) brightness(1.04);
-}
