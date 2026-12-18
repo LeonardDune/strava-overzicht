@@ -1133,6 +1133,102 @@ body {
     }
 }
 
+/* --- Zoekbalk (F17.1) --- */
+.place-search {
+    position: relative;
+    margin-bottom: 10px;
+}
+.place-search-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+}
+.place-search-field:focus-within {
+    border-color: var(--accent);
+}
+.place-search-field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    padding: 9px 0;
+    outline: none;
+}
+.place-search-field input::-webkit-search-cancel-button {
+    display: none;
+}
+.place-search-icon,
+.place-search-status {
+    color: var(--muted);
+    flex: none;
+}
+.place-search-list {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--chip-border);
+    box-shadow: var(--glass-shadow);
+    max-height: 300px;
+    overflow-y: auto;
+}
+.place-search-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.place-search-item.active {
+    background: var(--hover);
+}
+.place-search-item-icon {
+    color: var(--accent);
+    flex: none;
+    margin-top: 2px;
+}
+.place-search-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 13.5px;
+}
+.place-search-text b {
+    font-weight: 600;
+}
+.place-search-text span {
+    color: var(--muted);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.place-search-empty {
+    padding: 8px;
+    color: var(--muted);
+    font-size: 13px;
+}
+.wp-item-coord {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
 /* --- Hoogteprofiel (F17.2) --- */
 .elevation {
     margin: 10px 0 4px;

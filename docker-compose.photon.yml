@@ -1,0 +1,55 @@
+# Self-hosted Photon geocoder for the planner search bar (EPIC 17 F17.1).
+#
+# Run as a SEPARATE resource next to the app, like docker-compose.valhalla.yml
+# (second Coolify "Docker Compose" resource, or
+# `docker compose -f docker-compose.photon.yml up`).
+#
+# STABLE HOSTNAME: point the app at PHOTON_URL=http://photon:2322. `photon` is the
+# service name and a fixed alias on the `coolify` network; enable "Connect To
+# Predefined Network" on BOTH the app and this resource (same as Valhalla).
+#
+# REGION IS REQUIRED IN PRACTICE: without it the image downloads the WORLDWIDE
+# index (`planet`, ~60 GB compressed, far more unpacked). On a normal VPS the
+# disk-space check then fails and the container exits right away. `netherlands`
+# (alias `nl`) is one of the few regions with a prebuilt index; for other
+# countries see https://github.com/rtuszik/photon-docker#available-regions.
+# (Older versions of this image used COUNTRY_CODE; current versions ignore it.)
+#
+# The index lives in /photon/data (older versions: /photon/photon_data). First
+# boot downloads + unpacks it; that takes a while — the healthcheck below gives
+# it 30 minutes before Coolify counts failures.
+#
+# LOCAL (outside Coolify): run `docker network create coolify` first, or delete
+# the two `networks:` blocks.
+
+services:
+  photon:
+    image: rtuszik/photon-docker:latest
+    environment:
+      - REGION=netherlands
+      # SEQUENTIAL: replace the index in place on update. PARALLEL would need
+      # twice the disk space during an update.
+      - UPDATE_STRATEGY=SEQUENTIAL
+      - UPDATE_INTERVAL=720h       # monthly is plenty for addresses/places
+    volumes:
+      - photon_data:/photon/data
+    ports:
+      - "2322:2322"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:2322/api?q=utrecht&limit=1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30m
+    networks:
+      coolify:
+        aliases:
+          - photon
+
+volumes:
+  photon_data:
+
+networks:
+  coolify:
+    external: true

@@ -360,7 +360,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 ### 🧭 EPIC 17 — Planner-UX (table-stakes)  `NIEUW`
 **Doel:** de planner op één lijn met Komoot laten voelen. Onderscheidt niet, maar de afwezigheid voelt amateuristisch.
 **Branch:** `epic/planner-ux` (features op `feat/planner-*`, PR's naar de epic).
-- ❌ F17.1 — **Zoekbalk/geocoding** voor start/waypoints (nu alleen kaartklik). Grootste "voelt-onaf"-gat. Gekozen (18-12-2026): geocoder-laag zoals de routing, zelf-gehoste Photon (`PHOTON_URL`) met ORS-geocoding als fallback (roadmap-stap 3).
+- 🟡 F17.1 — **Zoekbalk/geocoding** voor start/waypoints (roadmap-stap 3). Gekozen (18-12-2026): geocoder-laag zoals de routing, zelf-gehoste Photon (`PHOTON_URL`, `docker-compose.photon.yml`, NL-index) met ORS-geocoding als fallback. `GET /api/geocode` (10 min cache, bias naar kaartmidden); zoekveld in de planner voegt de plek toe als volgend punt, toont de naam in de puntenlijst en zoomt de kaart erheen. Open: Photon-resource in Coolify neerzetten; zoeken om een bestaand punt te vervangen. PR #65 naar `epic/planner-ux`.
 - 🟡 F17.2 — **Hoogteprofiel** van de route (roadmap-stap 3). `POST /api/plan/elevation` haalt hoogtes via Valhalla `/height` (fallback ORS `/elevation/line`), downsamplet naar ≤500 punten en telt stijgen/dalen met 3 m hysterese. Planner toont grafiek + ↑/↓ m voor geplande én geopende routes; hover markeert de plek op de kaart. Open: hoogtes in de GPX-export. PR #64 naar `epic/planner-ux`.
 - ❌ F17.3 — **Ondergrond & wegtype** op de routelijn (verhard/onverhard, fietspad vs weg) uit Valhalla-edge-attributen.
 - ❌ F17.4 — **Route slepen** om te herschikken (Komoot-stijl).

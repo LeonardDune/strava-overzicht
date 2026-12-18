@@ -2,7 +2,8 @@ import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
     Route, Grid3x3, RotateCcw, Compass, Sparkles,
 } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse, ElevationPoint, ElevationResponse } from '../types';
+import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse, GeocodeResult, ElevationPoint, ElevationResponse } from '../types';
+import PlaceSearch from './PlaceSearch';
 import ElevationProfile from './ElevationProfile';
 import { TARGET_KM_MAX, TARGET_KM_MIN, type PlannerOptions } from '../lib/plannerOptions';
 
@@ -14,6 +15,9 @@ interface Props {
     gps: LatLng | null;
     home: LatLng | null;
     onAddPoint: (p: LatLng) => void;
+    /** Search bar (F17.1): a picked place becomes the next point. */
+    onSearchSelect: (r: GeocodeResult) => void;
+    getSearchBias: () => LatLng | null;
     onSetHomeToCurrent: () => void;
     onSetHomeToMapCenter: () => void;
     onClearHome: () => void;
@@ -74,6 +78,8 @@ export default function Planner({
     gps,
     home,
     onAddPoint,
+    onSearchSelect,
+    getSearchBias,
     onSetHomeToCurrent,
     onSetHomeToMapCenter,
     onClearHome,
@@ -118,6 +124,11 @@ export default function Planner({
                         </button>
                     )}
                 </div>
+                <PlaceSearch
+                    placeholder={points.length === 0 ? 'Zoek een startpunt…' : 'Zoek een volgend punt…'}
+                    getBias={getSearchBias}
+                    onSelect={onSearchSelect}
+                />
                 {(gps || home) && (
                     <div className="quick-add">
                         {gps && (
@@ -134,7 +145,7 @@ export default function Planner({
                 )}
                 {points.length === 0 && (
                     <p className="planner-hint">
-                        Klik op de kaart om punten toe te voegen{gps || home ? ', of gebruik een snelknop hierboven' : ''}.
+                        Zoek een plek of klik op de kaart om punten toe te voegen{gps || home ? '; de snelknoppen werken ook' : ''}.
                     </p>
                 )}
                 <ol className="wp-list">
@@ -142,8 +153,8 @@ export default function Planner({
                         <li key={p.id} className="wp-item">
                             <MapPin size={14} className="wp-item-icon" />
                             <span className="wp-item-label">{pointLabel(i, points.length)}</span>
-                            <span className="wp-item-coord">
-                                {p.lat.toFixed(3)}, {p.lng.toFixed(3)}
+                            <span className="wp-item-coord" title={p.name ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : undefined}>
+                                {p.name ?? `${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}`}
                             </span>
                             <button
                                 className="wp-btn"

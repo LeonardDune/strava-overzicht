@@ -85,6 +85,15 @@ export interface LatLng {
 /** A planner waypoint with a stable id for reorder/drag in the UI. */
 export interface Waypoint extends LatLng {
     id: string;
+    /** Place name when the point came from the search bar (F17.1). */
+    name?: string;
+}
+
+/** One search-bar hit from GET /api/geocode (F17.1). */
+export interface GeocodeResult extends LatLng {
+    label: string;
+    sublabel: string;
+    kind: string | null;
 }
 
 export interface PlanRequest {
