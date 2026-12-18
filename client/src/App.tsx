@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed, Bookmark } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
-import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions } from './hooks';
+import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
 import {
     logout as apiLogout,
     postPlan,
@@ -49,6 +49,8 @@ export default function App() {
     const authed = me?.authenticated ?? false;
 
     const { data: activities = [], isLoading, isError, isFetching, dataUpdatedAt } = useActivities(authed);
+    // Fetched after the activities, so the sync has started the track fetching first.
+    const { data: detailProgress } = useDetailProgress(authed && dataUpdatedAt > 0);
     const online = useOnlineStatus();
 
     const [activeType, setActiveType] = useState('All');
@@ -392,6 +394,7 @@ export default function App() {
                 online={online}
                 syncing={isFetching}
                 lastSynced={dataUpdatedAt || undefined}
+                detail={detailProgress}
             />
 
             {gps && (

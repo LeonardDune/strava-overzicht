@@ -50,6 +50,14 @@ export interface StatsResponse {
     comparePreviousYear?: string[];
 }
 
+/** Progress of the full GPS tracks behind accurate tiles (F4.1.7). */
+export interface DetailProgress {
+    /** Activities with a GPS route. */
+    total: number;
+    /** Of those, how many have been looked up (track stored, or none on Strava). */
+    done: number;
+}
+
 export interface TilesResponse {
     zoom: number;
     count: number;
