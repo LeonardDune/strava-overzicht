@@ -42,31 +42,56 @@ function geoDistance(latlng1, latlng2) {
  * @returns {Array<Array<number>>} - List of identified frequent points [lat, lng].
  */
 async function identifyFrequentPoints(activities, threshold = 5, radius = 300, fs, cacheFilePath) {
-    const pointMap = new Map();
+    // Count start/end points per ~110 m grid cell.
+    const cellCounts = new Map();
+    const addPoint = (latlng) => {
+        if (!latlng || latlng.length !== 2) return;
+        const key = roundCoords(latlng, 3);
+        cellCounts.set(key, (cellCounts.get(key) || 0) + 1);
+    };
     activities.forEach(act => {
-        if (act.start_latlng && act.start_latlng.length === 2) {
-            const roundedKey = roundCoords(act.start_latlng, 3);
-            pointMap.set(roundedKey, (pointMap.get(roundedKey) || 0) + 1);
-        }
-        if (act.end_latlng && act.end_latlng.length === 2) {
-            const roundedKey = roundCoords(act.end_latlng, 3);
-            pointMap.set(roundedKey, (pointMap.get(roundedKey) || 0) + 1);
-        }
+        addPoint(act.start_latlng);
+        addPoint(act.end_latlng);
     });
 
-    let identifiedPoints = [];
-    for (const [key, count] of pointMap.entries()) {
-        if (count >= threshold) {
-            const [lat, lng] = key.split(',').map(Number);
-            identifiedPoints.push([lat, lng]);
+    // Merge cells within `radius` of each other into one place. Without this a
+    // single place (home, work) whose GPS starts fall on both sides of a grid
+    // line is split over several cells, each under the threshold, and is never
+    // recognised. Busiest cells seed the clusters.
+    const cells = Array.from(cellCounts.entries())
+        .map(([key, count]) => ({ latlng: key.split(',').map(Number), count }))
+        .sort((a, b) => b.count - a.count);
+    const clusters = [];
+    for (const cell of cells) {
+        const cluster = clusters.find(c => geoDistance(c.seed, cell.latlng) <= radius);
+        if (cluster) {
+            cluster.latSum += cell.latlng[0] * cell.count;
+            cluster.lngSum += cell.latlng[1] * cell.count;
+            cluster.count += cell.count;
+        } else {
+            clusters.push({
+                seed: cell.latlng,
+                latSum: cell.latlng[0] * cell.count,
+                lngSum: cell.latlng[1] * cell.count,
+                count: cell.count,
+            });
         }
     }
 
-    try {
-        await fs.writeFile(cacheFilePath, JSON.stringify(identifiedPoints, null, 2));
-        console.log(`Identified and cached ${identifiedPoints.length} frequent points.`);
-    } catch (e) {
-        console.error('Error caching frequent points:', e);
+    const identifiedPoints = clusters
+        .filter(c => c.count >= threshold)
+        .map(c => [
+            Number((c.latSum / c.count).toFixed(5)),
+            Number((c.lngSum / c.count).toFixed(5)),
+        ]);
+
+    if (fs && cacheFilePath) {
+        try {
+            await fs.writeFile(cacheFilePath, JSON.stringify(identifiedPoints, null, 2));
+            console.log(`Identified and cached ${identifiedPoints.length} frequent points.`);
+        } catch (e) {
+            console.error('Error caching frequent points:', e);
+        }
     }
 
     return identifiedPoints;
@@ -97,36 +122,92 @@ function markHomeBasedCircularActivities(activities, frequentPoints, homeRadius 
 }
 
 /**
+ * Local wall-clock time of an activity's start, as a Date whose UTC fields
+ * hold the local values (read them with getUTCHours/getUTCDay).
+ *
+ * Strava's `start_date` is UTC; `start_date_local` is the local time written
+ * with a misleading `Z` suffix. Reading `start_date` with getHours() gives the
+ * server's time zone (UTC in the container), so in the Netherlands every
+ * morning ride shifted one or two hours and rides around the window edges
+ * were misclassified.
+ * @param {Object} act - Strava activity.
+ * @returns {Date|null}
+ */
+function localStartTime(act) {
+    if (act.start_date_local) {
+        const d = new Date(act.start_date_local);
+        if (!Number.isNaN(d.getTime())) return d;
+    }
+    if (act.start_date) {
+        const d = new Date(act.start_date);
+        if (Number.isNaN(d.getTime())) return null;
+        const offsetSec = Number.isFinite(act.utc_offset) ? act.utc_offset : 0;
+        return new Date(d.getTime() + offsetSec * 1000);
+    }
+    return null;
+}
+
+/**
+ * Whether a local start time falls in a commute window: Monday to Friday,
+ * starting between 05:00 and 10:59 or between 16:00 and 20:59 local time.
+ * @param {Date} local - From localStartTime().
+ * @returns {boolean}
+ */
+function isCommuteTime(local) {
+    const day = local.getUTCDay(); // 0 = Sunday … 6 = Saturday
+    const hour = local.getUTCHours();
+    const isWeekday = day >= 1 && day <= 5;
+    const isMorning = hour >= 5 && hour <= 10;
+    const isEvening = hour >= 16 && hour <= 20;
+    return isWeekday && (isMorning || isEvening);
+}
+
+/**
  * Marks activities that are likely commute activities.
+ *
+ * An activity the athlete marked as commute on Strava (`commute: true`) always
+ * counts. Otherwise it counts when it is not a home-based circular ride, starts
+ * and ends at two different frequent points at least `minDistance` apart, and
+ * starts in a commute window in the activity's own local time.
  * @param {Array<Object>} activities - List of activities.
  * @param {Array<Array<number>>} frequentPoints - List of identified frequent points.
  * @param {number} pointRadius - Radius in meters to check against frequent points.
  * @param {number} minDistance - Minimum distance for a non-circular commute.
  * @param {Function} geoDistanceFunc - Function to calculate geographical distance.
  */
-function markCommuteActivities(activities, frequentPoints, pointRadius = 500, minDistance = 2000, geoDistanceFunc) {
-    activities.forEach(act => {
-        act.is_commute = false; // Default to false
-        if (act.is_home_based_circular) return; // Skip if already marked as home-based circular
-
-        if (act.start_latlng && act.end_latlng && act.start_latlng.length === 2 && act.end_latlng.length === 2) {
-            const isStartFrequent = frequentPoints.some(point => geoDistanceFunc(act.start_latlng, point) < pointRadius);
-            const isEndFrequent = frequentPoints.some(point => geoDistanceFunc(act.end_latlng, point) < pointRadius);
-            const isLinear = geoDistanceFunc(act.start_latlng, act.end_latlng) >= minDistance; // Not circular
-
-            if (isStartFrequent && isEndFrequent && isLinear) {
-                const startDate = new Date(act.start_date);
-                const hour = startDate.getHours();
-                const day = startDate.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-
-                const isWeekday = day >= 1 && day <= 5; // Monday to Friday
-                const isMorningCommute = hour >= 5 && hour <= 10; // 5 AM to 10 AM
-                const isEveningCommute = hour >= 16 && hour <= 20; // 4 PM to 8 PM
-
-                if (isWeekday && (isMorningCommute || isEveningCommute)) {
-                    act.is_commute = true;
-                }
+function markCommuteActivities(activities, frequentPoints, pointRadius = 500, minDistance = 2000, geoDistanceFunc = geoDistance) {
+    const nearestPointIndex = (latlng) => {
+        let best = -1;
+        let bestDist = Infinity;
+        frequentPoints.forEach((point, i) => {
+            const d = geoDistanceFunc(latlng, point);
+            if (d < pointRadius && d < bestDist) {
+                best = i;
+                bestDist = d;
             }
+        });
+        return best;
+    };
+
+    activities.forEach(act => {
+        act.is_commute = false;
+
+        if (act.commute === true) {
+            act.is_commute = true;
+            return;
+        }
+        if (act.is_home_based_circular) return;
+
+        if (!act.start_latlng || !act.end_latlng || act.start_latlng.length !== 2 || act.end_latlng.length !== 2) return;
+
+        const startPoint = nearestPointIndex(act.start_latlng);
+        const endPoint = nearestPointIndex(act.end_latlng);
+        if (startPoint === -1 || endPoint === -1 || startPoint === endPoint) return;
+        if (geoDistanceFunc(act.start_latlng, act.end_latlng) < minDistance) return;
+
+        const local = localStartTime(act);
+        if (local && isCommuteTime(local)) {
+            act.is_commute = true;
         }
     });
 }
@@ -213,5 +294,7 @@ module.exports = {
     identifyFrequentPoints,
     markHomeBasedCircularActivities,
     markCommuteActivities,
+    localStartTime,
+    isCommuteTime,
     chainActivities
 };
