@@ -163,7 +163,7 @@ Dient vooral het bekijken van kaart/historie; de planner blijft online.
 
 - ✅ **P5.1** Service worker via `vite-plugin-pwa`/Workbox: app-shell geprecached, basemap-tiles (OSM + CARTO) stale-while-revalidate met cap (500 tiles / 30 dagen). Manifest + PNG/maskable-iconen → installeerbaar.
 - ✅ **P5.2** Query-cache (activiteiten, atleet, tegels, stats) persistent in IndexedDB; "laatst gesynct"-/offline-indicator in de app-bar; kaart en historie offline bruikbaar.
-- 🟡 **P5.6** *Fix:* nieuwe versies kwamen niet aan. De nieuwe service worker bleef in "wachten" hangen zolang er een tabblad van de app openstond (geen `skipWaiting`/`clientsClaim`), dus de oude, gecachete bundel bleef draaien na elke deploy (o.a. PR #73 leek daardoor niet live). Nu neemt een nieuwe versie direct over en herlaadt de pagina zichzelf; bij terugkeer naar de app wordt op updates gecontroleerd. *(fix/pwa-update, PR #84)*
+- ✅ **P5.6** *Fix:* nieuwe versies kwamen niet aan. De nieuwe service worker bleef in "wachten" hangen zolang er een tabblad van de app openstond (geen `skipWaiting`/`clientsClaim`), dus de oude, gecachete bundel bleef draaien na elke deploy (o.a. PR #73 leek daardoor niet live). Nu neemt een nieuwe versie direct over en herlaadt de pagina zichzelf; bij terugkeer naar de app wordt op updates gecontroleerd. *(fix/pwa-update, PR #84)*
 - ❌ **P5.3** Background Sync voor nieuwe activiteiten.
 - ✅ **P5.4** Web Share API (deel route via `navigator.share` met GPX → EPIC 14).
 - ❌ **P5.5** Push-notificaties (sluit aan op EPIC 6: "X jaar geleden", jubilea).
