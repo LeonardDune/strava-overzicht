@@ -11,6 +11,8 @@ import type {
     MaxSquareResponse,
     GeocodeResult,
     LatLng,
+    ElevationResponse,
+    RouteGeometry,
 } from '../types';
 
 async function getJson<T>(url: string): Promise<T> {
@@ -103,6 +105,11 @@ export async function fetchGeocode(q: string, near: LatLng | null, signal?: Abor
     }
     const { results } = (await res.json()) as { results: GeocodeResult[] };
     return results;
+}
+
+/** Elevation profile for a route geometry (planned or saved). */
+export async function fetchElevation(geometry: RouteGeometry): Promise<ElevationResponse> {
+    return sendJson<ElevationResponse>('/api/plan/elevation', 'POST', { coordinates: geometry.coordinates });
 }
 
 async function sendJson<T>(url: string, method: string, body?: unknown): Promise<T> {

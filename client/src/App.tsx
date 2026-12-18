@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed, Bookmark } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
@@ -10,12 +10,13 @@ import {
     saveRoute as apiSaveRoute,
     renameSavedRoute,
     deleteSavedRoute,
+    fetchElevation,
 } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
 import { orderTour, weaveTiles } from './lib/tour';
 import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
-import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult } from './types';
+import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
@@ -153,6 +154,24 @@ export default function App() {
     const displayGeometry: RouteGeometry | null =
         planMutation.data?.route?.geometry ?? openedRoute?.geometry ?? null;
     const displayName = openedRoute?.name ?? 'Squadrats route';
+
+    // Elevation profile of whatever route is on the map (F17.2). Keyed on a
+    // cheap fingerprint of the geometry rather than the whole coordinate array.
+    const geomKey = displayGeometry
+        ? (() => {
+              const c = displayGeometry.coordinates;
+              return [c.length, c[0], c[c.length >> 1], c[c.length - 1]];
+          })()
+        : null;
+    const elevationQ = useQuery({
+        queryKey: ['elevation', geomKey],
+        queryFn: () => fetchElevation(displayGeometry as RouteGeometry),
+        enabled: authed && plannerActive && !!displayGeometry,
+        staleTime: Infinity,
+        retry: false,
+    });
+    const [profileHover, setProfileHover] = useState<ElevationPoint | null>(null);
+    const handleProfileHover = useCallback((p: ElevationPoint | null) => setProfileHover(p), []);
 
     const filtered = useMemo(() => {
         return activities.filter((a) => {
@@ -349,6 +368,7 @@ export default function App() {
                     onAddPoint: addPoint,
                     onUpdatePoint: updatePoint,
                     routeGeometry: displayGeometry,
+                    hoverPoint: plannerActive && displayGeometry ? profileHover : null,
                     showSquadrats,
                     visited14,
                     visited17,
@@ -466,6 +486,12 @@ export default function App() {
                         onGrowSquare={handleGrowSquare}
                         showMaxSquare={showMaxSquare}
                         onToggleMaxSquare={setShowMaxSquare}
+                        elevation={{
+                            data: elevationQ.data,
+                            isLoading: elevationQ.isLoading,
+                            error: elevationQ.error ? (elevationQ.error as Error).message : null,
+                        }}
+                        onHoverProfile={handleProfileHover}
                     />
                 )}
             </Panel>

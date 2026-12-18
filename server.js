@@ -34,7 +34,9 @@ const REDIRECT_URI = process.env.REDIRECT_URI || `http://localhost:${port}/redir
 const SID_COOKIE = 'sid';
 
 app.use(cookieParser());
-app.use(express.json());
+// Route geometries (saved routes, elevation profiles) can run to thousands of
+// coordinates — more than express's 100 kB default.
+app.use(express.json({ limit: '2mb' }));
 
 // Health check for Coolify / load balancers.
 app.get('/healthz', (req, res) => res.json({ ok: true }));

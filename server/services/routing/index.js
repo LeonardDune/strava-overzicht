@@ -109,6 +109,31 @@ function getIsochrone(center, rangeMeters, mode) {
     return withFallback((engine) => engine.getIsochrone(center, rangeMeters, mode));
 }
 
+/**
+ * Terrain height per coordinate. Same engine preference + transport-error
+ * fallback as routing; an elevation answer has no "known routing error", so
+ * any failure on the primary moves on to the next configured engine.
+ * @param {Array<[number, number]>} coordinates - [lng, lat]
+ * @returns {Promise<{heights: Array<number|null>, engine: string}>}
+ */
+async function getElevation(coordinates) {
+    const engines = activeEngines().filter((e) => typeof e.getElevation === 'function');
+    if (engines.length === 0) throw new Error('No elevation-capable engine is configured.');
+    let lastErr;
+    for (let i = 0; i < engines.length; i++) {
+        try {
+            const heights = await engines[i].getElevation(coordinates);
+            return { heights, engine: engines[i].id };
+        } catch (err) {
+            lastErr = err;
+            if (i < engines.length - 1) {
+                console.warn(`[routing] elevation via '${engines[i].id}' failed (${err.message}); trying '${engines[i + 1].id}'.`);
+            }
+        }
+    }
+    throw lastErr;
+}
+
 /** True if any engine recognises the error as a "point not routable" case. */
 function isPointNotFound(err) {
     return Object.values(ENGINES).some((e) => e.isPointNotFound(err));
@@ -140,6 +165,7 @@ module.exports = {
     locate,
     getMatrix,
     getIsochrone,
+    getElevation,
     isPointNotFound,
     routingErrorMessage,
     engineInfo,

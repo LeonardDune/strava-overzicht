@@ -154,3 +154,17 @@ export interface SaveRouteRequest {
     waypoints: LatLng[];
     geometry: RouteGeometry;
 }
+
+/** One sample of a route's elevation profile (EPIC 17 F17.2). */
+export interface ElevationPoint extends LatLng {
+    /** Distance from the start, metres. */
+    d: number;
+    /** Terrain height, metres. */
+    h: number;
+}
+
+export interface ElevationResponse {
+    points: ElevationPoint[];
+    stats: { ascentM: number; descentM: number; minM: number | null; maxM: number | null };
+    engine: string;
+}
