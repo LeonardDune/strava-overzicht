@@ -64,6 +64,7 @@ CI op.
 | `GEOCODER` | `auto` | `auto`/`photon`/`ors` — zoekbalk-engine (zie [Zoekbalk](#zoekbalk-geocoding-photon--ors)) |
 | `PHOTON_URL` | `http://photon:2322` | Self-hosted Photon (leeg = ORS-geocoding) |
 | `DATA_DIR` | `/data` | Schrijfbare map voor caches + sessies (= het volume) |
+| `DETAIL_SYNC` | *(niet zetten)* | `off` zet het achtergrond-ophalen van gedetailleerde GPS-lijnen (nauwkeurige tegels) uit |
 
 **`NODE_ENV` hoef je niet te zetten** — de `Dockerfile` zet die zelf op
 `production` in de runtime-stage (en juist níét tijdens de build). Zet je 'm tóch,

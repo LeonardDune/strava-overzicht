@@ -59,6 +59,24 @@ function deleteSession(id) {
 }
 
 /**
+ * The most recently used session of every athlete, for background work that
+ * needs a token (F4.1.7). Sessions without an athlete id are skipped.
+ * @returns {Array<{ id: string, session: object }>}
+ */
+function latestSessionPerAthlete() {
+    const seen = new Set();
+    const out = [];
+    for (const row of conn().prepare('SELECT id, data FROM sessions ORDER BY updated_at DESC').all()) {
+        const session = JSON.parse(row.data);
+        const aid = session && session.athlete_id;
+        if (!aid || seen.has(String(aid))) continue;
+        seen.add(String(aid));
+        out.push({ id: row.id, session });
+    }
+    return out;
+}
+
+/**
  * Whether an access token is expired (or within the safety buffer).
  * @param {number} expiresAt - Unix seconds when the token expires.
  * @param {number} [now] - Unix seconds (defaults to current time).
@@ -68,4 +86,4 @@ function isExpired(expiresAt, now = Math.floor(Date.now() / 1000), bufferSec = 6
     return !expiresAt || expiresAt - bufferSec <= now;
 }
 
-module.exports = { createSession, getSession, updateSession, deleteSession, isExpired };
+module.exports = { createSession, getSession, updateSession, deleteSession, latestSessionPerAthlete, isExpired };

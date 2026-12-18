@@ -243,7 +243,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 - ✅ F4.1.4 — Interactieve hover: aantal bezoeken
 - ✅ F4.1.5 — Automatische tile-resolutie o.b.v. zoom
 - ✅ F4.1.6 — Tile-logica naar gedeelde module + server-side bezochte set (→ P1.1–P1.5)
-- ❌ F4.1.7 — **Nauwkeurige tegels**: tegels tellen nu uit `summary_polyline`, een vereenvoudigde lijn, waardoor squadrats en vooral squadratinhos (z17) te laag uitvallen. Gedetailleerde polyline/streams per activiteit ophalen en geleidelijk aanvullen binnen de Strava-read-limiet (100 per 15 min, 1000 per dag), met 429-afhandeling. Hoort bij de opslag-upgrade (SQLite, P6.5) en Strava-webhooks.
+- 🟡 F4.1.7 — **Nauwkeurige tegels**: tegels tellen nu uit `summary_polyline`, een vereenvoudigde lijn, waardoor squadrats en vooral squadratinhos (z17) te laag uitvallen. Gedetailleerde polyline/streams per activiteit ophalen en geleidelijk aanvullen binnen de Strava-read-limiet (100 per 15 min, 1000 per dag), met 429-afhandeling. Hoort bij de opslag-upgrade (SQLite, P6.5) en Strava-webhooks. *Server-deel klaar (feat/tegels-streams-ophalen): Strava-streams per activiteit, nieuwste eerst, max 80 per kwartier en 900 per dag, 429 wacht tot het volgende venster; tegels, max square en planner tellen de volledige lijn waar die er is. Voortgang in de app volgt (feat/tegels-voortgang).*
 
 ### 🔎 EPIC 5 — Filtering & interactie
 **US-5.1 — Filteren op type en tijd**

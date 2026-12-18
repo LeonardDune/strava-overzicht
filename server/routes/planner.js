@@ -2,7 +2,7 @@ const express = require('express');
 const path = require('path');
 const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
-const { readActivitiesFromCache } = require('../services/strava');
+const { readActivitiesWithDetail } = require('../services/strava');
 const { destPoint, bearingBetween, headingsAlong, ringLoopPoints, bestArcBearing, countSharpReversals, detourCount, haversineMeters } = require('../utils/planner');
 const { downsampleLine, buildProfile } = require('../utils/elevation');
 const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
@@ -71,7 +71,7 @@ router.post('/', async (req, res) => {
         const waypoints = points.map((p) => [p.lng, p.lat]);
         if (roundTrip) waypoints.push([points[0].lng, points[0].lat]);
 
-        const activities = await readActivitiesFromCache(req.athleteId);
+        const activities = await readActivitiesWithDetail(req.athleteId);
         const visited = visitedTiles(activities, Z, polyline.decode);
         // For "prefer roads you've rarely ridden": how often each tile was ridden.
         const freq = preferNewRoads ? visitFrequency(activities, Z, polyline.decode) : null;

@@ -2,7 +2,7 @@ const express = require('express');
 const NodeCache = require('node-cache');
 const polyline = require('@mapbox/polyline');
 const path = require('path');
-const { readActivitiesFromCache } = require('../services/strava');
+const { readActivitiesWithDetail } = require('../services/strava');
 const { athleteKey, invalidateAthlete } = require('../utils/athleteCache');
 // Single source of truth for tile math, shared with the browser (UMD module).
 const { visitedTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
@@ -31,7 +31,7 @@ router.get('/', async (req, res) => {
         let tiles = tilesCache.get(cacheKey);
 
         if (!tiles) {
-            const activities = await readActivitiesFromCache(req.athleteId);
+            const activities = await readActivitiesWithDetail(req.athleteId);
             tiles = Array.from(visitedTiles(activities, zoom, polyline.decode));
             tilesCache.set(cacheKey, tiles);
         }

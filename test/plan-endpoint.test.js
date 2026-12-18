@@ -62,6 +62,7 @@ const activities = buildActivities();
 beforeAll(async () => {
     const strava = require('../server/services/strava');
     strava.readActivitiesFromCache = async () => activities;
+    strava.readActivitiesWithDetail = async () => activities;
 
     const routing = require('../server/services/routing');
     routing.isConfigured = () => true;
