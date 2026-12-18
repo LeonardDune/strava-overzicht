@@ -291,6 +291,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ F11.1.1 — Bezochte z14-set bepalen uit historie (→ Fase 1)
 - ✅ F11.1.2 — Squadrats-stijl visualisatie: aangetikte tegels gevuld (territorium), lege cellen = niet-aangetikt, met raster. z14 indigo, vanaf zoom 11.
 - ✅ F11.1.3 — Squadratinhos (z17) als fijnere laag (teal), vanaf zoom 14 — naar voren gehaald uit Fase 4.
+- ✅ F11.1.5 — **Raster ook in Verkennen > Kaart** (fix): sinds de indeling Verkennen/Plannen (EPIC 20) staat de schakelaar "Squadrats-raster" onder Verkennen > Kaart, maar het raster werd alleen in Plannen > Route getekend en opgehaald. Nu tekent het in beide weergaven. *(fix/squadrats-raster)*
 - ✅ F11.1.4 — Focus-modus: in de Planner worden heatmap verborgen en routelijnen sterk vervaagd, zodat de squadrats + geplande route de show stelen.
 
 **US-11.2 — Route plannen op afstandsbudget**
