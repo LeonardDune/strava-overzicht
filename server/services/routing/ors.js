@@ -94,6 +94,23 @@ async function getRoute(coordinates, mode, opts = {}) {
     return { geometry: feature.geometry, distanceMeters: feature.properties.summary.distance, engine: id };
 }
 
+/**
+ * Terrain height (m) at each coordinate via ORS's elevation service
+ * (`POST /elevation/line`, max 2000 points per request).
+ * @param {Array<[number, number]>} coordinates - [lng, lat]
+ * @returns {Promise<Array<number|null>>}
+ */
+async function getElevation(coordinates) {
+    const res = await axios.post(
+        `${BASE}/elevation/line`,
+        { format_in: 'polyline', format_out: 'polyline', geometry: coordinates },
+        { headers: headers() }
+    );
+    const pts = Array.isArray(res.data?.geometry) ? res.data.geometry : [];
+    // ORS returns one [lng, lat, h] per input point, in order.
+    return coordinates.map((_, i) => (pts[i] && typeof pts[i][2] === 'number' ? pts[i][2] : null));
+}
+
 /** ORS error code 2010: no routable point within the snap radius of a waypoint. */
 function isPointNotFound(err) {
     return err?.response?.data?.error?.code === 2010;
@@ -124,6 +141,7 @@ module.exports = {
     getIsochrone,
     getMatrix,
     getRoute,
+    getElevation,
     isPointNotFound,
     isKnownError,
     routingErrorMessage,

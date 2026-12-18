@@ -251,6 +251,22 @@ async function getIsochrone(center, rangeMeters, mode) {
     return res.data.features[0].geometry.coordinates[0];
 }
 
+/**
+ * Terrain height (m) at each coordinate, from Valhalla's DEM (`/height`).
+ * Needs `build_elevation` on the Valhalla container (see
+ * docker-compose.valhalla.yml). Points without DEM data come back as null.
+ * @param {Array<[number, number]>} coordinates - [lng, lat]
+ * @returns {Promise<Array<number|null>>}
+ */
+async function getElevation(coordinates) {
+    const res = await axios.post(`${BASE()}/height`, {
+        shape: coordinates.map(([lng, lat]) => ({ lat, lon: lng })),
+        range: false,
+    });
+    const h = Array.isArray(res.data?.height) ? res.data.height : [];
+    return coordinates.map((_, i) => (typeof h[i] === 'number' && h[i] > -1000 ? h[i] : null));
+}
+
 /** Valhalla error_code 171: no routable edge near a location. */
 function isPointNotFound(err) {
     return err?.response?.data?.error_code === 171;
@@ -285,6 +301,7 @@ module.exports = {
     locate,
     getMatrix,
     getIsochrone,
+    getElevation,
     isPointNotFound,
     isKnownError,
     routingErrorMessage,

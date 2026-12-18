@@ -9,6 +9,8 @@ interface Props {
     onAddPoint: (p: LatLng) => void;
     onUpdatePoint: (id: string, p: LatLng) => void;
     routeGeometry: { coordinates: [number, number][] } | null;
+    /** Spot hovered in the elevation profile, marked on the route. */
+    hoverPoint: LatLng | null;
 }
 
 const PLAN = '#ff2d95'; // route: magenta
@@ -53,7 +55,7 @@ function wpIcon(label: string, color: string): L.DivIcon {
 
 /** Renders draggable waypoint markers (Start/Via/Eind) and the planned route
  * with direction arrows; clicking the map adds a waypoint while active. */
-export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint, routeGeometry }: Props) {
+export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint, routeGeometry, hoverPoint }: Props) {
     const map = useMap();
     const markersRef = useRef<L.LayerGroup | null>(null);
     const routeRef = useRef<L.LayerGroup | null>(null);
@@ -139,6 +141,30 @@ export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [routeGeometry]);
+
+    // Elevation-profile hover marker (F17.2). One marker, moved rather than
+    // recreated, so scrubbing along the chart stays smooth.
+    const hoverRef = useRef<L.Marker | null>(null);
+    useEffect(() => {
+        if (!hoverPoint) {
+            hoverRef.current?.remove();
+            hoverRef.current = null;
+            return;
+        }
+        if (!hoverRef.current) {
+            hoverRef.current = L.marker([hoverPoint.lat, hoverPoint.lng], {
+                icon: L.divIcon({ className: '', html: '<div class="elevation-hover"></div>', iconSize: [14, 14], iconAnchor: [7, 7] }),
+                interactive: false,
+                keyboard: false,
+                zIndexOffset: 1000,
+            }).addTo(map);
+        } else {
+            hoverRef.current.setLatLng([hoverPoint.lat, hoverPoint.lng]);
+        }
+    }, [hoverPoint, map]);
+    useEffect(() => () => {
+        hoverRef.current?.remove();
+    }, []);
 
     return null;
 }

@@ -4,6 +4,7 @@ const polyline = require('@mapbox/polyline');
 const routing = require('../services/routing');
 const { readActivitiesFromCache } = require('../services/strava');
 const { destPoint, bearingBetween, headingsAlong, ringLoopPoints, bestArcBearing, countSharpReversals, detourCount, haversineMeters } = require('../utils/planner');
+const { downsampleLine, buildProfile } = require('../utils/elevation');
 const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -489,6 +490,42 @@ function coordsToGpx(coords, name) {
         `  <trk>\n    <name>${name}</name>\n    <trkseg>\n${pts}\n    </trkseg>\n  </trk>\n</gpx>\n`
     );
 }
+
+/**
+ * POST /api/plan/elevation
+ * Body: { coordinates: [[lng, lat], ...] }  // a route geometry (planned or saved)
+ * → { points: [{d, h, lat, lng}], stats: {ascentM, descentM, minM, maxM}, engine }
+ *
+ * Separate from POST /api/plan so planning stays fast and saved routes (which
+ * only store geometry) get a profile too. The line is downsampled before the
+ * engine call; each returned point lies on the route, so the client can mark
+ * the hovered spot on the map.
+ */
+const MAX_ELEVATION_INPUT = 20000;
+
+router.post('/elevation', async (req, res) => {
+    const coords = req.body?.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2 || coords.length > MAX_ELEVATION_INPUT) {
+        return res.status(400).json({ error: 'Geef een route mee (minstens twee coördinaten).' });
+    }
+    const valid = coords.every(
+        (c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90
+    );
+    if (!valid) return res.status(400).json({ error: 'Ongeldige coördinaat in de route.' });
+    if (!routing.isConfigured()) {
+        return res.status(503).json({ error: 'Hoogteprofiel niet beschikbaar: stel VALHALLA_URL of ORS_API_KEY in.' });
+    }
+    try {
+        const sampled = downsampleLine(coords);
+        const { heights, engine } = await routing.getElevation(sampled);
+        const profile = buildProfile(sampled, heights);
+        if (!profile) return res.status(422).json({ error: 'Geen hoogtegegevens voor deze route.' });
+        res.json({ ...profile, engine });
+    } catch (err) {
+        console.error('[elevation]', err.message);
+        res.status(502).json({ error: 'Hoogteprofiel ophalen mislukt.' });
+    }
+});
 
 /**
  * GET /api/plan/probe — a self-contained A/B test of Valhalla's `heading` lever
