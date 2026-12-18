@@ -1,6 +1,7 @@
 const axios = require('axios');
 const fs = require('fs/promises');
 const path = require('path');
+const crypto = require('crypto');
 
 // Writable data dir for the per-athlete caches. Defaults to the project root
 // (matching the other stores); override with DATA_DIR when hosting (mount a
@@ -28,12 +29,21 @@ function athleteFile(athleteId, name) {
     return path.join(athleteDir(athleteId), name);
 }
 
-/** Atomic JSON write (temp file + rename), creating the directory if needed. */
+/**
+ * Atomic JSON write (temp file + rename), creating the directory if needed.
+ * Each write gets its own temp file: parallel requests (e.g. tiles and max
+ * square migrating at the same moment) must not rename each other's file away.
+ */
 async function writeJsonAtomic(file, data) {
     await fs.mkdir(path.dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(data));
-    await fs.rename(tmp, file);
+    const tmp = `${file}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    try {
+        await fs.writeFile(tmp, JSON.stringify(data));
+        await fs.rename(tmp, file);
+    } catch (e) {
+        await fs.rm(tmp, { force: true });
+        throw e;
+    }
 }
 
 /** Parsed JSON file, or `fallback` when it does not exist. */

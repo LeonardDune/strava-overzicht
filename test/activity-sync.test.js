@@ -68,6 +68,16 @@ describe('per-athlete activity cache', () => {
         expect(fs.existsSync(path.join(dataDir, 'strava_activities.json'))).toBe(true);
     });
 
+    it('survives parallel migrations of the same athlete', async () => {
+        const legacy = Array.from({ length: 50 }, (_, i) => act(i + 1, `2026-01-01T08:${String(i).padStart(2, '0')}:00Z`));
+        fs.writeFileSync(path.join(dataDir, 'strava_activities.json'), JSON.stringify(legacy));
+        // Like /activities, tiles z14, tiles z17 and max square on a planner open.
+        const results = await Promise.all([1, 2, 3, 4, 5, 6].map(() => strava.readActivitiesFromCache(1)));
+        for (const r of results) expect(r).toHaveLength(50);
+        const files = fs.readdirSync(path.join(dataDir, 'athletes', '1'));
+        expect(files).toEqual(['activities.json']); // no temp files left behind
+    });
+
     it('rejects an athlete id that is not a plain number', () => {
         expect(() => strava.athleteDir('../etc')).toThrow();
         expect(() => strava.athleteDir(undefined)).toThrow();
@@ -85,6 +95,17 @@ describe('syncActivities', () => {
         expect(r.activities.map((a) => a.id)).toEqual([2, 1]); // newest first
         expect(calls).toEqual([{ token: 'tok', after: undefined }]);
         expect(await strava.readSyncMeta(1)).toEqual({ lastFullSync: t0 });
+    });
+
+    it('writes an own (empty) cache for an athlete without activities', async () => {
+        fs.writeFileSync(path.join(dataDir, 'strava_activities.json'), JSON.stringify([act(9, '2026-01-01T08:00:00Z', { athlete: { id: 2 } })]));
+        const r = await sync.syncActivities('tok', 1, { now: t0 });
+        expect(r).toMatchObject({ full: true, changed: false, activities: [] });
+        const own = path.join(dataDir, 'athletes', '1', 'activities.json');
+        expect(JSON.parse(fs.readFileSync(own, 'utf8'))).toEqual([]);
+        // The shared cache is no longer consulted for this athlete.
+        fs.writeFileSync(path.join(dataDir, 'strava_activities.json'), JSON.stringify([act(9, '2026-01-01T08:00:00Z')]));
+        expect(await strava.readActivitiesFromCache(1)).toEqual([]);
     });
 
     it('fetches incrementally within a day and merges new activities', async () => {

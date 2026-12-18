@@ -87,7 +87,10 @@ async function syncActivities(token, athleteId, { now = Date.now(), forceFull = 
 
     const next = full ? sortNewestFirst(fetched) : mergeActivities(cached, fetched);
     const changed = activitiesDiffer(cached, next);
-    if (changed) await strava.writeActivitiesToCache(athleteId, next);
+    // A full sync always writes, also when nothing changed: an athlete without
+    // activities then still gets their own (empty) file, so the old shared
+    // cache is not read again on every request.
+    if (changed || full) await strava.writeActivitiesToCache(athleteId, next);
     if (full) await strava.writeSyncMeta(athleteId, { ...(meta || {}), lastFullSync: now });
     return { activities: next, changed, full };
 }
