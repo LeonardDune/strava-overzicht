@@ -34,29 +34,56 @@ export function getJourneyColor(journeyId: string): string {
     return color;
 }
 
-export const formatDistance = (meters: number) => (meters / 1000).toFixed(2) + ' km';
-export const formatTime = (seconds: number) => new Date(seconds * 1000).toISOString().substr(11, 8);
-export const formatSpeed = (mps: number) => (mps * 3.6).toFixed(2) + ' km/h';
-export const formatDateTime = (dateString: string) => new Date(dateString).toLocaleString();
+export const formatDistance = (meters: number) => (meters / 1000).toFixed(2).replace('.', ',') + ' km';
 
+/** Duration as h:mm:ss; hours keep counting past 24 (multi-day hikes). */
+export function formatTime(seconds: number): string {
+    const s = Math.max(0, Math.round(seconds));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+export const formatSpeed = (mps: number) => (mps * 3.6).toFixed(1).replace('.', ',') + ' km/u';
+export const formatDateTime = (dateString: string) =>
+    new Date(dateString).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
+
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+/** Escape text for use inside HTML (Leaflet popups take an HTML string). */
+export function escapeHtml(text: string): string {
+    return text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+}
+
+/**
+ * Popup HTML for an activity on the map. Every value that comes from Strava is
+ * escaped: activity names are free text. Labels instead of icon glyphs, so the
+ * popup needs no icon font (and works offline).
+ */
 export function createPopupContent(activity: Activity): string {
-    let content = `<div class="popup-content"><b>${activity.name}</b><br><small>${activity.type}</small><hr><table>`;
-    if (activity.activity_category)
-        content += `<tr><td><i class="fa-solid fa-tag"></i></td><td>Category: <b>${activity.activity_category}</b></td></tr>`;
-    if (activity.start_date)
-        content += `<tr><td><i class="fa-solid fa-calendar-days"></i></td><td>${formatDateTime(activity.start_date)}</td></tr>`;
-    if (activity.distance)
-        content += `<tr><td><i class="fa-solid fa-road"></i></td><td>${formatDistance(activity.distance)}</td></tr>`;
-    if (activity.moving_time)
-        content += `<tr><td><i class="fa-solid fa-stopwatch"></i></td><td>${formatTime(activity.moving_time)}</td></tr>`;
-    if (activity.elapsed_time)
-        content += `<tr><td><i class="fa-solid fa-clock"></i></td><td>${formatTime(activity.elapsed_time)}</td></tr>`;
-    if (activity.average_speed)
-        content += `<tr><td><i class="fa-solid fa-gauge-high"></i></td><td>${formatSpeed(activity.average_speed)}</td></tr>`;
-    if (activity.average_watts)
-        content += `<tr><td><i class="fa-solid fa-bolt"></i></td><td>${activity.average_watts.toFixed(0)} W</td></tr>`;
-    if (activity.average_heartrate)
-        content += `<tr><td><i class="fa-solid fa-heart-pulse"></i></td><td>${activity.average_heartrate.toFixed(0)} bpm (avg) / ${activity.max_heartrate ? activity.max_heartrate.toFixed(0) + ' bpm (max)' : 'N/A'}</td></tr>`;
-    content += `</table></div>`;
-    return content;
+    const rows: [string, string][] = [];
+    if (activity.activity_category) rows.push(['Categorie', activity.activity_category]);
+    if (activity.start_date) rows.push(['Datum', formatDateTime(activity.start_date)]);
+    if (activity.distance) rows.push(['Afstand', formatDistance(activity.distance)]);
+    if (activity.moving_time) rows.push(['Beweegtijd', formatTime(activity.moving_time)]);
+    if (activity.elapsed_time) rows.push(['Totale tijd', formatTime(activity.elapsed_time)]);
+    if (activity.average_speed) rows.push(['Gem. snelheid', formatSpeed(activity.average_speed)]);
+    if (activity.average_watts) rows.push(['Gem. vermogen', `${activity.average_watts.toFixed(0)} W`]);
+    if (activity.average_heartrate) {
+        const max = activity.max_heartrate ? ` · max ${activity.max_heartrate.toFixed(0)}` : '';
+        rows.push(['Hartslag', `gem. ${activity.average_heartrate.toFixed(0)}${max} bpm`]);
+    }
+
+    const body = rows
+        .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`)
+        .join('');
+    const id = Number(activity.id);
+    const link = Number.isFinite(id)
+        ? `<a class="popup-link" href="https://www.strava.com/activities/${id}" target="_blank" rel="noopener noreferrer">Bekijk op Strava</a>`
+        : '';
+    return (
+        `<div class="popup-content"><b>${escapeHtml(activity.name ?? '')}</b><br>` +
+        `<small>${escapeHtml(activity.type ?? '')}</small><hr><table>${body}</table>${link}</div>`
+    );
 }

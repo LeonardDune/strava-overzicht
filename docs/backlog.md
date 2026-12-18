@@ -219,6 +219,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 - ✅ F2.1.1 — Ophalen activiteiten via `/athlete/activities` (paginatie + caching)
 - ✅ F2.1.2 — Converteren naar Leaflet-formaat
 - ✅ F2.1.3 — Visualisatie op Leaflet-kaart (incl. pop-ups)
+  - ✅ *Fix (pop-ups):* de activiteitnaam ging ongefilterd de popup-HTML in (escaping toegevoegd), de iconen kwamen van een Font Awesome-CDN (de enige externe CSS, offline weg) en de labels waren half Engels. Nu Nederlandse labels zonder icon-font, tijden boven 24 uur kloppen (meerdaagse tochten), en een link "Bekijk op Strava". *(fix/activity-popup)*
 - ✅ F2.1.4 — Kleurcodering per type activiteit
 
 ### 🧩 EPIC 3 — Meerdaagse routes
