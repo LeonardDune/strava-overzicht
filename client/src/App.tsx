@@ -26,6 +26,7 @@ import Panel, { type PanelTab } from './components/Panel';
 import Filters from './components/Filters';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
+import ExplorationBoard from './components/ExplorationBoard';
 import Planner from './components/Planner';
 import SavedRoutes from './components/SavedRoutes';
 
@@ -541,7 +542,12 @@ export default function App() {
                         onSaveCurrent={handleSaveRoute}
                     />
                 )}
-                {activeTab === 'stats' && <StatsDashboard type={activeType} year={activeYear} />}
+                {activeTab === 'stats' && (
+                    <>
+                        <ExplorationBoard theme={theme} />
+                        <StatsDashboard type={activeType} year={activeYear} theme={theme} />
+                    </>
+                )}
                 {activeTab === 'planner' && (
                     <Planner
                         options={plannerOptions}

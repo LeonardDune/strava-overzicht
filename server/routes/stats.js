@@ -2,12 +2,36 @@ const express = require('express');
 const dayjs = require('dayjs');
 const NodeCache = require('node-cache');
 const { aggregateActivities, calculateRollingAverage, getPreviousYearComparisonData } = require('../utils/aggregation');
-const { readActivitiesFromCache } = require('../services/strava');
+const polyline = require('@mapbox/polyline');
+const { readActivitiesFromCache, readActivitiesWithDetail } = require('../services/strava');
+const { explorationStats } = require('../utils/exploration');
 const { syncActivities } = require('../services/activitySync');
 const { athleteKey, invalidateAthlete } = require('../utils/athleteCache');
 
 const router = express.Router();
 const statsCache = new NodeCache({ stdTTL: 3600 }); // Cache for 1 hour
+
+/**
+ * GET /api/stats/exploration
+ * Exploration scoreboard (EPIC 21): squadrats and squadratinhos in total and
+ * new this month, the max square, and per month new vs repeated squadrats
+ * plus the max square at month end. Over all activities (filters don't apply).
+ */
+router.get('/exploration', async (req, res) => {
+    try {
+        const cacheKey = athleteKey(req.athleteId, 'exploration');
+        let payload = statsCache.get(cacheKey);
+        if (!payload) {
+            const activities = await readActivitiesWithDetail(req.athleteId);
+            payload = explorationStats(activities, polyline.decode);
+            statsCache.set(cacheKey, payload);
+        }
+        res.json(payload);
+    } catch (err) {
+        console.error('Error in /api/stats/exploration:', err.message);
+        res.status(500).json({ error: 'Kon het scorebord niet berekenen.' });
+    }
+});
 
 router.get('/distance', async (req, res) => {
     const { interval: queryInterval, compare: queryCompare, rolling: queryRolling, type, year } = req.query;

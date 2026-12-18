@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { fetchActivities, fetchDetailProgress, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
+import { fetchActivities, fetchDetailProgress, fetchExploration, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
 import { detailRefetchInterval } from './lib/detailProgress';
 import type { LatLng } from './types';
 import {
@@ -169,6 +169,16 @@ export function useMaxSquare(enabled: boolean) {
     return useQuery({
         queryKey: ['maxsquare'],
         queryFn: fetchMaxSquare,
+        enabled,
+        staleTime: 5 * 60 * 1000,
+    });
+}
+
+/** Exploration scoreboard (EPIC 21). Refetched with the tiles when detailed tracks arrive. */
+export function useExploration(enabled: boolean) {
+    return useQuery({
+        queryKey: ['tiles', 'exploration'],
+        queryFn: fetchExploration,
         enabled,
         staleTime: 5 * 60 * 1000,
     });

@@ -245,6 +245,7 @@ app.get('*', (req, res) => {
 function invalidateTileCaches(athleteId) {
     tilesRoutes.invalidateCache(athleteId);
     maxSquareRoutes.invalidateCache(athleteId);
+    statsRoutes.invalidateCache(athleteId); // the exploration scoreboard counts tiles too
 }
 
 /** A valid token per athlete with a session, refreshing expired ones. */
