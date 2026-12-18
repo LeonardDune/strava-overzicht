@@ -239,15 +239,17 @@ manifest worden correct geserveerd).
 - **Sessies + caches op het `/data`-volume** overleven redeploys (je blijft dus
   ingelogd na een deploy), maar zijn niet gedeeld over **meerdere instances**.
   Voor schalen/serverless (P6.5) verhuizen ze naar een gedeelde DB/KV.
-- De sessie-store is een JSON-bestand op het volume — prima voor één/enkele
-  gebruikers; een echte DB (SQLite/Redis) is een latere upgrade.
-- **Activiteiten-caches staan per atleet** in `/data/athletes/<athlete-id>/`
-  (`activities.json`, `sync.json`, `frequent_points.json`,
-  `chained_journeys.json`). Het oude gedeelde `strava_activities.json` wordt
-  alleen nog gelezen: bij de eerste sync haalt elke atleet er zijn eigen
-  activiteiten uit (gematcht op `athlete.id`). Daarna mogen
-  `strava_activities.json`, `frequent_points.json` en `chained_journeys.json`
-  in de root van het volume weg.
+- **Sessies, opgeslagen routes en activiteiten staan in SQLite**: `/data/app.db`
+  (met `app.db-wal` en `app.db-shm` ernaast; kopieer bij een reservekopie alle
+  drie). Bij de eerste start zet de app `sessions.json` en `routes.json`
+  eenmalig over, en per atleet bij het eerste gebruik
+  `/data/athletes/<athlete-id>/activities.json` en `sync.json`. Die bestanden
+  blijven als reserve staan en worden daarna niet meer gebruikt.
+- `frequent_points.json` en `chained_journeys.json` (afgeleide caches) staan nog
+  als bestand in `/data/athletes/<athlete-id>/`.
+- Het oude gedeelde `strava_activities.json` wordt alleen nog gelezen voor een
+  atleet zonder eigen cache. Het mag samen met `frequent_points.json` en
+  `chained_journeys.json` in de root van het volume weg.
 
 ## Lokaal testen van de productiebuild
 

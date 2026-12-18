@@ -9,5 +9,8 @@ sessions.json
 sessions.json.tmp
 routes.json
 routes.json.tmp
+app.db
+app.db-shm
+app.db-wal
 athletes
 .data

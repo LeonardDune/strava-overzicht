@@ -1,77 +1,44 @@
-const fs = require('fs');
-const fsp = require('fs/promises');
-const path = require('path');
 const crypto = require('crypto');
+const { getDb, importOnce, readLegacyJson } = require('./db');
 
 /**
  * Saved-route store, keyed by Strava athlete id so each user only sees their
- * own routes. Persisted to a JSON file on DATA_DIR (mount a volume there in
- * production) and held in memory for fast synchronous reads; every mutation is
- * flushed to disk atomically (temp file + rename).
+ * own routes. Stored in SQLite (`routes` table, see db.js) on DATA_DIR; the
+ * route itself is kept as JSON in `data`.
  *
- * Shape on disk: { [athleteId]: { [routeId]: route } }. Good enough for a
- * single-/few-user app; for multi-instance hosting move behind a shared DB.
+ * Routes from the old `routes.json` ({ [athleteId]: { [routeId]: route } })
+ * are imported once; the file itself is left as it is.
  */
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '..');
-const STORE_FILE = path.join(DATA_DIR, 'routes.json');
 const MAX_PER_USER = 200;
 
-/** @type {Map<string, Map<string, object>>} athleteId -> (routeId -> route) */
-const byUser = new Map();
-
-try {
-    const obj = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
-    for (const [uid, routes] of Object.entries(obj)) {
-        byUser.set(String(uid), new Map(Object.entries(routes)));
-    }
-} catch (e) {
-    if (e.code !== 'ENOENT') console.warn('Could not load routes store:', e.message);
-}
-
-let flushing = false;
-let dirty = false;
-async function flush() {
-    if (flushing) {
-        dirty = true;
-        return;
-    }
-    flushing = true;
-    try {
-        const obj = {};
-        for (const [uid, routes] of byUser) obj[uid] = Object.fromEntries(routes);
-        const tmp = `${STORE_FILE}.tmp`;
-        await fsp.writeFile(tmp, JSON.stringify(obj), 'utf8');
-        await fsp.rename(tmp, STORE_FILE);
-    } catch (e) {
-        console.error('Could not persist routes store:', e.message);
-    } finally {
-        flushing = false;
-        if (dirty) {
-            dirty = false;
-            flush();
+function conn() {
+    importOnce('routes.json', (db) => {
+        const obj = readLegacyJson('routes.json');
+        if (!obj || typeof obj !== 'object') return 0;
+        const insert = db.prepare('INSERT OR IGNORE INTO routes (id, athlete_id, created_at, data) VALUES (?, ?, ?, ?)');
+        let n = 0;
+        for (const [uid, routes] of Object.entries(obj)) {
+            for (const route of Object.values(routes || {})) {
+                if (!route || !route.id) continue;
+                n += insert.run(route.id, String(uid), Number(route.createdAt) || 0, JSON.stringify(route)).changes;
+            }
         }
-    }
-}
-
-function userMap(userId) {
-    const key = String(userId);
-    let m = byUser.get(key);
-    if (!m) {
-        m = new Map();
-        byUser.set(key, m);
-    }
-    return m;
+        return n;
+    });
+    return getDb();
 }
 
 /** All of a user's saved routes, newest first (metadata + geometry). */
 function listRoutes(userId) {
-    const m = byUser.get(String(userId));
-    if (!m) return [];
-    return [...m.values()].sort((a, b) => b.createdAt - a.createdAt);
+    return conn()
+        .prepare('SELECT data FROM routes WHERE athlete_id = ? ORDER BY created_at DESC, rowid DESC')
+        .all(String(userId))
+        .map((r) => JSON.parse(r.data));
 }
 
 function getRoute(userId, id) {
-    return byUser.get(String(userId))?.get(id) || null;
+    const row = conn().prepare('SELECT data FROM routes WHERE athlete_id = ? AND id = ?').get(String(userId), String(id));
+    return row ? JSON.parse(row.data) : null;
 }
 
 /**
@@ -80,10 +47,9 @@ function getRoute(userId, id) {
  * @returns {object} the stored route
  */
 function saveRoute(userId, data) {
-    const m = userMap(userId);
-    const id = crypto.randomUUID();
+    const db = conn();
     const route = {
-        id,
+        id: crypto.randomUUID(),
         name: String(data.name || 'Naamloze route').slice(0, 120),
         mode: data.mode || null,
         distanceKm: Number(data.distanceKm) || 0,
@@ -98,33 +64,36 @@ function saveRoute(userId, data) {
         geometry: data.geometry || null,
         createdAt: Date.now(),
     };
-    m.set(id, route);
-    // Cap per user: drop the oldest beyond the limit.
-    if (m.size > MAX_PER_USER) {
-        const oldest = [...m.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
-        if (oldest) m.delete(oldest.id);
-    }
-    flush();
+    const uid = String(userId);
+    db.transaction(() => {
+        db.prepare('INSERT INTO routes (id, athlete_id, created_at, data) VALUES (?, ?, ?, ?)').run(
+            route.id,
+            uid,
+            route.createdAt,
+            JSON.stringify(route)
+        );
+        // Cap per user: drop the oldest beyond the limit.
+        db.prepare(
+            `DELETE FROM routes WHERE athlete_id = ? AND id NOT IN (
+                SELECT id FROM routes WHERE athlete_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
+            )`
+        ).run(uid, uid, MAX_PER_USER);
+    })();
     return route;
 }
 
 /** Rename a route. @returns {object|null} updated route or null if not found. */
 function renameRoute(userId, id, name) {
-    const route = byUser.get(String(userId))?.get(id);
+    const route = getRoute(userId, id);
     if (!route) return null;
     route.name = String(name || route.name).slice(0, 120);
-    flush();
+    conn().prepare('UPDATE routes SET data = ? WHERE athlete_id = ? AND id = ?').run(JSON.stringify(route), String(userId), String(id));
     return route;
 }
 
 /** @returns {boolean} whether a route was removed. */
 function deleteRoute(userId, id) {
-    const m = byUser.get(String(userId));
-    if (m && m.delete(id)) {
-        flush();
-        return true;
-    }
-    return false;
+    return conn().prepare('DELETE FROM routes WHERE athlete_id = ? AND id = ?').run(String(userId), String(id)).changes > 0;
 }
 
 module.exports = { listRoutes, getRoute, saveRoute, renameRoute, deleteRoute };
