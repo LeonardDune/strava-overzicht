@@ -3,6 +3,7 @@ import {
     DEFAULT_PLANNER_OPTIONS,
     parsePlannerOptions,
     serializePlannerOptions,
+    optionsFromSavedRoute,
 } from '../client/src/lib/plannerOptions';
 
 describe('planner options', () => {
@@ -29,5 +30,25 @@ describe('planner options', () => {
         expect(parsePlannerOptions({ targetKm: 1 }).targetKm).toBe(5);
         expect(parsePlannerOptions({ targetKm: 999 }).targetKm).toBe(200);
         expect(parsePlannerOptions({ targetKm: 62.4 }).targetKm).toBe(62);
+    });
+});
+
+describe('optionsFromSavedRoute (F13.4)', () => {
+    const saved = { mode: 'run' as const, roundTrip: true, squadrats: false, targetKm: 12, preferNewRoads: true, vibe: 'natuur' as const };
+
+    it('returns every choice the route was planned with', () => {
+        expect(optionsFromSavedRoute(saved)).toEqual(saved);
+    });
+
+    it('leaves out what an older saved route lacks', () => {
+        const patch = optionsFromSavedRoute({ mode: null, roundTrip: false, squadrats: true, targetKm: 0 });
+        expect(patch).toEqual({ roundTrip: false, squadrats: true });
+    });
+
+    it('drops unknown values and clamps the target distance', () => {
+        const patch = optionsFromSavedRoute({ ...saved, mode: 'swim' as never, vibe: 'snel' as never, targetKm: 500 });
+        expect(patch).not.toHaveProperty('mode');
+        expect(patch).not.toHaveProperty('vibe');
+        expect(patch.targetKm).toBe(200);
     });
 });

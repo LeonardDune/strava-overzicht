@@ -33,6 +33,15 @@ describe('saved-routes store', () => {
         expect(store.getRoute('u1', r.id)).toEqual(r);
     });
 
+    it('keeps the ride preferences when given, and omits them otherwise', () => {
+        const withPrefs = store.saveRoute('u5', { ...sample('met'), preferNewRoads: true, vibe: 'natuur' });
+        expect(withPrefs.preferNewRoads).toBe(true);
+        expect(withPrefs.vibe).toBe('natuur');
+        const without = store.saveRoute('u5', sample('zonder'));
+        expect(without).not.toHaveProperty('preferNewRoads');
+        expect(without).not.toHaveProperty('vibe');
+    });
+
     it('scopes routes per user', () => {
         store.saveRoute('u2', sample('Van u2'));
         expect(store.listRoutes('u1').every((r) => r.name !== 'Van u2')).toBe(true);

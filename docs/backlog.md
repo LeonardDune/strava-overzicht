@@ -326,12 +326,12 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 **US-12.4 — Nieuw terrein (Stap D)**
 - ❌ F12.4.1 — Routeren met voorkeur voor wegen met lage bezoekfrequentie. Vereist zelf-gehoste routing-engine (BRouter/Valhalla) met heatmap-gewichten. *Bewust uitgesteld.*
 
-### 💾 EPIC 13 — Opgeslagen routes  `grotendeels klaar`
+### 💾 EPIC 13 — Opgeslagen routes  `klaar`
 **Doel:** geplande routes bewaren, terugvinden en opnieuw openen.
 - ✅ F13.1 — Route opslaan met naam, afstand, modus, datum, waypoints en geometrie
 - ✅ F13.2 — Lijst met opgeslagen routes; openen (terug op de kaart, fit-bounds), hernoemen, verwijderen
 - ✅ F13.3 — Opslag: **server-side per atleet** (file-backed store op `DATA_DIR`, `/api/routes`, gescoped op Strava-atleet-id). IndexedDB-offline-variant blijft optioneel.
-- 🟡 F13.4 — Opnieuw plannen vanaf een opgeslagen route: waypoints worden hersteld op de kaart; modus/streefafstand terugzetten in de controls is nog te doen.
+- ✅ F13.4 — Opnieuw plannen vanaf een opgeslagen route: waypoints worden hersteld op de kaart, en sport, streefafstand, rondrit en squadrats komen terug in de controls. Nieuwe opslagen bewaren ook sfeer en ongereden wegen; bij oudere routes blijft die keuze staan. *(feat/route-keuzes-herstellen)*
 
 ### 📤 EPIC 14 — Delen & export  `kern klaar`
 **Doel:** een geplande route uit de app krijgen naar Komoot/Strava/Garmin/horloge.
