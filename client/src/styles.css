@@ -1423,3 +1423,238 @@ body {
     background: var(--glass-bg);
     color: var(--text);
 }
+
+/* ---- EPIC 22: search, timeline and activity list ---- */
+.activity-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--muted);
+}
+
+.activity-search:focus-within {
+    border-color: var(--accent);
+}
+
+.activity-search input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+}
+
+.activity-search input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.activity-search-clear {
+    display: inline-flex;
+    border: none;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 2px;
+}
+
+.timeline-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.timeline-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.timeline {
+    position: relative;
+    margin-top: 6px;
+}
+
+.timeline-bars {
+    display: block;
+    width: 100%;
+    height: 56px;
+}
+
+.timeline-bars rect.in {
+    fill: var(--accent);
+}
+
+.timeline-bars rect.out {
+    fill: var(--muted);
+    opacity: 0.3;
+}
+
+/* Two range inputs on one track: only the thumbs take pointer events. */
+.timeline-range {
+    position: relative;
+    height: 22px;
+    margin-top: -2px;
+}
+
+.timeline-range input[type='range'] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    margin: 0;
+    background: transparent;
+    pointer-events: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.timeline-range input[type='range']::-webkit-slider-runnable-track {
+    height: 4px;
+    background: transparent;
+}
+
+.timeline-range input[type='range']:first-child::-webkit-slider-runnable-track {
+    background: var(--chip-border);
+    border-radius: 2px;
+}
+
+.timeline-range input[type='range']::-moz-range-track {
+    height: 4px;
+    background: transparent;
+}
+
+.timeline-range input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    pointer-events: auto;
+    width: 18px;
+    height: 18px;
+    margin-top: -7px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    cursor: grab;
+}
+
+.timeline-range input[type='range']::-moz-range-thumb {
+    pointer-events: auto;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--accent);
+    cursor: grab;
+}
+
+.timeline-ends {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.timeline-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.timeline-sum {
+    font-size: 12.5px;
+    color: var(--muted);
+}
+
+.activity-list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.activity-list-count {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.activity-list {
+    height: min(60vh, 520px);
+    overflow-y: auto;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--chip-border);
+}
+
+.activity-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    border: none;
+    border-bottom: 1px solid var(--chip-border);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.activity-row:hover,
+.activity-row:focus-visible,
+.activity-row.highlighted {
+    background: var(--hover);
+    outline: none;
+}
+
+.activity-row.highlighted {
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.activity-row:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.activity-row-dot {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.activity-row-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.activity-row-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.activity-row-meta {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.activity-row-km {
+    flex-shrink: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
