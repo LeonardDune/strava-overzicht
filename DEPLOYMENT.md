@@ -181,11 +181,25 @@ zoektermen 10 minuten en de client wacht 300 ms na het typen.
 
 ### Photon als aparte Coolify-resource
 
-1. Nieuwe resource → **Docker Compose** → `docker-compose.photon.yml` uit deze repo.
-2. Laat `COUNTRY_CODE=nl` staan (enkele GB); zonder komt de wereld-index (~200 GB).
-3. Zet **Connect To Predefined Network** aan, op deze resource én op de app.
-4. Eerste start downloadt en pakt de index uit; dat duurt even.
-5. Zet op de app `PHOTON_URL=http://photon:2322` en redeploy.
+1. Nieuwe resource → **Docker Compose** → plak `docker-compose.photon.yml` uit deze repo.
+2. Laat `REGION=netherlands` staan. **Zonder `REGION` downloadt de image de hele
+   wereld** (~60 GB gecomprimeerd); de schijfruimte-check faalt dan en de container
+   stopt direct (status *Exited*). `COUNTRY_CODE` uit oudere voorbeelden doet niets meer.
+3. Het volume moet op `/photon/data` staan (oudere voorbeelden: `/photon/photon_data`).
+4. Zet **Connect To Predefined Network** aan, op deze resource én op de app.
+5. **Deploy**. De eerste start downloadt en pakt de NL-index uit; reken op 10–30 minuten.
+   Status *Running (healthy)* = klaar.
+6. Zet op de app `PHOTON_URL=http://photon:2322` en redeploy de app.
+
+**Staat hij op *Exited*?** Open de Photon-resource → tab **Logs** (bovenin, naast
+*Configuration*) en kijk naar de laatste regels. Veelvoorkomend:
+
+| In de log | Oorzaak | Oplossing |
+|-----------|---------|-----------|
+| iets over *space* / *disk* | geen `REGION` → wereld-index | `REGION=netherlands` en opnieuw deployen |
+| `Killed` / `OutOfMemory` | te weinig RAM | `JAVA_PARAMS=-Xmx1g` toevoegen, of de VPS meer geheugen geven |
+| *permission* / *not writable* | oud volume met verkeerde eigenaar | volume verwijderen (Storages) en opnieuw deployen |
+| *download failed* / *checksum* | mirror tijdelijk weg | later opnieuw deployen |
 
 Testen vanaf de VPS: `curl 'http://localhost:2322/api?q=utrecht&limit=1'`.
 
