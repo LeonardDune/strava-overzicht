@@ -30,7 +30,8 @@ const GLMapView = lazy(() => import('./components/GLMapView'));
 import Panel, { type PanelTab } from './components/Panel';
 import Filters, { ActivitySearch } from './components/Filters';
 import ActivityList from './components/ActivityList';
-import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, type ActivityFilter } from './lib/filters';
+import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, selectedTypes, singleType, type ActivityFilter } from './lib/filters';
+import { stravaSport } from './lib/sports';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
@@ -682,36 +683,15 @@ export default function App() {
                     <>
                         <Filters activities={activities} filter={filter} onChange={updateFilter} onPlayingChange={setTimelinePlaying} />
                         <section className="panel-section">
-                            <h3 className="panel-section-title">Lagen</h3>
-                            <label className="switch-row" style={{ marginBottom: 6 }}>
-                                <input type="checkbox" checked={newMap} onChange={(e) => setNewMap(e.target.checked)} />
-                                <span>Kaart met reliëf</span>
-                            </label>
-                            {!newMap && (
-                                <p className="planner-hint" style={{ marginTop: 0 }}>
-                                    Je ziet de oude kaart. Zet de schakelaar aan voor de kaart met reliëf.
-                                </p>
-                            )}
-                            <LayerToggles visibility={visibility} onToggle={toggleLayer} />
-                            <label className="switch-row" style={{ marginTop: 6 }}>
-                                <input
-                                    type="checkbox"
-                                    checked={showSquadrats}
-                                    onChange={(e) => setShowSquadrats(e.target.checked)}
-                                />
-                                <span>Squadrats-raster</span>
-                            </label>
-                            {showSquadrats && (
-                                <div className="squadrats-legend">
-                                    <span>
-                                        <i className="sw sw-14" /> Squadrats (z14) — vanaf zoom 11
-                                    </span>
-                                    <span>
-                                        <i className="sw sw-17" /> Squadratinhos (z17) — vanaf zoom 14
-                                    </span>
-                                    <span className="planner-hint">Gevuld = aangetikt · lege cellen = nog te pakken</span>
-                                </div>
-                            )}
+                            <h3 className="panel-section-title">Kaart</h3>
+                            <LayerToggles
+                                visibility={visibility}
+                                onToggle={toggleLayer}
+                                showSquadrats={showSquadrats}
+                                onToggleSquadrats={() => setShowSquadrats(!showSquadrats)}
+                                reliefMap={newMap}
+                                onReliefMap={setNewMap}
+                            />
                         </section>
                     </>
                 )}
@@ -721,7 +701,7 @@ export default function App() {
                             <ActivitySearch query={filter.query} onChange={(query) => updateFilter({ query })} />
                             {isFiltered(filter) && (
                                 <p className="planner-hint" style={{ marginTop: 6 }}>
-                                    Filters: {filter.type === 'All' ? 'alle types' : filter.type} · {rangeLabel(filter)}
+                                    Filters: {filter.type === 'All' ? 'alle sporten' : selectedTypes(filter.type).map((t) => stravaSport(t).label).join(', ')} · {rangeLabel(filter)}
                                     {' · '}
                                     <button className="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>
                                         wissen
@@ -763,7 +743,7 @@ export default function App() {
                 {activeTab === 'stats' && (
                     <>
                         <ExplorationBoard theme={theme} />
-                        <StatsDashboard type={filter.type} year={rangeYear(filter) ?? 'All'} theme={theme} />
+                        <StatsDashboard type={singleType(filter.type)} year={rangeYear(filter) ?? 'All'} theme={theme} />
                     </>
                 )}
                 {activeTab === 'planner' && (

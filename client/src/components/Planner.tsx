@@ -1,11 +1,15 @@
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
-    Route, Grid3x3, RotateCcw, Compass, Sparkles, Save, Check,
+    Route, Save, Check,
 } from 'lucide-react';
 import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse, GeocodeResult, ElevationPoint, ElevationResponse } from '../types';
 import PlaceSearch from './PlaceSearch';
 import ElevationProfile from './ElevationProfile';
 import { TARGET_KM_MAX, TARGET_KM_MIN, type PlannerOptions } from '../lib/plannerOptions';
+import { PLANNER_SPORTS } from '../lib/sports';
+import SportTiles from './SportTiles';
+import Segmented from './Segmented';
+import ToggleTiles from './ToggleTiles';
 
 interface Props {
     /** Ride choices, owned by App so they survive tab switches. */
@@ -45,19 +49,12 @@ interface Props {
     presets?: React.ReactNode;
 }
 
-const MODES: { key: PlannerMode; label: string }[] = [
-    { key: 'walk', label: 'Wandelen' },
-    { key: 'run', label: 'Hardlopen' },
-    { key: 'hike', label: 'Wandeltocht' },
-    { key: 'cycling', label: 'Fietsen' },
-    { key: 'race', label: 'Racefiets' },
-    { key: 'mtb', label: 'MTB' },
-];
+
 
 // "Sfeer"/vibe presets → Valhalla-costing (server-kant). Eén tegelijk actief.
 const VIBES: { key: PlannerVibe; label: string }[] = [
-    { key: 'standaard', label: 'Standaard' },
-    { key: 'natuur', label: 'Natuur & rustig' },
+    { key: 'standaard', label: 'Normaal' },
+    { key: 'natuur', label: 'Rustig' },
     { key: 'vlak', label: 'Vlak' },
     { key: 'klimmen', label: 'Klimmen' },
     { key: 'vlot', label: 'Vlot' },
@@ -214,71 +211,40 @@ export default function Planner({
             {presets}
             <section className="panel-section">
                 <h3 className="panel-section-title">Sport</h3>
-                <div className="chip-row">
-                    {MODES.map((m) => (
-                        <button
-                            key={m.key}
-                            className={`chip${m.key === mode ? ' active' : ''}`}
-                            aria-pressed={m.key === mode}
-                            onClick={() => onOptionsChange({ mode: m.key })}
-                        >
-                            {m.label}
-                        </button>
-                    ))}
-                </div>
+                <SportTiles
+                    multi={false}
+                    options={PLANNER_SPORTS}
+                    selected={[mode]}
+                    onChange={(next) => next[0] && onOptionsChange({ mode: next[0] as PlannerMode })}
+                />
             </section>
 
             <section className="panel-section">
                 <h3 className="panel-section-title">Sfeer</h3>
-                <div className="chip-row">
-                    {VIBES.map((v) => (
-                        <button
-                            key={v.key}
-                            className={`chip${v.key === vibe ? ' active' : ''}`}
-                            aria-pressed={v.key === vibe}
-                            onClick={() => onOptionsChange({ vibe: v.key })}
-                        >
-                            {v.label}
-                        </button>
-                    ))}
-                </div>
+                <Segmented label="Sfeer" options={VIBES} value={vibe} onChange={(v) => onOptionsChange({ vibe: v })} />
                 <p className="planner-hint">{VIBE_HINTS[vibe]}</p>
             </section>
 
             <section className="panel-section">
                 <h3 className="panel-section-title">Doel</h3>
-                <div className="chip-row">
-                    <button
-                        className={`chip chip-toggle${roundTrip ? ' active' : ''}`}
-                        aria-pressed={roundTrip}
-                        onClick={() => onOptionsChange({ roundTrip: !roundTrip })}
-                    >
-                        <RotateCcw size={14} /> Rondrit
-                    </button>
-                    <button
-                        className={`chip chip-toggle${preferNewRoads ? ' active' : ''}`}
-                        aria-pressed={preferNewRoads}
-                        onClick={() => onOptionsChange({ preferNewRoads: !preferNewRoads })}
-                    >
-                        <Compass size={14} /> Ongereden wegen
-                    </button>
-                    <button
-                        className={`chip chip-toggle${squadrats ? ' active' : ''}`}
-                        aria-pressed={squadrats}
-                        onClick={() => onOptionsChange({ squadrats: !squadrats })}
-                    >
-                        <Sparkles size={14} /> Squadrats
-                    </button>
-                    <button
-                        className={`chip chip-toggle${growSquare ? ' active' : ''}`}
-                        aria-pressed={growSquare}
-                        disabled={squareTiles === 0}
-                        title={squareTiles === 0 ? 'Nog geen tegels nodig (square compleet of niet gevonden)' : undefined}
-                        onClick={() => onOptionsChange({ growSquare: !growSquare })}
-                    >
-                        <Grid3x3 size={14} /> Max square
-                    </button>
-                </div>
+                <ToggleTiles
+                    options={[
+                        { key: 'roundTrip', label: 'Rondrit' },
+                        { key: 'preferNewRoads', label: 'Ongereden wegen' },
+                        { key: 'squadrats', label: 'Squadrats' },
+                        {
+                            key: 'growSquare',
+                            label: 'Max square',
+                            disabled: squareTiles === 0,
+                            title: squareTiles === 0 ? 'Nog geen tegels nodig (square compleet of niet gevonden)' : undefined,
+                        },
+                    ]}
+                    isOn={(k) => ({ roundTrip, preferNewRoads, squadrats, growSquare } as Record<string, boolean>)[k]}
+                    onToggle={(k) => {
+                        const cur = ({ roundTrip, preferNewRoads, squadrats, growSquare } as Record<string, boolean>)[k];
+                        onOptionsChange({ [k]: !cur } as Partial<PlannerOptions>);
+                    }}
+                />
                 {growSquare && maxSquare && squareTiles > 0 && (
                     <>
                         <p className="planner-hint">
