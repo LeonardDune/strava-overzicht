@@ -43,6 +43,11 @@ export default defineConfig({
             // The updated service worker activates itself and refreshes open tabs;
             // no user prompt needed for this single-user app.
             registerType: 'autoUpdate',
+            // Registered from main.tsx (virtual:pwa-register) instead of the
+            // injected registerSW.js: only that variant reloads the open page
+            // once a new version has taken over, so a deploy is visible on the
+            // next visit instead of one visit later.
+            injectRegister: false,
             includeAssets: ['icon.svg'],
             manifest: {
                 name: 'Strava Activity Map',
@@ -63,6 +68,12 @@ export default defineConfig({
                 ],
             },
             workbox: {
+                // A new version takes over right away. Without these the new
+                // worker sat in "waiting" for as long as any tab of the app was
+                // open, so deploys stayed invisible (the old precached bundle
+                // kept being served).
+                skipWaiting: true,
+                clientsClaim: true,
                 // Precache the built app shell (JS/CSS/HTML) so it opens offline.
                 globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
                 // SPA: unknown navigations fall back to the cached index.html,
