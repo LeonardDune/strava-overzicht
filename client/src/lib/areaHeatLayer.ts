@@ -1,76 +1,48 @@
 import L from 'leaflet';
-import { buildPalette, blurGrid, densityStyle } from './heatmap';
-import type { HeatmapStyle } from './heatmapStyle';
-
-interface Track {
-    latLngs: L.LatLng[];
-    bounds: L.LatLngBounds;
-}
+import { buildPalette, tilesAlongTrack, countRidesPerTile, smoothTileCounts, maxValue, sampleBilinear, densityStyle } from './heatmap';
 
 const PALETTE = buildPalette();
-const CELL = 4; // CSS px per density cell
-const RADIUS_PX = 18; // spread of one ride over the area, in CSS px
-
-// Per style: transparency cut-off, max opacity and how it mixes with the map.
-const STYLE: Record<HeatmapStyle, { cutoff: number; maxAlpha: number; blend: string; greyMap: boolean }> = {
-    zacht: { cutoff: 0.3, maxAlpha: 0.6, blend: 'normal', greyMap: false },
-    doordruk: { cutoff: 0.25, maxAlpha: 0.85, blend: 'multiply', greyMap: false },
-    grijs: { cutoff: 0.25, maxAlpha: 0.85, blend: 'multiply', greyMap: true },
-};
+const Z = 16; // geographic resolution of the density (~380 m tiles in NL)
+const SIGMA = 1.2; // smoothing, in tiles
+const CELL = 4; // CSS px per rendered cell
+const CUTOFF = 0.15; // below this share of the log scale: fully transparent
+const MAX_ALPHA = 0.85;
 
 /**
- * Area heatmap: how intensively you rode an area, as a smooth density field.
+ * Area heatmap ("Doordruk"): how intensively you rode an area.
  *
- * 1. Every activity is stroked once (additive, rgb(1,0,0)) into an offscreen
- *    canvas: each pixel's red channel = number of rides that crossed it.
- * 2. Pixels are pooled into 4 px cells and blurred (≈ Gaussian, ~18 px) into a
- *    density field, relative to the densest spot in view.
- * 3. Low densities are fully transparent; the rest is coloured blue → red.
- *    Depending on the style it is drawn normally, multiplied with the map
- *    (labels and roads stay visible through the colour), or over a greyed map.
+ * Density is computed once per activity set in fixed geographic units: rides
+ * per z16 tile, smoothed over its neighbours. The colour scale runs against
+ * the busiest spot over all rides, so colours stay put when you pan or zoom.
+ * The layer is multiplied with the map (mix-blend-mode), so labels and roads
+ * stay readable through the colour; low densities are fully transparent.
  */
 export class AreaHeatLayer extends L.Layer {
-    private tracks: Track[] = [];
+    private density = new Map<string, number>();
+    private globalMax = 0;
     private canvas: HTMLCanvasElement | null = null;
-    private density: HTMLCanvasElement | null = null;
     private small: HTMLCanvasElement | null = null;
-    private style: HeatmapStyle;
 
-    constructor(
-        private paneName: string,
-        style: HeatmapStyle
-    ) {
+    constructor(private paneName: string) {
         super();
-        this.style = style;
     }
 
     setTracks(latLngLists: [number, number][][]): void {
-        this.tracks = latLngLists
-            .filter((l) => l.length > 1)
-            .map((l) => {
-                const latLngs = l.map(([lat, lng]) => L.latLng(lat, lng));
-                return { latLngs, bounds: L.latLngBounds(latLngs) };
-            });
+        const rideTiles = latLngLists.filter((l) => l.length > 0).map((l) => tilesAlongTrack(l, Z));
+        this.density = smoothTileCounts(countRidesPerTile(rideTiles), SIGMA);
+        this.globalMax = maxValue(this.density);
         if (this._map) this.redraw();
-    }
-
-    setStyle(style: HeatmapStyle): void {
-        this.style = style;
-        if (this._map) {
-            this.applyMapLook();
-            this.redraw();
-        }
     }
 
     onAdd(map: L.Map): this {
         const canvas = L.DomUtil.create('canvas', 'areaheat-canvas leaflet-zoom-hide') as HTMLCanvasElement;
         canvas.style.pointerEvents = 'none';
-        map.getPane(this.paneName)?.appendChild(canvas);
+        const pane = map.getPane(this.paneName);
+        pane?.appendChild(canvas);
+        if (pane) pane.style.mixBlendMode = 'multiply';
         this.canvas = canvas;
-        this.density = document.createElement('canvas');
         this.small = document.createElement('canvas');
         map.on('moveend resize', this.redraw, this);
-        this.applyMapLook();
         this.redraw();
         return this;
     }
@@ -78,98 +50,51 @@ export class AreaHeatLayer extends L.Layer {
     onRemove(map: L.Map): this {
         map.off('moveend resize', this.redraw, this);
         this.canvas?.remove();
-        this.canvas = this.density = this.small = null;
-        this.setGreyMap(map, false);
+        this.canvas = this.small = null;
         return this;
-    }
-
-    private applyMapLook(): void {
-        const map = this._map;
-        if (!map) return;
-        const s = STYLE[this.style];
-        const pane = map.getPane(this.paneName);
-        if (pane) pane.style.mixBlendMode = s.blend;
-        this.setGreyMap(map, s.greyMap);
-    }
-
-    private setGreyMap(map: L.Map, on: boolean): void {
-        map.getContainer().classList.toggle('heatmap-grey-base', on);
     }
 
     redraw(): void {
         const map = this._map;
         const canvas = this.canvas;
-        const density = this.density;
         const small = this.small;
-        if (!map || !canvas || !density || !small) return;
+        if (!map || !canvas || !small) return;
 
         const size = map.getSize();
-        const w = size.x;
-        const h = size.y;
-        density.width = w;
-        density.height = h;
-        canvas.width = w;
-        canvas.height = h;
-        canvas.style.width = w + 'px';
-        canvas.style.height = h + 'px';
+        canvas.width = size.x;
+        canvas.height = size.y;
+        canvas.style.width = size.x + 'px';
+        canvas.style.height = size.y + 'px';
         L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
-
-        const dctx = density.getContext('2d', { willReadFrequently: true });
         const ctx = canvas.getContext('2d');
-        if (!dctx || !ctx) return;
+        if (!ctx || this.globalMax <= 0) return;
 
-        // 1. Pass counts per pixel.
-        dctx.globalCompositeOperation = 'lighter';
-        dctx.strokeStyle = 'rgb(1,0,0)';
-        dctx.lineWidth = 2;
-        dctx.lineCap = 'round';
-        dctx.lineJoin = 'round';
-        const view = map.getBounds().pad(0.15);
-        for (const t of this.tracks) {
-            if (!view.intersects(t.bounds)) continue;
-            dctx.beginPath();
-            for (let i = 0; i < t.latLngs.length; i++) {
-                const p = map.latLngToContainerPoint(t.latLngs[i]);
-                if (i === 0) dctx.moveTo(p.x, p.y);
-                else dctx.lineTo(p.x, p.y);
-            }
-            dctx.stroke();
-        }
+        // Screen pixel → fractional z16 tile: world pixel at this zoom scaled.
+        const zoom = map.getZoom();
+        const origin = map.containerPointToLayerPoint([0, 0]).add(map.getPixelOrigin());
+        const scale = Math.pow(2, Z - zoom) / 256;
 
-        // 2. Pool into cells (max count per cell), then blur into a density.
-        const gw = Math.ceil(w / CELL);
-        const gh = Math.ceil(h / CELL);
-        const grid = new Float32Array(gw * gh);
-        const d = dctx.getImageData(0, 0, w, h).data;
-        for (let y = 0; y < h; y++) {
-            const gy = ((y / CELL) | 0) * gw;
-            for (let x = 0; x < w; x++) {
-                const n = d[(y * w + x) * 4];
-                if (n === 0) continue;
-                const gi = gy + ((x / CELL) | 0);
-                if (n > grid[gi]) grid[gi] = n;
-            }
-        }
-        const field = blurGrid(grid, gw, gh, Math.max(1, Math.round(RADIUS_PX / CELL / 1.7)));
-        let max = 0;
-        for (let i = 0; i < field.length; i++) if (field[i] > max) max = field[i];
-
-        // 3. Colour the small grid, then scale it up smoothly.
+        const gw = Math.ceil(size.x / CELL);
+        const gh = Math.ceil(size.y / CELL);
         small.width = gw;
         small.height = gh;
         const sctx = small.getContext('2d');
         if (!sctx) return;
         const img = sctx.createImageData(gw, gh);
         const o = img.data;
-        const s = STYLE[this.style];
-        for (let i = 0; i < field.length; i++) {
-            const { pos, alpha } = densityStyle(field[i], max, s.cutoff, s.maxAlpha);
-            if (alpha === 0) continue;
-            const k = Math.round(pos * 255) * 3;
-            o[i * 4] = PALETTE[k];
-            o[i * 4 + 1] = PALETTE[k + 1];
-            o[i * 4 + 2] = PALETTE[k + 2];
-            o[i * 4 + 3] = Math.round(alpha * 255);
+        for (let gy = 0; gy < gh; gy++) {
+            const fy = (origin.y + (gy + 0.5) * CELL) * scale;
+            for (let gx = 0; gx < gw; gx++) {
+                const fx = (origin.x + (gx + 0.5) * CELL) * scale;
+                const { pos, alpha } = densityStyle(sampleBilinear(this.density, fx, fy), this.globalMax, CUTOFF, MAX_ALPHA);
+                if (alpha === 0) continue;
+                const i = (gy * gw + gx) * 4;
+                const k = Math.round(pos * 255) * 3;
+                o[i] = PALETTE[k];
+                o[i + 1] = PALETTE[k + 1];
+                o[i + 2] = PALETTE[k + 2];
+                o[i + 3] = Math.round(alpha * 255);
+            }
         }
         sctx.putImageData(img, 0, 0);
         ctx.imageSmoothingEnabled = true;
