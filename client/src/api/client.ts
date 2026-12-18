@@ -78,6 +78,17 @@ export function fetchExploration(): Promise<ExplorationResponse> {
     return getJson<ExplorationResponse>('/api/stats/exploration');
 }
 
+export interface SyncProgress {
+    active: boolean;
+    fetched: number;
+    expected: number | null;
+}
+
+/** Progress of a running first sync (F23.3). */
+export function fetchSyncProgress(): Promise<SyncProgress> {
+    return getJson<SyncProgress>('/api/sync-progress');
+}
+
 export function fetchDetailProgress(): Promise<DetailProgress> {
     return getJson<DetailProgress>('/api/tiles/detail-status');
 }
