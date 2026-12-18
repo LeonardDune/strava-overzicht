@@ -1,16 +1,15 @@
-// Pure helpers for the line-density heatmap (see lib/heatLinesLayer.ts).
+// Pure helpers for the area heatmap (see lib/areaHeatLayer.ts).
 
 /**
- * Colour stops from rarely (deep blue-violet) to very often ridden (yellow).
- * Cool-to-warm and well away from OSM's own orange/yellow road fills, so the
- * base map stays readable underneath.
+ * Colour stops from little (blue) to very much ridden (dark red). Starts cool
+ * so it doesn't merge with OSM's own yellow/orange roads.
  */
 export const HEATMAP_STOPS: [number, [number, number, number]][] = [
-    [0, [72, 40, 180]],
-    [0.35, [170, 30, 160]],
-    [0.6, [230, 60, 90]],
-    [0.8, [250, 140, 40]],
-    [1, [255, 230, 60]],
+    [0, [49, 130, 189]],
+    [0.3, [116, 196, 118]],
+    [0.55, [254, 217, 118]],
+    [0.75, [253, 141, 60]],
+    [1, [189, 0, 38]],
 ];
 
 /** 256-entry RGB lookup table over HEATMAP_STOPS. */
@@ -29,19 +28,49 @@ export function buildPalette(stops = HEATMAP_STOPS): Uint8ClampedArray {
 }
 
 /**
- * Position (0..1) of a pass count on the colour scale. Logarithmic, so a
- * handful of passes is already visible next to a commute road ridden 200x.
+ * Separable box blur on a w×h grid, repeated `passes` times (3 passes ≈
+ * Gaussian). Turns per-cell pass counts into a smooth area density.
  */
-export function densityPosition(count: number, maxCount: number): number {
-    if (count <= 0 || maxCount <= 0) return 0;
-    if (maxCount <= 1) return 1;
-    return Math.min(1, Math.log1p(count - 1) / Math.log1p(maxCount - 1));
+export function blurGrid(src: Float32Array, w: number, h: number, radius: number, passes = 3): Float32Array {
+    let a = src;
+    let b = new Float32Array(src.length);
+    const win = radius * 2 + 1;
+    for (let p = 0; p < passes; p++) {
+        // horizontal a → b
+        for (let y = 0; y < h; y++) {
+            const row = y * w;
+            let sum = 0;
+            for (let x = -radius; x <= radius; x++) sum += a[row + Math.min(w - 1, Math.max(0, x))];
+            for (let x = 0; x < w; x++) {
+                b[row + x] = sum / win;
+                sum += a[row + Math.min(w - 1, x + radius + 1)] - a[row + Math.max(0, x - radius)];
+            }
+        }
+        // vertical b → a (a may be src on the first pass: write to a copy)
+        if (a === src) a = new Float32Array(src.length);
+        for (let x = 0; x < w; x++) {
+            let sum = 0;
+            for (let y = -radius; y <= radius; y++) sum += b[Math.min(h - 1, Math.max(0, y)) * w + x];
+            for (let y = 0; y < h; y++) {
+                a[y * w + x] = sum / win;
+                sum += b[Math.min(h - 1, y + radius + 1) * w + x] - b[Math.max(0, y - radius) * w + x];
+            }
+        }
+    }
+    return a;
 }
 
-/** Stroke width in CSS pixels: thin when zoomed out, a bit wider up close. */
-export function heatLineWidth(zoom: number): number {
-    if (zoom <= 11) return 2;
-    if (zoom <= 13) return 3;
-    if (zoom <= 15) return 4;
-    return 5;
+/**
+ * Colour position (0..1) and opacity (0..maxAlpha) for a density relative to
+ * the densest spot in view. Below `cutoff` fully transparent, so rarely ridden
+ * areas leave the map untouched; square-root scale keeps mid values visible.
+ */
+export function densityStyle(value: number, max: number, cutoff: number, maxAlpha: number): { pos: number; alpha: number } {
+    if (max <= 0 || value <= 0) return { pos: 0, alpha: 0 };
+    const t = Math.sqrt(Math.min(1, value / max));
+    if (t < cutoff) return { pos: 0, alpha: 0 };
+    const pos = (t - cutoff) / (1 - cutoff);
+    // Fade in from 0 just above the cut-off: soft edges, no hard border.
+    const f = Math.min(1, pos / 0.35);
+    return { pos, alpha: maxAlpha * f * f * (3 - 2 * f) };
 }

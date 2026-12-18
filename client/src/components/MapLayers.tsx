@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import polyline from '@mapbox/polyline';
-import { HeatLinesLayer } from '../lib/heatLinesLayer';
+import { AreaHeatLayer } from '../lib/areaHeatLayer';
+import { getHeatmapStyle, onHeatmapStyleChange } from '../lib/heatmapStyle';
 import { colorForType, getJourneyColor, createPopupContent } from '../lib/activity';
 import type { LayerKey, LayerVisibility } from '../lib/layers';
 import type { Activity } from '../types';
@@ -37,7 +38,7 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
     // Tracks the last activity set we fitted the camera to, so an opacity-only
     // re-render (focus mode) does not recentre the map.
     const prevActivitiesRef = useRef<Activity[] | null>(null);
-    const heatRef = useRef<HeatLinesLayer | null>(null);
+    const heatRef = useRef<AreaHeatLayer | null>(null);
     // Decoded track per activity, for the list highlight and zoom.
     const tracksRef = useRef(new Map<number, [number, number][]>());
     const highlightRef = useRef<L.Polyline | null>(null);
@@ -67,11 +68,13 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
 
         // The heatmap is one canvas layer inside its group, so the panel toggle
         // (group on/off) adds and removes it like any other layer.
-        const heat = new HeatLinesLayer('heatmapPane');
+        const heat = new AreaHeatLayer('heatmapPane', getHeatmapStyle());
         groups.heatmap.addLayer(heat);
         heatRef.current = heat;
+        const offStyle = onHeatmapStyleChange((style) => heat.setStyle(style));
 
         return () => {
+            offStyle();
             Object.values(groups).forEach((g) => {
                 g.clearLayers();
                 if (map.hasLayer(g)) map.removeLayer(g);
