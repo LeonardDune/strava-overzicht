@@ -402,10 +402,10 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 
 ### 🏆 EPIC 21 — Exploratie-scorebord & stats  `NIEUW`  → roadmap-stap 4, US-6.4
 **Doel:** een dashboard dat bij de niche past in plaats van alleen afstand.
-- ❌ F21.1 — KPI-tegels: totaal squadrats, nieuw deze maand, max square, % van de regio.
-- ❌ F21.2 — Ontdekking tegenover herhaling; kalender-heatmap.
-- ❌ F21.3 — `first_visited` per tegel (uit SQLite), voor "nieuw deze maand" en de max-square-historie.
-- ❌ F21.4 — Bestaande stats: Nederlandse labels, kleuren die het donkere thema volgen.
+- 🟡 F21.1 — KPI-tegels: totaal squadrats, nieuw deze maand, max square, squadratinhos ✅ (PR 79). % van de regio nog open (hangt aan F24 regio).
+- ✅ F21.2 — Ontdekking tegenover herhaling (aandeel nieuw, laatste drie maanden); kalender-heatmap met ontdekkingsdagen (PR 79).
+- 🟡 F21.3 — Eerste bezoek per tegel wordt live berekend uit de activiteiten (`GET /api/stats/exploration`), met max square per maandeinde (PR 79). Opslaan als `first_visited` in SQLite pas nodig als het traag wordt.
+- ✅ F21.4 — Bestaande stats: Nederlandse labels, kleuren die het donkere thema volgen (PR 79).
 
 ### 🔎 EPIC 22 — Filters & activiteitenlijst  `NIEUW`  → EPIC 5
 - ❌ F22.1 — Tijdlijn met histogram en sleepbaar bereik in plaats van jaarchips (met afspeelanimatie, US-6.9).

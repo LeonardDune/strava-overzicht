@@ -1274,3 +1274,40 @@ body {
     border: 3px solid #fff;
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
 }
+
+/* --- Exploration scoreboard (EPIC 21) --- */
+.score-kpis .stat b {
+    font-size: 20px;
+}
+.score-calendar {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+.score-week {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.score-day {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--surface-2);
+}
+.score-day.empty {
+    background: transparent;
+}
+.score-day.l1 {
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.score-day.l2 {
+    background: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.score-day.l3 {
+    background: color-mix(in srgb, var(--accent) 75%, transparent);
+}
+.score-day.l4 {
+    background: var(--accent);
+}
