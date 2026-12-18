@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Map as MapIcon, Compass, LocateFixed } from 'lucide-react';
+import { Map as MapIcon, Compass, LocateFixed, Grid3x3 } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
 import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
 import {
@@ -32,6 +32,7 @@ import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
 import Planner from './components/Planner';
 import SavedRoutes from './components/SavedRoutes';
+import FirstSync from './components/FirstSync';
 
 // EPIC 20: two modes instead of four tabs; each mode has two views (sub-tabs).
 const MODE_TABS: PanelTab[] = [
@@ -510,11 +511,34 @@ export default function App() {
         return (
             <div className="login-screen">
                 <div className="login-card glass">
-                    <h1>Strava Activity Map</h1>
-                    <p>Bekijk je activiteiten op de kaart, met heatmap, statistieken en routeplanning.</p>
+                    <h1>Strava Map</h1>
+                    <p>Al je ritten en wandelingen op één kaart, en routes naar plekken waar je nog niet geweest bent.</p>
+                    <ul className="login-features">
+                        <li>
+                            <MapIcon size={18} aria-hidden="true" />
+                            <span>
+                                <b>Verkennen</b> je hele historie op de kaart, met heatmap, tijdlijn en zoeken
+                            </span>
+                        </li>
+                        <li>
+                            <Grid3x3 size={18} aria-hidden="true" />
+                            <span>
+                                <b>Squadrats</b> welke tegels je al aantikte, je max square en een scorebord
+                            </span>
+                        </li>
+                        <li>
+                            <Compass size={18} aria-hidden="true" />
+                            <span>
+                                <b>Plannen</b> rondritten langs nieuwe tegels en wegen, met hoogteprofiel en GPX
+                            </span>
+                        </li>
+                    </ul>
                     <a className="login-btn" href="/login">
-                        Login with Strava
+                        Inloggen met Strava
                     </a>
+                    <p className="login-note">
+                        De app vraagt alleen leesrechten op je activiteiten en bewaart ze op deze server.
+                    </p>
                 </div>
             </div>
         );
@@ -568,7 +592,7 @@ export default function App() {
                 </button>
             )}
 
-            {isLoading && <div className="toast glass">Activiteiten laden…</div>}
+            {isLoading && <FirstSync />}
             {isError && <div className="toast glass error">Kon activiteiten niet laden.</div>}
 
             <Panel

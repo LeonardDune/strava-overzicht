@@ -33,12 +33,17 @@ beforeAll(() => {
     db = require('../server/services/db');
     strava = require('../server/services/strava');
     sync = require('../server/services/activitySync');
-    strava.fetchAllStravaActivities = async (token, after) => {
+    strava.fetchAllStravaActivities = async (token, after, onPage) => {
         calls.push({ token, after });
         const list = remote[token] || [];
-        return after ? list.filter((a) => new Date(a.start_date).getTime() / 1000 > after) : list;
+        const out = after ? list.filter((a) => new Date(a.start_date).getTime() / 1000 > after) : list;
+        if (onPage) onPage(out.length);
+        return out;
     };
+    strava.fetchActivityCountEstimate = async () => estimate;
 });
+
+let estimate = null;
 
 beforeEach(() => {
     calls = [];
@@ -211,5 +216,48 @@ describe('sync helpers', () => {
         expect(sync.activitiesDiffer(a, [...a].reverse())).toBe(false);
         expect(sync.activitiesDiffer(a, [a[0], { ...a[1], type: 'Run' }])).toBe(true);
         expect(sync.activitiesDiffer(a, [a[0]])).toBe(true);
+    });
+});
+
+describe('first-sync progress (F23.3)', () => {
+    it('reports progress during the first sync and clears it after', async () => {
+        const progress = require('../server/services/syncProgress');
+        remote.t1 = [act(1, '2026-01-01T08:00:00Z'), act(2, '2026-01-02T08:00:00Z')];
+        estimate = 5;
+        const seen = [];
+        const original = strava.fetchAllStravaActivities;
+        strava.fetchAllStravaActivities = async (token, after, onPage) => {
+            const out = await original(token, after, onPage);
+            await new Promise((r) => setTimeout(r, 5)); // let the estimate land
+            seen.push(progress.get(1));
+            return out;
+        };
+        try {
+            await sync.syncActivities('t1', 1);
+        } finally {
+            strava.fetchAllStravaActivities = original;
+            estimate = null;
+        }
+        expect(seen[0]).toEqual({ active: true, fetched: 2, expected: 5 });
+        expect(progress.get(1)).toEqual({ active: false, fetched: 0, expected: null });
+    });
+
+    it('does not report progress for an incremental sync', async () => {
+        const progress = require('../server/services/syncProgress');
+        await strava.writeActivitiesToCache(1, [act(1, '2026-01-01T08:00:00Z')]);
+        await strava.writeSyncMeta(1, { lastFullSync: Date.now() });
+        remote.t1 = [act(1, '2026-01-01T08:00:00Z')];
+        let during;
+        const original = strava.fetchAllStravaActivities;
+        strava.fetchAllStravaActivities = async (...args) => {
+            during = progress.get(1);
+            return original(...args);
+        };
+        try {
+            await sync.syncActivities('t1', 1);
+        } finally {
+            strava.fetchAllStravaActivities = original;
+        }
+        expect(during.active).toBe(false);
     });
 });
