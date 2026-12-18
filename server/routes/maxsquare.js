@@ -2,7 +2,7 @@ const express = require('express');
 const NodeCache = require('node-cache');
 const polyline = require('@mapbox/polyline');
 const path = require('path');
-const { readActivitiesFromCache } = require('../services/strava');
+const { readActivitiesWithDetail } = require('../services/strava');
 const { visitedTiles, tileCenter, tileToBounds } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 const { maxSquareInfo } = require('../utils/maxSquare');
 const { athleteKey, invalidateAthlete } = require('../utils/athleteCache');
@@ -28,7 +28,7 @@ router.get('/', async (req, res) => {
         const cacheKey = athleteKey(req.athleteId, 'maxsquare');
         let payload = cache.get(cacheKey);
         if (!payload) {
-            const activities = await readActivitiesFromCache(req.athleteId);
+            const activities = await readActivitiesWithDetail(req.athleteId);
             const visited = visitedTiles(activities, Z, polyline.decode);
             const info = maxSquareInfo(visited);
 

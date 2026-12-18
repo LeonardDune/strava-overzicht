@@ -237,7 +237,71 @@ async function writeSyncMeta(athleteId, meta) {
     storeSyncMeta(athleteId, meta);
 }
 
+/**
+ * The athlete's activities for tile counting: like readActivitiesFromCache,
+ * with `map.polyline` set to the full GPS track where it has been fetched
+ * (F4.1.7). Copies: the cached list itself is never changed.
+ */
+async function readActivitiesWithDetail(athleteId) {
+    const activities = await readActivitiesFromCache(athleteId);
+    const rows = getDb()
+        .prepare("SELECT id, detail_polyline FROM activities WHERE athlete_id = ? AND detail_status = 'ok'")
+        .all(String(athleteId));
+    if (rows.length === 0) return activities;
+    const detail = new Map(rows.map((r) => [r.id, r.detail_polyline]));
+    return activities.map((a) => {
+        const track = a && detail.get(String(a.id));
+        return track ? { ...a, map: { ...(a.map || {}), polyline: track } } : a;
+    });
+}
+
+// Activities with a GPS route (a summary polyline) are the ones worth a detailed track.
+const HAS_ROUTE = "COALESCE(json_extract(data, '$.map.summary_polyline'), '') <> ''";
+
+/** Up to `limit` activity ids still without a detailed track, newest first. */
+function pendingDetailActivities(athleteId, limit = 100) {
+    return getDb()
+        .prepare(`SELECT id FROM activities WHERE athlete_id = ? AND detail_status IS NULL AND ${HAS_ROUTE} ORDER BY pos LIMIT ?`)
+        .all(String(athleteId), limit)
+        .map((r) => r.id);
+}
+
+/** Store the outcome for one activity: 'ok' with an encoded track, or 'none'. */
+function storeActivityDetail(athleteId, activityId, status, encoded = null) {
+    getDb()
+        .prepare('UPDATE activities SET detail_status = ?, detail_polyline = ?, detail_at = ? WHERE athlete_id = ? AND id = ?')
+        .run(status, encoded, Date.now(), String(athleteId), String(activityId));
+}
+
+/** How far the detailed tracks are: `{ total, done }`, counting activities with a route. */
+function detailProgress(athleteId) {
+    return getDb()
+        .prepare(`SELECT COUNT(*) AS total, COUNT(detail_status) AS done FROM activities WHERE athlete_id = ? AND ${HAS_ROUTE}`)
+        .get(String(athleteId));
+}
+
+/**
+ * Full GPS track of one activity from the Strava streams API.
+ * @returns {Promise<{ latlngs: Array<[number, number]>, headers: object }>}
+ *   Throws the axios error on a failed request (callers look at its status).
+ */
+async function fetchActivityLatLng(token, activityId) {
+    const response = await axios.get(`https://www.strava.com/api/v3/activities/${encodeURIComponent(activityId)}/streams`, {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { keys: 'latlng', key_by_type: true },
+        timeout: 20000,
+    });
+    const stream = response.data && response.data.latlng;
+    const latlngs = stream && Array.isArray(stream.data) ? stream.data : [];
+    return { latlngs, headers: response.headers || {} };
+}
+
 module.exports = {
+    readActivitiesWithDetail,
+    pendingDetailActivities,
+    storeActivityDetail,
+    detailProgress,
+    fetchActivityLatLng,
     athleteDir,
     athleteFile,
     fetchAllStravaActivities,

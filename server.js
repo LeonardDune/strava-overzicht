@@ -17,7 +17,8 @@ const {
     fetchAthlete,
 } = require('./server/services/strava');
 const { syncActivities } = require('./server/services/activitySync');
-const { createSession, getSession, updateSession, deleteSession, isExpired } = require('./server/services/session');
+const detailSync = require('./server/services/detailSync');
+const { createSession, getSession, updateSession, deleteSession, latestSessionPerAthlete, isExpired } = require('./server/services/session');
 const { identifyFrequentPoints, markHomeBasedCircularActivities, markCommuteActivities, chainActivities, geoDistance, roundCoords } = require('./server/utils/activityProcessing');
 
 const app = express();
@@ -168,6 +169,8 @@ app.get('/activities', requireAuth, async (req, res) => {
             maxSquareRoutes.invalidateCache(athleteId);
             statsRoutes.invalidateCache(athleteId);
         }
+        // Fetch detailed tracks (accurate tiles, F4.1.7) in the background; new rides first.
+        detailSync.kick(athleteId, req.accessToken, { onStored: invalidateTileCaches });
 
         // --- Point Identification and Activity Marking ---
         let frequentPoints = [];
@@ -238,6 +241,34 @@ app.get('*', (req, res) => {
     res.sendFile(path.join(CLIENT_DIST, 'index.html'));
 });
 
+/** Tile-derived caches no longer match once detailed tracks arrived. */
+function invalidateTileCaches(athleteId) {
+    tilesRoutes.invalidateCache(athleteId);
+    maxSquareRoutes.invalidateCache(athleteId);
+}
+
+/** A valid token per athlete with a session, refreshing expired ones. */
+async function athleteTokens() {
+    const out = [];
+    for (const { id, session } of latestSessionPerAthlete()) {
+        try {
+            let token = session.access_token;
+            if (isExpired(session.expires_at)) {
+                const refreshed = await refreshAccessToken(session.refresh_token);
+                updateSession(id, refreshed);
+                token = refreshed.access_token;
+            }
+            out.push({ athleteId: session.athlete_id, token });
+        } catch (err) {
+            console.warn(`No token for athlete ${session.athlete_id}:`, err.response ? err.response.status : err.message);
+        }
+    }
+    return out;
+}
+
 app.listen(port, () => {
     console.log(`App listening at http://localhost:${port}`);
+    if (process.env.DETAIL_SYNC !== 'off') {
+        detailSync.startScheduler({ athleteTokens, onStored: invalidateTileCaches });
+    }
 });

@@ -51,6 +51,13 @@ const MIGRATIONS = [
         sync_meta  TEXT
     );
     `,
+    // 3: detailed tracks for accurate tiles (F4.1.7). detail_status: NULL = not fetched yet,
+    // 'ok' = detail_polyline holds the full GPS track, 'none' = Strava has no track for it.
+    `
+    ALTER TABLE activities ADD COLUMN detail_polyline TEXT;
+    ALTER TABLE activities ADD COLUMN detail_status TEXT;
+    ALTER TABLE activities ADD COLUMN detail_at INTEGER;
+    `,
 ];
 
 let db = null;

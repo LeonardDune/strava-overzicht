@@ -1,6 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { fetchActivities, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
+import { fetchActivities, fetchDetailProgress, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
+import { detailRefetchInterval } from './lib/detailProgress';
 import type { LatLng } from './types';
 import {
     PLANNER_OPTIONS_KEY,
@@ -137,6 +138,31 @@ export function useVisitedTiles(enabled: boolean, zoom = 14) {
         enabled,
         staleTime: 5 * 60 * 1000,
     });
+}
+
+/**
+ * Progress of the full GPS tracks behind accurate tiles (F4.1.7). When more
+ * tracks have come in, the tile sets and max square are fetched again.
+ */
+export function useDetailProgress(enabled: boolean) {
+    const queryClient = useQueryClient();
+    const q = useQuery({
+        queryKey: ['detailProgress'],
+        queryFn: fetchDetailProgress,
+        enabled,
+        refetchInterval: (query) => detailRefetchInterval(query.state.data),
+    });
+    const done = q.data?.done;
+    const [seen, setSeen] = useState<number | undefined>(undefined);
+    useEffect(() => {
+        if (done === undefined) return;
+        if (seen !== undefined && done > seen) {
+            queryClient.invalidateQueries({ queryKey: ['tiles'] });
+            queryClient.invalidateQueries({ queryKey: ['maxsquare'] });
+        }
+        setSeen(done);
+    }, [done, seen, queryClient]);
+    return q;
 }
 
 export function useMaxSquare(enabled: boolean) {

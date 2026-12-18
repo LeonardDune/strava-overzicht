@@ -90,6 +90,8 @@
     function getEncodedPolyline(activity) {
         if (!activity) return null;
         if (activity.polyline) return activity.polyline;
+        // Full-resolution track when the server has fetched it (F4.1.7), else the simplified one.
+        if (activity.map && activity.map.polyline) return activity.map.polyline;
         if (activity.map && activity.map.summary_polyline) return activity.map.summary_polyline;
         return null;
     }
