@@ -15,7 +15,7 @@ import { routeToGpx, downloadGpx } from './lib/gpx';
 import { orderTour, weaveTiles } from './lib/tour';
 import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
-import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry } from './types';
+import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
@@ -194,13 +194,24 @@ export default function App() {
 
     // Editing the points means we're building a new route, so drop any re-opened
     // saved-route geometry that no longer matches the markers.
-    const addPoint = (p: LatLng) => {
+    const addPoint = (p: LatLng, name?: string) => {
         setOpenedRoute(null);
-        setPoints((pts) => [...pts, { id: crypto.randomUUID(), ...p }]);
+        setPoints((pts) => [...pts, { id: crypto.randomUUID(), lat: p.lat, lng: p.lng, ...(name ? { name } : {}) }]);
     };
+    // A dragged point is no longer the searched place, so it loses its name.
     const updatePoint = (id: string, p: LatLng) => {
         setOpenedRoute(null);
-        setPoints((pts) => pts.map((w) => (w.id === id ? { ...w, ...p } : w)));
+        setPoints((pts) => pts.map((w) => (w.id === id ? { id: w.id, lat: p.lat, lng: p.lng } : w)));
+    };
+    // Search bar (F17.1): add the place as the next point and show it on the map.
+    const addSearchResult = (r: GeocodeResult) => {
+        addPoint(r, r.label);
+        if (mapInstance) mapInstance.setView([r.lat, r.lng], Math.max(mapInstance.getZoom(), 14));
+    };
+    const searchBias = (): LatLng | null => {
+        if (!mapInstance) return gps ?? home ?? null;
+        const c = mapInstance.getCenter();
+        return { lat: c.lat, lng: c.lng };
     };
     const removePoint = (id: string) => {
         setOpenedRoute(null);
@@ -437,6 +448,8 @@ export default function App() {
                         gps={gps}
                         home={home}
                         onAddPoint={addPoint}
+                        onSearchSelect={addSearchResult}
+                        getSearchBias={searchBias}
                         onSetHomeToCurrent={setHomeToCurrent}
                         onSetHomeToMapCenter={setHomeToMapCenter}
                         onClearHome={clearHome}

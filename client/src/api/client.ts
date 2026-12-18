@@ -9,6 +9,8 @@ import type {
     SavedRoute,
     SaveRouteRequest,
     MaxSquareResponse,
+    GeocodeResult,
+    LatLng,
 } from '../types';
 
 async function getJson<T>(url: string): Promise<T> {
@@ -85,6 +87,22 @@ export async function postPlan(req: PlanRequest): Promise<PlanResponse> {
         throw new Error(body.error || `Routeplanning mislukt (${res.status}).`);
     }
     return res.json() as Promise<PlanResponse>;
+}
+
+/** Place search for the planner search bar, biased toward `near` (map centre). */
+export async function fetchGeocode(q: string, near: LatLng | null, signal?: AbortSignal): Promise<GeocodeResult[]> {
+    const params = new URLSearchParams({ q });
+    if (near) {
+        params.set('lat', near.lat.toFixed(3));
+        params.set('lng', near.lng.toFixed(3));
+    }
+    const res = await fetch(`/api/geocode?${params.toString()}`, { signal });
+    if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b.error || `Zoeken mislukt (${res.status}).`);
+    }
+    const { results } = (await res.json()) as { results: GeocodeResult[] };
+    return results;
 }
 
 async function sendJson<T>(url: string, method: string, body?: unknown): Promise<T> {

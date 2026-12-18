@@ -1,0 +1,41 @@
+# Self-hosted Photon geocoder for the planner search bar (EPIC 17 F17.1).
+#
+# Run as a SEPARATE resource next to the app, like docker-compose.valhalla.yml
+# (second Coolify "Docker Compose" resource, or
+# `docker compose -f docker-compose.photon.yml up`).
+#
+# STABLE HOSTNAME: point the app at PHOTON_URL=http://photon:2322. `photon` is the
+# service name and a fixed alias on the `coolify` network; enable "Connect To
+# Predefined Network" on BOTH the app and this resource (same as Valhalla).
+#
+# INDEX SIZE: COUNTRY_CODE=nl downloads a prebuilt Netherlands index (a few GB).
+# Leave it out and you get the WORLDWIDE index (~200 GB) — don't. Change it to
+# another ISO code if you plan elsewhere. First boot downloads + unpacks the
+# index, which takes a while; it lives in the named volume after that.
+#
+# LOCAL (outside Coolify): run `docker network create coolify` first, or delete
+# the two `networks:` blocks.
+
+services:
+  photon:
+    image: rtuszik/photon-docker:latest
+    environment:
+      - COUNTRY_CODE=nl
+      - UPDATE_STRATEGY=PARALLEL   # refresh the index in the background
+      - UPDATE_INTERVAL=720h       # monthly is plenty for addresses/places
+    volumes:
+      - photon_data:/photon/photon_data
+    ports:
+      - "2322:2322"
+    restart: unless-stopped
+    networks:
+      coolify:
+        aliases:
+          - photon
+
+volumes:
+  photon_data:
+
+networks:
+  coolify:
+    external: true

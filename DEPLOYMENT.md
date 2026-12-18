@@ -60,7 +60,9 @@ CI op.
 | `REDIRECT_URI` | `https://strava-overview.valor-ecosystem.nl/redirect` | OAuth-callback op je domein |
 | `ROUTING_ENGINE` | `auto` | `auto`/`valhalla`/`ors` — engine-keuze (zie [Routing-engine](#routing-engine-valhalla--ors)) |
 | `VALHALLA_URL` | `http://valhalla:8002` | Self-hosted Valhalla (leeg = uit) |
-| `ORS_API_KEY` | *(jouw sleutel)* | OpenRouteService — cloud-fallback |
+| `ORS_API_KEY` | *(jouw sleutel)* | OpenRouteService — cloud-fallback (routing, hoogteprofiel, zoeken) |
+| `GEOCODER` | `auto` | `auto`/`photon`/`ors` — zoekbalk-engine (zie [Zoekbalk](#zoekbalk-geocoding-photon--ors)) |
+| `PHOTON_URL` | `http://photon:2322` | Self-hosted Photon (leeg = ORS-geocoding) |
 | `DATA_DIR` | `/data` | Schrijfbare map voor caches + sessies (= het volume) |
 
 **`NODE_ENV` hoef je niet te zetten** — de `Dockerfile` zet die zelf op
@@ -166,6 +168,26 @@ docker run --rm -p 3000:3000 --network host \
 ```
 
 Wil je alleen ORS blijven gebruiken: laat `VALHALLA_URL` leeg (of `ROUTING_ENGINE=ors`).
+
+## Zoekbalk-geocoding (Photon / ORS)
+
+De zoekbalk in de planner (`GET /api/geocode`) volgt hetzelfde patroon als de
+routing: met `GEOCODER=auto` gebruikt hij Photon als `PHOTON_URL` gezet is, anders
+ORS-geocoding met de bestaande `ORS_API_KEY`. Valt Photon uit, dan neemt ORS het
+over. Zonder beide geeft de zoekbalk een nette melding en werkt kaartklikken gewoon.
+
+ORS-geocoding is gratis tot ~1000 zoekopdrachten per dag; de server cachet
+zoektermen 10 minuten en de client wacht 300 ms na het typen.
+
+### Photon als aparte Coolify-resource
+
+1. Nieuwe resource → **Docker Compose** → `docker-compose.photon.yml` uit deze repo.
+2. Laat `COUNTRY_CODE=nl` staan (enkele GB); zonder komt de wereld-index (~200 GB).
+3. Zet **Connect To Predefined Network** aan, op deze resource én op de app.
+4. Eerste start downloadt en pakt de index uit; dat duurt even.
+5. Zet op de app `PHOTON_URL=http://photon:2322` en redeploy.
+
+Testen vanaf de VPS: `curl 'http://localhost:2322/api?q=utrecht&limit=1'`.
 
 ## PWA (installeerbaar & offline)
 
