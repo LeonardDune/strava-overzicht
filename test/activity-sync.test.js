@@ -1,0 +1,163 @@
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { createRequire } from 'module';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs';
+
+// The strava service reads DATA_DIR at import, so point it at a throwaway dir
+// first. Strava itself is stubbed by replacing fetchAllStravaActivities on the
+// module object that activitySync calls through.
+const require = createRequire(import.meta.url);
+let dataDir;
+let strava;
+let sync;
+let calls;
+let remote; // what "Strava" currently holds, per athlete
+
+const DAY = 24 * 60 * 60 * 1000;
+const act = (id, date, extra = {}) => ({
+    id,
+    name: `Rit ${id}`,
+    type: 'Ride',
+    distance: 1000 * id,
+    start_date: date,
+    athlete: { id: 1 },
+    map: { summary_polyline: `p${id}` },
+    ...extra,
+});
+
+beforeAll(() => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'activity-sync-'));
+    process.env.DATA_DIR = dataDir;
+    strava = require('../server/services/strava');
+    sync = require('../server/services/activitySync');
+    strava.fetchAllStravaActivities = async (token, after) => {
+        calls.push({ token, after });
+        const list = remote[token] || [];
+        return after ? list.filter((a) => new Date(a.start_date).getTime() / 1000 > after) : list;
+    };
+});
+
+beforeEach(() => {
+    calls = [];
+    remote = {};
+    fs.rmSync(path.join(dataDir, 'athletes'), { recursive: true, force: true });
+    fs.rmSync(path.join(dataDir, 'strava_activities.json'), { force: true });
+});
+
+describe('per-athlete activity cache', () => {
+    it('keeps each athlete in their own cache', async () => {
+        await strava.writeActivitiesToCache(1, [act(1, '2026-01-01T08:00:00Z')]);
+        await strava.writeActivitiesToCache(2, [act(2, '2026-01-02T08:00:00Z', { athlete: { id: 2 } })]);
+        expect((await strava.readActivitiesFromCache(1)).map((a) => a.id)).toEqual([1]);
+        expect((await strava.readActivitiesFromCache(2)).map((a) => a.id)).toEqual([2]);
+        expect(await strava.readActivitiesFromCache(3)).toEqual([]);
+    });
+
+    it('migrates only the athlete\'s own activities from the old shared cache', async () => {
+        const legacy = [
+            act(1, '2026-01-01T08:00:00Z', { athlete: { id: 1 } }),
+            act(2, '2026-01-02T08:00:00Z', { athlete: { id: 2 } }),
+            act(3, '2026-01-03T08:00:00Z', { athlete: { id: 1 } }),
+        ];
+        fs.writeFileSync(path.join(dataDir, 'strava_activities.json'), JSON.stringify(legacy));
+        expect((await strava.readActivitiesFromCache(1)).map((a) => a.id)).toEqual([1, 3]);
+        expect((await strava.readActivitiesFromCache(2)).map((a) => a.id)).toEqual([2]);
+        // Migrated into the athlete's own file; the shared file is left untouched.
+        expect(fs.existsSync(path.join(dataDir, 'athletes', '1', 'activities.json'))).toBe(true);
+        expect(fs.existsSync(path.join(dataDir, 'strava_activities.json'))).toBe(true);
+    });
+
+    it('rejects an athlete id that is not a plain number', () => {
+        expect(() => strava.athleteDir('../etc')).toThrow();
+        expect(() => strava.athleteDir(undefined)).toThrow();
+        expect(strava.athleteDir(42)).toBe(path.join(dataDir, 'athletes', '42'));
+    });
+});
+
+describe('syncActivities', () => {
+    const t0 = Date.parse('2026-06-01T12:00:00Z');
+
+    it('does a full sync on an empty cache and records it', async () => {
+        remote.tok = [act(1, '2026-05-01T08:00:00Z'), act(2, '2026-05-02T08:00:00Z')];
+        const r = await sync.syncActivities('tok', 1, { now: t0 });
+        expect(r).toMatchObject({ full: true, changed: true });
+        expect(r.activities.map((a) => a.id)).toEqual([2, 1]); // newest first
+        expect(calls).toEqual([{ token: 'tok', after: undefined }]);
+        expect(await strava.readSyncMeta(1)).toEqual({ lastFullSync: t0 });
+    });
+
+    it('fetches incrementally within a day and merges new activities', async () => {
+        remote.tok = [act(1, '2026-05-01T08:00:00Z')];
+        await sync.syncActivities('tok', 1, { now: t0 });
+        remote.tok.push(act(2, '2026-05-02T08:00:00Z'));
+        calls = [];
+        const r = await sync.syncActivities('tok', 1, { now: t0 + DAY / 2 });
+        expect(r).toMatchObject({ full: false, changed: true });
+        expect(calls[0].after).toBe(Date.parse('2026-05-01T08:00:00Z') / 1000);
+        expect(r.activities.map((a) => a.id)).toEqual([2, 1]);
+    });
+
+    it('reports no change when nothing new arrived', async () => {
+        remote.tok = [act(1, '2026-05-01T08:00:00Z')];
+        await sync.syncActivities('tok', 1, { now: t0 });
+        const r = await sync.syncActivities('tok', 1, { now: t0 + 1000 });
+        expect(r).toMatchObject({ full: false, changed: false });
+    });
+
+    it('picks up edits and deletions with the daily full resync', async () => {
+        remote.tok = [act(1, '2026-05-01T08:00:00Z'), act(2, '2026-05-02T08:00:00Z')];
+        await sync.syncActivities('tok', 1, { now: t0 });
+        // On Strava: activity 1 renamed, activity 2 deleted.
+        remote.tok = [act(1, '2026-05-01T08:00:00Z', { name: 'Nieuwe naam' })];
+
+        const early = await sync.syncActivities('tok', 1, { now: t0 + DAY / 2 });
+        expect(early.full).toBe(false); // incremental can't see it yet
+
+        const r = await sync.syncActivities('tok', 1, { now: t0 + DAY });
+        expect(r).toMatchObject({ full: true, changed: true });
+        expect(r.activities).toHaveLength(1);
+        expect(r.activities[0].name).toBe('Nieuwe naam');
+        expect((await strava.readActivitiesFromCache(1)).map((a) => a.id)).toEqual([1]);
+    });
+
+    it('runs a full resync on request', async () => {
+        remote.tok = [act(1, '2026-05-01T08:00:00Z')];
+        await sync.syncActivities('tok', 1, { now: t0 });
+        const r = await sync.syncActivities('tok', 1, { now: t0 + 1000, forceFull: true });
+        expect(r.full).toBe(true);
+        expect(r.changed).toBe(false);
+    });
+
+    it('serves the cache when Strava cannot be reached', async () => {
+        remote.tok = [act(1, '2026-05-01T08:00:00Z')];
+        await sync.syncActivities('tok', 1, { now: t0 });
+        const original = strava.fetchAllStravaActivities;
+        strava.fetchAllStravaActivities = async () => {
+            throw new Error('429 Too Many Requests');
+        };
+        try {
+            const r = await sync.syncActivities('tok', 1, { now: t0 + DAY });
+            expect(r).toMatchObject({ changed: false, stale: true });
+            expect(r.activities.map((a) => a.id)).toEqual([1]);
+            await expect(sync.syncActivities('tok', 2, { now: t0 })).rejects.toThrow('429');
+        } finally {
+            strava.fetchAllStravaActivities = original;
+        }
+    });
+});
+
+describe('sync helpers', () => {
+    it('needsFullSync', () => {
+        expect(sync.needsFullSync(null, 0)).toBe(true);
+        expect(sync.needsFullSync({ lastFullSync: 1000 }, 1000 + DAY - 1)).toBe(false);
+        expect(sync.needsFullSync({ lastFullSync: 1000 }, 1000 + DAY)).toBe(true);
+    });
+
+    it('activitiesDiffer ignores order but sees field changes', () => {
+        const a = [act(1, '2026-01-01T00:00:00Z'), act(2, '2026-01-02T00:00:00Z')];
+        expect(sync.activitiesDiffer(a, [...a].reverse())).toBe(false);
+        expect(sync.activitiesDiffer(a, [a[0], { ...a[1], type: 'Run' }])).toBe(true);
+        expect(sync.activitiesDiffer(a, [a[0]])).toBe(true);
+    });
+});

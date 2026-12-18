@@ -11,6 +11,7 @@ const router = express.Router();
  * backfilled once via the Strava profile so nobody has to re-log-in.
  */
 async function athleteIdFor(req) {
+    if (req.athleteId) return req.athleteId; // resolved by requireAuth
     const session = getSession(req.sessionId);
     if (session?.athlete_id) return session.athlete_id;
     const athlete = await fetchAthlete(req.accessToken);

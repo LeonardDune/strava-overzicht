@@ -70,7 +70,7 @@ router.post('/', async (req, res) => {
         const waypoints = points.map((p) => [p.lng, p.lat]);
         if (roundTrip) waypoints.push([points[0].lng, points[0].lat]);
 
-        const activities = await readActivitiesFromCache();
+        const activities = await readActivitiesFromCache(req.athleteId);
         const visited = visitedTiles(activities, Z, polyline.decode);
         // For "prefer roads you've rarely ridden": how often each tile was ridden.
         const freq = preferNewRoads ? visitFrequency(activities, Z, polyline.decode) : null;

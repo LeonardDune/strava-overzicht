@@ -3,6 +3,7 @@ const NodeCache = require('node-cache');
 const polyline = require('@mapbox/polyline');
 const path = require('path');
 const { readActivitiesFromCache } = require('../services/strava');
+const { athleteKey, invalidateAthlete } = require('../utils/athleteCache');
 // Single source of truth for tile math, shared with the browser (UMD module).
 const { visitedTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
@@ -26,11 +27,11 @@ router.get('/', async (req, res) => {
     }
 
     try {
-        const cacheKey = `tiles_${zoom}`;
+        const cacheKey = athleteKey(req.athleteId, `tiles_${zoom}`);
         let tiles = tilesCache.get(cacheKey);
 
         if (!tiles) {
-            const activities = await readActivitiesFromCache();
+            const activities = await readActivitiesFromCache(req.athleteId);
             tiles = Array.from(visitedTiles(activities, zoom, polyline.decode));
             tilesCache.set(cacheKey, tiles);
         }
@@ -42,7 +43,7 @@ router.get('/', async (req, res) => {
     }
 });
 
-/** Clears the cached tile sets. Call when the activity cache changes. */
-router.invalidateCache = () => tilesCache.flushAll();
+/** Clears an athlete's cached tile sets (all when omitted). Call when their activity cache changes. */
+router.invalidateCache = (athleteId) => invalidateAthlete(tilesCache, athleteId);
 
 module.exports = router;

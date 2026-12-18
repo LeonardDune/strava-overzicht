@@ -2,11 +2,9 @@ const express = require('express');
 const dayjs = require('dayjs');
 const NodeCache = require('node-cache');
 const { aggregateActivities, calculateRollingAverage, getPreviousYearComparisonData } = require('../utils/aggregation');
-const {
-    fetchAllStravaActivities,
-    readActivitiesFromCache,
-    writeActivitiesToCache
-} = require('../services/strava');
+const { readActivitiesFromCache } = require('../services/strava');
+const { syncActivities } = require('../services/activitySync');
+const { athleteKey, invalidateAthlete } = require('../utils/athleteCache');
 
 const router = express.Router();
 const statsCache = new NodeCache({ stdTTL: 3600 }); // Cache for 1 hour
@@ -19,14 +17,14 @@ router.get('/distance', async (req, res) => {
     const token = req.accessToken; // provided by requireAuth middleware
 
     try {
-        let allActivities = statsCache.get('allActivities');
+        const cacheKey = athleteKey(req.athleteId, 'activities');
+        let allActivities = statsCache.get(cacheKey);
         if (!allActivities) {
-            allActivities = await readActivitiesFromCache();
+            allActivities = await readActivitiesFromCache(req.athleteId);
             if (allActivities.length === 0) {
-                allActivities = await fetchAllStravaActivities(token);
-                await writeActivitiesToCache(allActivities);
+                ({ activities: allActivities } = await syncActivities(token, req.athleteId));
             }
-            statsCache.set('allActivities', allActivities);
+            statsCache.set(cacheKey, allActivities);
         }
 
         let filteredActivities = allActivities;
@@ -67,5 +65,8 @@ router.get('/distance', async (req, res) => {
         res.status(500).send('Failed to fetch distance statistics.');
     }
 });
+
+/** Clears an athlete's cached activities (all when omitted). Call when their activity cache changes. */
+router.invalidateCache = (athleteId) => invalidateAthlete(statsCache, athleteId);
 
 module.exports = router;
