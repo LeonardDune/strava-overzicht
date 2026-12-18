@@ -136,6 +136,10 @@ export interface SavedRoute {
     roundTrip: boolean;
     squadrats: boolean;
     targetKm: number;
+    /** Absent on routes saved before F13.4. */
+    preferNewRoads?: boolean;
+    /** Absent on routes saved before F13.4. */
+    vibe?: PlannerVibe;
     newTileCount: number;
     waypoints: LatLng[];
     geometry: RouteGeometry | null;
@@ -150,6 +154,8 @@ export interface SaveRouteRequest {
     roundTrip: boolean;
     squadrats: boolean;
     targetKm: number;
+    preferNewRoads?: boolean;
+    vibe?: PlannerVibe;
     newTileCount: number;
     waypoints: LatLng[];
     geometry: RouteGeometry;

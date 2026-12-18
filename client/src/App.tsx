@@ -16,6 +16,7 @@ import { routeToGpx, downloadGpx } from './lib/gpx';
 import { orderTour, weaveTiles } from './lib/tour';
 import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
+import { optionsFromSavedRoute } from './lib/plannerOptions';
 import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
@@ -284,6 +285,8 @@ export default function App() {
             roundTrip: lastParams.roundTrip,
             squadrats: lastParams.squadrats,
             targetKm: lastParams.targetKm,
+            preferNewRoads: lastParams.preferNewRoads,
+            vibe: lastParams.vibe,
             newTileCount: stats.newTileCount,
             waypoints: points.map(({ lat, lng }) => ({ lat, lng })),
             geometry: route.geometry,
@@ -294,6 +297,8 @@ export default function App() {
         if (!r.geometry) return;
         planMutation.reset();
         setPoints(r.waypoints.map((p) => ({ id: crypto.randomUUID(), ...p })));
+        // F13.4: put the sport, target distance and other choices back in the controls.
+        updatePlannerOptions(optionsFromSavedRoute(r));
         setOpenedRoute({
             id: r.id,
             name: r.name,

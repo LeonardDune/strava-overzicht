@@ -1,4 +1,4 @@
-import type { PlannerMode, PlannerVibe } from '../types';
+import type { PlannerMode, PlannerVibe, SavedRoute } from '../types';
 
 /**
  * The planner's ride choices. They live in App (not in the Planner component)
@@ -58,4 +58,24 @@ export function parsePlannerOptions(raw: unknown): PlannerOptions {
 export function serializePlannerOptions(opts: PlannerOptions): string {
     const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = opts;
     return JSON.stringify({ mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm });
+}
+
+/**
+ * The planner choices a saved route was planned with (F13.4), to put back in
+ * the controls when the route is reopened. Only valid fields are returned, so
+ * a field missing from an older saved route leaves the current choice alone.
+ */
+export function optionsFromSavedRoute(
+    r: Pick<SavedRoute, 'mode' | 'roundTrip' | 'squadrats' | 'targetKm' | 'preferNewRoads' | 'vibe'>
+): Partial<PlannerOptions> {
+    const patch: Partial<PlannerOptions> = {};
+    if (r.mode && MODES.includes(r.mode)) patch.mode = r.mode;
+    if (typeof r.roundTrip === 'boolean') patch.roundTrip = r.roundTrip;
+    if (typeof r.squadrats === 'boolean') patch.squadrats = r.squadrats;
+    if (typeof r.targetKm === 'number' && Number.isFinite(r.targetKm) && r.targetKm > 0) {
+        patch.targetKm = Math.min(Math.max(Math.round(r.targetKm), TARGET_KM_MIN), TARGET_KM_MAX);
+    }
+    if (typeof r.preferNewRoads === 'boolean') patch.preferNewRoads = r.preferNewRoads;
+    if (r.vibe && VIBES.includes(r.vibe)) patch.vibe = r.vibe;
+    return patch;
 }
