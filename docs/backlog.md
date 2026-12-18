@@ -230,6 +230,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 - ✅ F3.1.4 — Uitsluiten van "vanuit huis"-routes via clustering
 - ✅ F3.1.5 — Unieke ID's per traject
 - 🔴 F3.1.6 — Afhankelijk van correcte `geoDistance` (→ P0.2)
+- ✅ F3.1.7 — **Woon-werkritdetectie hersteld.** Het tijdvenster (werkdag, 05–10 of 16–20 uur) las `start_date` in de tijdzone van de server (UTC in de container), waardoor ritten in Nederland een tot twee uur verschoven en ritten rond de randen verkeerd vielen. Nu telt de lokale starttijd (`start_date_local`, anders `start_date` + `utc_offset`). Daarnaast: een rit die op Strava als woon-werk is gemarkeerd (`commute`) telt altijd mee; begin en eind moeten bij twee verschillende vaste punten liggen; en `identifyFrequentPoints` voegt rastercellen binnen de straal samen, zodat een plek waarvan de starts over een rasterlijn verspreid liggen niet meer onder de drempel valt. *(fix/commute-detection)*
 
 ### 🟦 EPIC 4 — Tile-overlay & heatmap
 **US-4.1 — Tilesysteem met bezoekfrequentie**
