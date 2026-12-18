@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 let dataDir;
 let strava;
 let sync;
+let db;
 let calls;
 let remote; // what "Strava" currently holds, per athlete
 
@@ -29,6 +30,7 @@ const act = (id, date, extra = {}) => ({
 beforeAll(() => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'activity-sync-'));
     process.env.DATA_DIR = dataDir;
+    db = require('../server/services/db');
     strava = require('../server/services/strava');
     sync = require('../server/services/activitySync');
     strava.fetchAllStravaActivities = async (token, after) => {
@@ -43,6 +45,7 @@ beforeEach(() => {
     remote = {};
     fs.rmSync(path.join(dataDir, 'athletes'), { recursive: true, force: true });
     fs.rmSync(path.join(dataDir, 'strava_activities.json'), { force: true });
+    db.getDb().exec('DELETE FROM activities; DELETE FROM athlete_state; DELETE FROM imports;');
 });
 
 describe('per-athlete activity cache', () => {
@@ -63,9 +66,10 @@ describe('per-athlete activity cache', () => {
         fs.writeFileSync(path.join(dataDir, 'strava_activities.json'), JSON.stringify(legacy));
         expect((await strava.readActivitiesFromCache(1)).map((a) => a.id)).toEqual([1, 3]);
         expect((await strava.readActivitiesFromCache(2)).map((a) => a.id)).toEqual([2]);
-        // Migrated into the athlete's own file; the shared file is left untouched.
-        expect(fs.existsSync(path.join(dataDir, 'athletes', '1', 'activities.json'))).toBe(true);
+        // Migrated into the athlete's own cache; the shared file is left untouched and no longer read.
         expect(fs.existsSync(path.join(dataDir, 'strava_activities.json'))).toBe(true);
+        fs.writeFileSync(path.join(dataDir, 'strava_activities.json'), '[]');
+        expect((await strava.readActivitiesFromCache(1)).map((a) => a.id)).toEqual([1, 3]);
     });
 
     it('survives parallel migrations of the same athlete', async () => {
@@ -74,8 +78,8 @@ describe('per-athlete activity cache', () => {
         // Like /activities, tiles z14, tiles z17 and max square on a planner open.
         const results = await Promise.all([1, 2, 3, 4, 5, 6].map(() => strava.readActivitiesFromCache(1)));
         for (const r of results) expect(r).toHaveLength(50);
-        const files = fs.readdirSync(path.join(dataDir, 'athletes', '1'));
-        expect(files).toEqual(['activities.json']); // no temp files left behind
+        expect(await strava.readActivitiesFromCache(1)).toHaveLength(50);
+        expect(fs.existsSync(path.join(dataDir, 'athletes'))).toBe(false); // no files written any more
     });
 
     it('rejects an athlete id that is not a plain number', () => {
@@ -101,8 +105,6 @@ describe('syncActivities', () => {
         fs.writeFileSync(path.join(dataDir, 'strava_activities.json'), JSON.stringify([act(9, '2026-01-01T08:00:00Z', { athlete: { id: 2 } })]));
         const r = await sync.syncActivities('tok', 1, { now: t0 });
         expect(r).toMatchObject({ full: true, changed: false, activities: [] });
-        const own = path.join(dataDir, 'athletes', '1', 'activities.json');
-        expect(JSON.parse(fs.readFileSync(own, 'utf8'))).toEqual([]);
         // The shared cache is no longer consulted for this athlete.
         fs.writeFileSync(path.join(dataDir, 'strava_activities.json'), JSON.stringify([act(9, '2026-01-01T08:00:00Z')]));
         expect(await strava.readActivitiesFromCache(1)).toEqual([]);
@@ -164,6 +166,35 @@ describe('syncActivities', () => {
             await expect(sync.syncActivities('tok', 2, { now: t0 })).rejects.toThrow('429');
         } finally {
             strava.fetchAllStravaActivities = original;
+        }
+    });
+});
+
+describe('import of the old per-athlete JSON cache', () => {
+    it('imports activities.json and sync.json once, in their order, and keeps the files', async () => {
+        const dir = path.join(dataDir, 'athletes', '5');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'activities.json'), JSON.stringify([act(2, '2026-01-02T08:00:00Z'), act(1, '2026-01-01T08:00:00Z')]));
+        fs.writeFileSync(path.join(dir, 'sync.json'), JSON.stringify({ lastFullSync: 123 }));
+        expect((await strava.readActivitiesFromCache(5)).map((a) => a.id)).toEqual([2, 1]);
+        expect(await strava.readSyncMeta(5)).toEqual({ lastFullSync: 123 });
+        expect(fs.existsSync(path.join(dir, 'activities.json'))).toBe(true);
+
+        // Later changes win over the file: it is never imported again.
+        await strava.writeActivitiesToCache(5, [act(3, '2026-01-03T08:00:00Z')]);
+        expect((await strava.readActivitiesFromCache(5)).map((a) => a.id)).toEqual([3]);
+    });
+
+    it('keeps extra columns of an activity that stays in the list', async () => {
+        await strava.writeActivitiesToCache(6, [act(1, '2026-01-01T08:00:00Z'), act(2, '2026-01-02T08:00:00Z')]);
+        db.getDb().exec("ALTER TABLE activities ADD COLUMN extra TEXT");
+        try {
+            db.getDb().prepare("UPDATE activities SET extra = 'x' WHERE athlete_id = '6' AND id = '1'").run();
+            await strava.writeActivitiesToCache(6, [act(1, '2026-01-01T08:00:00Z', { name: 'nieuw' })]);
+            const rows = db.getDb().prepare("SELECT id, extra FROM activities WHERE athlete_id = '6'").all();
+            expect(rows).toEqual([{ id: '1', extra: 'x' }]);
+        } finally {
+            db.getDb().exec('ALTER TABLE activities DROP COLUMN extra');
         }
     });
 });

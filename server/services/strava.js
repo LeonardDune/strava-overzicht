@@ -1,7 +1,7 @@
 const axios = require('axios');
 const fs = require('fs/promises');
 const path = require('path');
-const crypto = require('crypto');
+const { getDb, importOnce } = require('./db');
 
 // Writable data dir for the per-athlete caches. Defaults to the project root
 // (matching the other stores); override with DATA_DIR when hosting (mount a
@@ -27,23 +27,6 @@ function athleteDir(athleteId) {
 /** Path of a named cache file inside an athlete's directory. */
 function athleteFile(athleteId, name) {
     return path.join(athleteDir(athleteId), name);
-}
-
-/**
- * Atomic JSON write (temp file + rename), creating the directory if needed.
- * Each write gets its own temp file: parallel requests (e.g. tiles and max
- * square migrating at the same moment) must not rename each other's file away.
- */
-async function writeJsonAtomic(file, data) {
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-    try {
-        await fs.writeFile(tmp, JSON.stringify(data));
-        await fs.rename(tmp, file);
-    } catch (e) {
-        await fs.rm(tmp, { force: true });
-        throw e;
-    }
 }
 
 /** Parsed JSON file, or `fallback` when it does not exist. */
@@ -137,17 +120,45 @@ async function fetchAthlete(token) {
 }
 
 /**
- * Reads an athlete's cached activities. On first use after the switch to
- * per-athlete caches, the athlete's own activities are migrated out of the old
- * shared cache file (matched on `activity.athlete.id`, so nobody inherits
- * someone else's history).
+ * One-time import of an athlete's old JSON caches (athletes/<id>/activities.json
+ * and sync.json) into SQLite. The files are only read and stay as a backup.
+ */
+async function importAthleteFiles(athleteId) {
+    const id = String(athleteId);
+    const name = `athletes/${id}`;
+    const db = getDb();
+    if (db.prepare('SELECT 1 FROM imports WHERE name = ?').get(name)) return;
+    // Read the files outside the (synchronous) transaction.
+    const activities = await readJson(athleteFile(id, 'activities.json'), null);
+    const meta = await readJson(athleteFile(id, 'sync.json'), null);
+    importOnce(name, () => {
+        if (Array.isArray(activities)) storeActivities(id, activities);
+        if (meta) storeSyncMeta(id, meta);
+        return Array.isArray(activities) ? activities.length : 0;
+    });
+}
+
+/**
+ * Reads an athlete's cached activities, in the order they were written. On
+ * first use the athlete's old JSON cache is imported; an athlete who never had
+ * one gets their own activities out of the old shared cache file (matched on
+ * `activity.athlete.id`, so nobody inherits someone else's history).
  * @param {number|string} athleteId
  * @returns {Promise<Array>}
  */
 async function readActivitiesFromCache(athleteId) {
-    const own = await readJson(athleteFile(athleteId, 'activities.json'), null);
-    if (own) return own;
-    return migrateLegacyCache(athleteId);
+    athleteDir(athleteId); // validates the id
+    const id = String(athleteId);
+    await importAthleteFiles(id);
+    const db = getDb();
+    const state = db.prepare('SELECT has_cache FROM athlete_state WHERE athlete_id = ?').get(id);
+    if (state && state.has_cache) {
+        return db
+            .prepare('SELECT data FROM activities WHERE athlete_id = ? ORDER BY pos')
+            .all(id)
+            .map((r) => JSON.parse(r.data));
+    }
+    return migrateLegacyCache(id);
 }
 
 async function migrateLegacyCache(athleteId) {
@@ -163,22 +174,67 @@ async function migrateLegacyCache(athleteId) {
 }
 
 /**
- * Writes an athlete's activities to their cache (atomically).
+ * Replace an athlete's cached list in one transaction. Rows are upserted by
+ * activity id and only the ones no longer in the list are deleted, so columns
+ * added later (e.g. a detailed track) survive a resync.
+ */
+function storeActivities(athleteId, activities) {
+    const db = getDb();
+    const id = String(athleteId);
+    db.transaction(() => {
+        const upsert = db.prepare(
+            `INSERT INTO activities (athlete_id, id, pos, data) VALUES (?, ?, ?, ?)
+             ON CONFLICT (athlete_id, id) DO UPDATE SET pos = excluded.pos, data = excluded.data`
+        );
+        const keep = new Set();
+        activities.forEach((a, i) => {
+            const aid = String(a && a.id);
+            if (keep.has(aid)) return; // a duplicate id keeps its first position
+            keep.add(aid);
+            upsert.run(id, aid, i, JSON.stringify(a));
+        });
+        const del = db.prepare('DELETE FROM activities WHERE athlete_id = ? AND id = ?');
+        for (const { id: aid } of db.prepare('SELECT id FROM activities WHERE athlete_id = ?').all(id)) {
+            if (!keep.has(aid)) del.run(id, aid);
+        }
+        db.prepare(
+            `INSERT INTO athlete_state (athlete_id, has_cache) VALUES (?, 1)
+             ON CONFLICT (athlete_id) DO UPDATE SET has_cache = 1`
+        ).run(id);
+    })();
+}
+
+function storeSyncMeta(athleteId, meta) {
+    getDb()
+        .prepare(
+            `INSERT INTO athlete_state (athlete_id, sync_meta) VALUES (?, ?)
+             ON CONFLICT (athlete_id) DO UPDATE SET sync_meta = excluded.sync_meta`
+        )
+        .run(String(athleteId), JSON.stringify(meta));
+}
+
+/**
+ * Writes an athlete's activities to their cache.
  * @param {number|string} athleteId
  * @param {Array<Object>} activities
  */
 async function writeActivitiesToCache(athleteId, activities) {
-    await writeJsonAtomic(athleteFile(athleteId, 'activities.json'), activities);
+    athleteDir(athleteId); // validates the id
+    storeActivities(athleteId, activities);
     console.log(`Cached ${activities.length} activities for athlete ${athleteId}.`);
 }
 
 /** Sync bookkeeping for an athlete, e.g. `{ lastFullSync }` (ms epoch). */
 async function readSyncMeta(athleteId) {
-    return readJson(athleteFile(athleteId, 'sync.json'), null);
+    athleteDir(athleteId);
+    await importAthleteFiles(athleteId);
+    const row = getDb().prepare('SELECT sync_meta FROM athlete_state WHERE athlete_id = ?').get(String(athleteId));
+    return row && row.sync_meta ? JSON.parse(row.sync_meta) : null;
 }
 
 async function writeSyncMeta(athleteId, meta) {
-    await writeJsonAtomic(athleteFile(athleteId, 'sync.json'), meta);
+    athleteDir(athleteId);
+    storeSyncMeta(athleteId, meta);
 }
 
 module.exports = {

@@ -33,6 +33,24 @@ const MIGRATIONS = [
         imported_at INTEGER NOT NULL
     );
     `,
+    // 2: activity caches and sync bookkeeping (formerly athletes/<id>/activities.json and sync.json).
+    // `pos` keeps the list order as written; `has_cache` marks that the athlete has their own cache
+    // (also when it is empty), so the old shared strava_activities.json is never read for them again.
+    `
+    CREATE TABLE activities (
+        athlete_id TEXT NOT NULL,
+        id         TEXT NOT NULL,
+        pos        INTEGER NOT NULL,
+        data       TEXT NOT NULL,
+        PRIMARY KEY (athlete_id, id)
+    );
+    CREATE INDEX activities_by_pos ON activities (athlete_id, pos);
+    CREATE TABLE athlete_state (
+        athlete_id TEXT PRIMARY KEY,
+        has_cache  INTEGER NOT NULL DEFAULT 0,
+        sync_meta  TEXT
+    );
+    `,
 ];
 
 let db = null;
