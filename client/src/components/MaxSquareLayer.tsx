@@ -59,7 +59,7 @@ export default function MaxSquareLayer({ active, show, data }: Props) {
                     [bd.south, bd.west],
                     [bd.north, bd.east],
                 ],
-                { color: '#f59e0b', weight: 1, fill: true, fillColor: '#f59e0b', fillOpacity: 0.5, interactive: false, pane }
+                { color: '#f59e0b', weight: 1, fill: true, fillColor: '#f59e0b', fillOpacity: 0.3, interactive: false, pane }
             ).addTo(g);
         }
     }, [active, show, data, map]);

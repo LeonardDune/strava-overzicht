@@ -224,6 +224,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
   - ✅ *Fix (pop-ups):* de activiteitnaam ging ongefilterd de popup-HTML in (escaping toegevoegd), de iconen kwamen van een Font Awesome-CDN (de enige externe CSS, offline weg) en de labels waren half Engels. Nu Nederlandse labels zonder icon-font, tijden boven 24 uur kloppen (meerdaagse tochten), en een link "Bekijk op Strava". *(fix/activity-popup)*
 - ✅ F2.1.4 — Kleurcodering per type activiteit
 - ✅ F2.1.5 — Wijzigingen en verwijderingen op Strava komen door: naast de incrementele sync (alleen nieuwer dan de nieuwste activiteit) draait dagelijks, of op verzoek via `/activities?full=1`, een volledige hersync die de cache vervangt. De stats-cache wordt nu ook geleegd bij nieuwe data, en bij een Strava-storing of rate-limit serveert de app de laatste cache. *(fix/activity-data)*
+- ✅ F2.1.6 — **Leesbare kaart**: de ondergrond was onder de overlays nauwelijks te zien (heatmap standaard aan met 50% dekking in schermvullende blokken, elke rit dubbel getekend door laag "Routes (per type)" plus de categorielagen, lijnen volledig dekkend). Nu: heatmap en "Routes (per type)" standaard uit (de categorielagen tonen samen al elke rit), routelijnen 60% dekkend, max-square-doeltegels 30%. *(fix/kaart-leesbaarheid, PR #73)*
 
 ### 🧩 EPIC 3 — Meerdaagse routes
 **US-3.1 — Groepering van meerdaagse etappes**
@@ -242,6 +243,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 - ✅ F4.1.3 — Kleurenschaal (donkerder = vaker)
 - ✅ F4.1.4 — Interactieve hover: aantal bezoeken
 - ✅ F4.1.5 — Automatische tile-resolutie o.b.v. zoom
+- ✅ F4.1.8 — **Heatmap op de lijnen** (zoals Strava's globale heatmap) i.p.v. gekleurde vakken: alleen de gereden pixels krijgen kleur, de ondergrond blijft zichtbaar. Canvas-laag (`lib/heatLinesLayer.ts`) telt per pixel hoeveel ritten erlangs gingen (additief tekenen), logaritmische kleurschaal blauwpaars → magenta → oranje → geel, hover toont het aantal bezoeken. Vervangt de vakken van F4.1.1–F4.1.5 op de kaart; de tegellogica blijft voor squadrats. *(fix/kaart-leesbaarheid, PR #73)*
 - ✅ F4.1.6 — Tile-logica naar gedeelde module + server-side bezochte set (→ P1.1–P1.5)
 - ✅ F4.1.7 — **Nauwkeurige tegels**: tegels tellen nu uit `summary_polyline`, een vereenvoudigde lijn, waardoor squadrats en vooral squadratinhos (z17) te laag uitvallen. Gedetailleerde polyline/streams per activiteit ophalen en geleidelijk aanvullen binnen de Strava-read-limiet (100 per 15 min, 1000 per dag), met 429-afhandeling. Hoort bij de opslag-upgrade (SQLite, P6.5) en Strava-webhooks. *Server-deel klaar (feat/tegels-streams-ophalen): Strava-streams per activiteit, nieuwste eerst, max 80 per kwartier en 900 per dag, 429 wacht tot het volgende venster; tegels, max square en planner tellen de volledige lijn waar die er is. De app-balk toont de voortgang ("tegels 28%", tooltip met aantallen) en haalt tegels en max square opnieuw op zodra er lijnen bij zijn (feat/tegels-voortgang).*
 
