@@ -65,12 +65,16 @@ export function SportFilter({ activities, filter, onChange }: Pick<Props, 'activ
     );
 }
 
-export default function Filters({ activities, filter, onChange, onPlayingChange }: Props) {
-    // The histogram follows the type filter, not the range, so you see where to drag.
-    const bars = useMemo(() => {
-        const types = new Set(selectedTypes(filter.type));
+/** Month bars for the timeline: they follow the sport filter, not the range, so you see where to drag. */
+export function useTimelineBars(activities: Activity[], type: string) {
+    return useMemo(() => {
+        const types = new Set(selectedTypes(type));
         return monthlyHistogram(types.size ? activities.filter((a) => types.has(a.type)) : activities);
-    }, [activities, filter.type]);
+    }, [activities, type]);
+}
+
+export default function Filters({ activities, filter, onChange, onPlayingChange }: Props) {
+    const bars = useTimelineBars(activities, filter.type);
 
     return (
         <>
