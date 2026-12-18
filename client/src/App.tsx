@@ -28,7 +28,9 @@ import MapView, { type MapViewProps } from './components/MapView';
 // The MapLibre map is the default; it is a large bundle, so the Leaflet fallback does not load it.
 const GLMapView = lazy(() => import('./components/GLMapView'));
 import Panel, { type PanelTab } from './components/Panel';
-import Filters, { ActivitySearch } from './components/Filters';
+import { ActivitySearch, useTimelineBars } from './components/Filters';
+import MapFilterBar from './components/MapFilterBar';
+import Timeline from './components/Timeline';
 import ActivityList from './components/ActivityList';
 import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, selectedTypes, singleType, type ActivityFilter } from './lib/filters';
 import { stravaSport } from './lib/sports';
@@ -255,6 +257,9 @@ export default function App() {
     const handleProfileHover = useCallback((p: ElevationPoint | null) => setProfileHover(p), []);
 
     const filtered = useMemo(() => filterActivities(activities, filter), [activities, filter]);
+    const filteredKm = useMemo(() => filtered.reduce((sum, a) => sum + a.distance, 0) / 1000, [filtered]);
+    const timelineBars = useTimelineBars(activities, filter.type);
+    const mapFilters = activeMode === 'verkennen' && activeTab === 'filters';
 
     function handleSelectActivity(a: Activity) {
         setSelectedActivity((prev) => ({ id: a.id, seq: (prev?.seq ?? 0) + 1 }));
@@ -637,7 +642,7 @@ export default function App() {
     };
 
     return (
-        <div className="app-shell">
+        <div className={`app-shell${mapFilters ? ' has-map-filters' : ''}`}>
             {newMap ? (
                 <Suspense fallback={<div className="map-wrap maplibre-map" />}>
                     <GLMapView {...mapProps} />
@@ -668,7 +673,48 @@ export default function App() {
             {isLoading && <FirstSync />}
             {isError && <div className="toast glass error">Kon activiteiten niet laden.</div>}
 
+            {mapFilters && (
+                <>
+                    <MapFilterBar
+                        activities={activities}
+                        filter={filter}
+                        onChange={updateFilter}
+                        count={filtered.length}
+                        km={filteredKm}
+                        filtered={isFiltered(filter)}
+                        onClear={() => setFilter(EMPTY_FILTER)}
+                        layers={
+                            <LayerToggles
+                                visibility={visibility}
+                                onToggle={toggleLayer}
+                                showSquadrats={showSquadrats}
+                                onToggleSquadrats={() => setShowSquadrats(!showSquadrats)}
+                                reliefMap={newMap}
+                                onReliefMap={setNewMap}
+                            />
+                        }
+                    />
+                    <div className="map-timeline">
+                        <Timeline
+                            bare
+                            showSum={false}
+                            note={
+                                <>
+                                    {filtered.length.toLocaleString('nl-NL')} · {Math.round(filteredKm).toLocaleString('nl-NL')} km
+                                </>
+                            }
+                            bars={timelineBars}
+                            from={filter.from}
+                            to={filter.to}
+                            onChange={(range) => updateFilter(range)}
+                            onPlayingChange={setTimelinePlaying}
+                        />
+                    </div>
+                </>
+            )}
+
             <Panel
+                compact={mapFilters}
                 tabs={MODE_TABS}
                 activeTab={activeMode}
                 onTabChange={selectMode}
@@ -679,22 +725,6 @@ export default function App() {
                 onHandleTap={handleSheetTap}
                 onSwipe={handleSheetSwipe}
             >
-                {activeTab === 'filters' && (
-                    <>
-                        <Filters activities={activities} filter={filter} onChange={updateFilter} onPlayingChange={setTimelinePlaying} />
-                        <section className="panel-section">
-                            <h3 className="panel-section-title">Kaart</h3>
-                            <LayerToggles
-                                visibility={visibility}
-                                onToggle={toggleLayer}
-                                showSquadrats={showSquadrats}
-                                onToggleSquadrats={() => setShowSquadrats(!showSquadrats)}
-                                reliefMap={newMap}
-                                onReliefMap={setNewMap}
-                            />
-                        </section>
-                    </>
-                )}
                 {activeTab === 'list' && (
                     <>
                         <section className="panel-section">

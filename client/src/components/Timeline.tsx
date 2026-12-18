@@ -14,6 +14,8 @@ interface Props {
     bare?: boolean;
     /** Show "n activiteiten · km" under the controls (off when the filter bar shows it). */
     showSum?: boolean;
+    /** Extra text right in the head (phone: what the map shows). */
+    note?: React.ReactNode;
 }
 
 function Wrap({ className, children }: { className: string; children: React.ReactNode }) {
@@ -27,7 +29,7 @@ const PLAY_STEP_MS = 180;
  * on top, instead of one chip per year. Play grows the range month by month
  * from the start, so the map fills up the way you rode it (US-6.9).
  */
-export default function Timeline({ bars, from, to, onChange, onPlayingChange, bare = false, showSum = true }: Props) {
+export default function Timeline({ bars, from, to, onChange, onPlayingChange, bare = false, showSum = true, note }: Props) {
     const months = useMemo(() => bars.map((b) => b.month), [bars]);
     const last = months.length - 1;
     const indexOf = (key: string | null, fallback: number) => {
@@ -105,8 +107,11 @@ export default function Timeline({ bars, from, to, onChange, onPlayingChange, ba
     return (
         <Wrap className={bare ? 'timeline-card' : 'panel-section'}>
             <div className="timeline-head">
-                <h3 className="panel-section-title">Periode</h3>
-                <span className="timeline-label">{label}</span>
+                <h3 className="panel-section-title">
+                    Periode{note && <span className="timeline-label"> · {label}</span>}
+                </h3>
+                {note && <span className="timeline-note">{note}</span>}
+                <span className={`timeline-label${note ? ' side' : ''}`}>{label}</span>
             </div>
             <div className="timeline">
                 <svg
