@@ -424,8 +424,8 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 
 ### 🔔 EPIC 24 — Na de rit & gemak  `NIEUW`
 - ❌ F24.1 — **Strava-webhooks** + een kaart na de rit ("+7 squadrats, max square 18→19"), te combineren met push (P5.5).
-- ❌ F24.2 — Planner-presets, bv. "Zaterdagrondje: racefiets, vlot, 80 km, rondrit vanaf thuis".
-- ❌ F24.3 — Thuislocatie per atleet op de server (nu localStorage per apparaat).
+- ✅ F24.2 — Planner-presets, bv. "Zaterdagrondje: racefiets, vlot, 80 km, rondrit vanaf thuis": sectie Voorkeuren in de planner, bewaren met naam en optioneel "start vanaf thuis", toepassen met één tik, verwijderen met ongedaan maken. Per atleet op de server (`/api/settings/presets`). *(feat/thuis-en-presets)*
+- ✅ F24.3 — Thuislocatie per atleet op de server (`athlete_settings`, migratie 4; `PUT /api/settings/home`). Een thuis die alleen op dit apparaat stond gaat eenmalig naar de server; localStorage blijft een kopie voor offline. *(feat/thuis-en-presets)*
 - ❌ F24.4 — Regio schoonvegen en grensverkenner (F16.4/16.5) met lasso-selectie.
 
 ### 🧰 EPIC 25 — Merk & techniek  `NIEUW`

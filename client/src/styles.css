@@ -1759,6 +1759,67 @@ body {
     }
 }
 
+/* ---- F24.2: planner presets ---- */
+.preset-chip {
+    display: inline-flex;
+    align-items: center;
+    position: relative;
+}
+
+.preset-chip .chip {
+    padding-right: 26px;
+}
+
+.preset-chip-remove {
+    position: absolute;
+    right: 6px;
+    display: inline-flex;
+    padding: 3px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.preset-chip-remove:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.preset-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.preset-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.preset-form input:not([type='checkbox']) {
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+    font-size: 14px;
+}
+
+.preset-form-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.switch-row.disabled {
+    opacity: 0.6;
+}
+
 /* Heatmap-stijl kiezen (onder de Heatmap-schakelaar) */
 .heatmap-styles {
     display: flex;

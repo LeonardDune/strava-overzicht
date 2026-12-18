@@ -10,6 +10,7 @@ const maxSquareRoutes = require('./server/routes/maxsquare');
 const plannerRoutes = require('./server/routes/planner');
 const savedRoutesRoutes = require('./server/routes/savedRoutes');
 const geocodeRoutes = require('./server/routes/geocode');
+const settingsRoutes = require('./server/routes/settings');
 const {
     athleteFile,
     exchangeCodeForToken,
@@ -96,6 +97,7 @@ app.use('/api/maxsquare', requireAuth, maxSquareRoutes);
 app.use('/api/plan', requireAuth, plannerRoutes);
 app.use('/api/routes', requireAuth, savedRoutesRoutes);
 app.use('/api/geocode', requireAuth, geocodeRoutes);
+app.use('/api/settings', requireAuth, settingsRoutes);
 
 /**
  * Redirects the user to the Strava authorization page.
