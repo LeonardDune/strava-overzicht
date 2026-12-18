@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Map as MapIcon, Compass, LocateFixed, Grid3x3 } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
-import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
+import { useSettings, useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
 import {
     logout as apiLogout,
     postPlan,
@@ -11,6 +11,8 @@ import {
     renameSavedRoute,
     deleteSavedRoute,
     fetchElevation,
+    createPreset,
+    removePreset,
 } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
 import { orderTour, weaveTiles } from './lib/tour';
@@ -20,19 +22,22 @@ import { optionsFromSavedRoute } from './lib/plannerOptions';
 import { autoRouteName } from './lib/routeName';
 import { MODE_VIEWS, VIEW_LABELS, modeOf, parseUrlState, buildUrlSearch, type Mode, type View } from './lib/navigation';
 import Toast, { useToast } from './components/Toast';
-import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
+import type { Activity, PlannerPreset, LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 // Loaded only when the trial map is switched on: MapLibre is a large bundle.
 const MapLibreView = lazy(() => import('./components/MapLibreView'));
 import Panel, { type PanelTab } from './components/Panel';
-import Filters from './components/Filters';
+import Filters, { ActivitySearch } from './components/Filters';
+import ActivityList from './components/ActivityList';
+import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, type ActivityFilter } from './lib/filters';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
 import Planner from './components/Planner';
 import SavedRoutes from './components/SavedRoutes';
 import FirstSync from './components/FirstSync';
+import PlannerPresets from './components/PlannerPresets';
 
 // EPIC 20: two modes instead of four tabs; each mode has two views (sub-tabs).
 const MODE_TABS: PanelTab[] = [
@@ -62,8 +67,16 @@ export default function App() {
     const { data: detailProgress } = useDetailProgress(authed && dataUpdatedAt > 0);
     const online = useOnlineStatus();
 
-    const [activeType, setActiveType] = useState(initialUrlState.type);
-    const [activeYear, setActiveYear] = useState(initialUrlState.year);
+    const [filter, setFilter] = useState<ActivityFilter>({
+        type: initialUrlState.type,
+        from: initialUrlState.from,
+        to: initialUrlState.to,
+        query: initialUrlState.query,
+    });
+    const updateFilter = useCallback((patch: Partial<ActivityFilter>) => setFilter((f) => ({ ...f, ...patch })), []);
+    // F22.3: the list lights up a route on hover and zooms to it on click.
+    const [hoveredActivity, setHoveredActivity] = useState<number | null>(null);
+    const [selectedActivity, setSelectedActivity] = useState<{ id: number; seq: number } | null>(null);
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     // F23.1 trial: MapLibre map (OpenFreeMap + relief) instead of Leaflet in Verkennen, remembered per device.
     const [newMap, setNewMapState] = useState(() => {
@@ -99,10 +112,12 @@ export default function App() {
 
     // --- location: GPS, home, and the map instance for recentre / set-home ---
     const { location: gps, resolved: gpsResolved } = useGeolocation();
-    const { home, setHome, clearHome } = useHome();
+    const { home, setHome, clearHome } = useHome(authed);
     const [mapInstance, setMapInstance] = useState<LeafletMap | null>(null);
 
-    const autoFit = activeType !== 'All' || activeYear !== 'All';
+    // While the timeline plays, the map keeps its view instead of zooming every month.
+    const [timelinePlaying, setTimelinePlaying] = useState(false);
+    const autoFit = isFiltered(filter) && !timelinePlaying;
 
     function recenterOnGps() {
         if (mapInstance && gps) mapInstance.setView([gps.lat, gps.lng], 11);
@@ -122,8 +137,11 @@ export default function App() {
     const [points, setPoints] = useState<Waypoint[]>([]);
     const { options: plannerOptions, updateOptions: updatePlannerOptions } = usePlannerOptions();
     const [showSquadrats, setShowSquadrats] = useState(true);
-    const { data: tiles14 } = useVisitedTiles(plannerActive, 14);
-    const { data: tiles17 } = useVisitedTiles(plannerActive, 17);
+    // The grid shows in the planner and, since the switch sits under Verkennen > Kaart,
+    // there too (it used to be drawn in the planner only, so the switch seemed to do nothing).
+    const squadratsActive = plannerActive || activeTab === 'filters';
+    const { data: tiles14 } = useVisitedTiles(squadratsActive && showSquadrats, 14);
+    const { data: tiles17 } = useVisitedTiles(squadratsActive && showSquadrats, 17);
     const visited14 = useMemo(() => (tiles14 ? new Set(tiles14.tiles) : null), [tiles14]);
     const visited17 = useMemo(() => (tiles17 ? new Set(tiles17.tiles) : null), [tiles17]);
     const planMutation = useMutation({ mutationFn: postPlan });
@@ -235,13 +253,13 @@ export default function App() {
     const [profileHover, setProfileHover] = useState<ElevationPoint | null>(null);
     const handleProfileHover = useCallback((p: ElevationPoint | null) => setProfileHover(p), []);
 
-    const filtered = useMemo(() => {
-        return activities.filter((a) => {
-            if (activeType !== 'All' && a.type !== activeType) return false;
-            if (activeYear !== 'All' && new Date(a.start_date).getFullYear().toString() !== activeYear) return false;
-            return true;
-        });
-    }, [activities, activeType, activeYear]);
+    const filtered = useMemo(() => filterActivities(activities, filter), [activities, filter]);
+
+    function handleSelectActivity(a: Activity) {
+        setSelectedActivity((prev) => ({ id: a.id, seq: (prev?.seq ?? 0) + 1 }));
+        // On a phone, step the sheet down so the route is in view.
+        if (!isDesktopPanel()) setSnap('peek');
+    }
 
     function toggleLayer(key: LayerKey) {
         setVisibility((v) => ({ ...v, [key]: !v[key] }));
@@ -376,6 +394,49 @@ export default function App() {
         });
     }
 
+    // --- planner presets (F24.2) ---
+    const settingsQ = useSettings(authed);
+    const invalidateSettings = () => queryClient.invalidateQueries({ queryKey: ['settings'] });
+    const createPresetMutation = useMutation({ mutationFn: createPreset, onSuccess: invalidateSettings });
+    const deletePresetMutation = useMutation({ mutationFn: removePreset, onSuccess: invalidateSettings });
+
+    function handleApplyPreset(p: PlannerPreset) {
+        updatePlannerOptions({ ...p.options, growSquare: false });
+        if (p.fromHome && home) {
+            planMutation.reset();
+            setOpenedRoute(null);
+            setPoints([{ id: crypto.randomUUID(), lat: home.lat, lng: home.lng, name: 'Thuis' }]);
+        }
+        showToast({
+            message: p.fromHome && !home ? `'${p.name}' toegepast. Stel je thuis in om daar te starten.` : `'${p.name}' toegepast`,
+        });
+    }
+
+    function handleSavePreset(name: string, fromHome: boolean) {
+        const { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm } = plannerOptions;
+        createPresetMutation.mutate(
+            { name, fromHome, options: { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm } },
+            {
+                onSuccess: (preset) => showToast({ message: `Voorkeur '${preset.name}' bewaard` }),
+                onError: (e) => showToast({ message: (e as Error).message || 'Bewaren is mislukt.' }),
+            }
+        );
+    }
+
+    function handleDeletePreset(p: PlannerPreset) {
+        deletePresetMutation.mutate(p.id, {
+            onSuccess: () =>
+                showToast({
+                    message: `Voorkeur '${p.name}' verwijderd`,
+                    action: {
+                        label: 'Ongedaan maken',
+                        onClick: () => createPresetMutation.mutate({ name: p.name, options: p.options, fromHome: p.fromHome }),
+                    },
+                }),
+            onError: () => showToast({ message: 'Verwijderen is mislukt.' }),
+        });
+    }
+
     function handleOpenRoute(r: SavedRoute) {
         if (!r.geometry) return;
         planMutation.reset();
@@ -451,14 +512,14 @@ export default function App() {
     const openedRouteId = openedRoute?.id ?? null;
     const writeUrl = useCallback(() => {
         const search = buildUrlSearch(
-            { view: activeTab, type: activeType, year: activeYear, routeId: openedRouteId },
+            { view: activeTab, ...filter, routeId: openedRouteId },
             window.location.search
         );
         const url = `${window.location.pathname}${search}${window.location.hash}`;
         if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
             window.history.replaceState(window.history.state, '', url);
         }
-    }, [activeTab, activeType, activeYear, openedRouteId]);
+    }, [activeTab, filter, openedRouteId]);
     useEffect(() => {
         writeUrl();
     }, [writeUrl]);
@@ -549,7 +610,7 @@ export default function App() {
 
     return (
         <div className="app-shell">
-            {newMap && !plannerActive ? (
+            {newMap && !plannerActive && activeTab !== 'list' ? (
                 <Suspense fallback={<div className="map-wrap maplibre-map" />}>
                     <MapLibreView activities={filtered} theme={theme} autoFit={autoFit} center={home ?? gps} />
                 </Suspense>
@@ -559,6 +620,8 @@ export default function App() {
                     theme={theme}
                     visibility={visibility}
                     autoFit={autoFit}
+                    highlightId={activeTab === 'list' ? hoveredActivity : null}
+                    selectedActivity={activeTab === 'list' ? selectedActivity : null}
                     gps={gps}
                     gpsResolved={gpsResolved}
                     home={home}
@@ -571,6 +634,7 @@ export default function App() {
                         routeGeometry: displayGeometry,
                         hoverPoint: plannerActive && displayGeometry ? profileHover : null,
                         showSquadrats,
+                        squadratsActive,
                         visited14,
                         visited17,
                         maxSquare: maxSquareQ.data ?? null,
@@ -614,13 +678,7 @@ export default function App() {
             >
                 {activeTab === 'filters' && (
                     <>
-                        <Filters
-                            activities={activities}
-                            activeType={activeType}
-                            activeYear={activeYear}
-                            onTypeChange={setActiveType}
-                            onYearChange={setActiveYear}
-                        />
+                        <Filters activities={activities} filter={filter} onChange={updateFilter} onPlayingChange={setTimelinePlaying} />
                         <section className="panel-section">
                             <h3 className="panel-section-title">Lagen</h3>
                             <label className="switch-row" style={{ marginBottom: 6 }}>
@@ -631,8 +689,8 @@ export default function App() {
                             </label>
                             {newMap && (
                                 <p className="planner-hint" style={{ marginTop: 0 }}>
-                                    Kaart van OpenFreeMap met reliëf. Heatmap en de lagen hieronder werken nog alleen op de gewone kaart;
-                                    de planner gebruikt die ook.
+                                    Kaart van OpenFreeMap met reliëf. De heatmap, het squadrats-raster en de lagen hieronder werken nog alleen
+                                    op de gewone kaart. De lijst en de planner gebruiken die ook.
                                 </p>
                             )}
                             <LayerToggles visibility={visibility} onToggle={toggleLayer} />
@@ -656,6 +714,28 @@ export default function App() {
                                 </div>
                             )}
                         </section>
+                    </>
+                )}
+                {activeTab === 'list' && (
+                    <>
+                        <section className="panel-section">
+                            <ActivitySearch query={filter.query} onChange={(query) => updateFilter({ query })} />
+                            {isFiltered(filter) && (
+                                <p className="planner-hint" style={{ marginTop: 6 }}>
+                                    Filters: {filter.type === 'All' ? 'alle types' : filter.type} · {rangeLabel(filter)}
+                                    {' · '}
+                                    <button className="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>
+                                        wissen
+                                    </button>
+                                </p>
+                            )}
+                        </section>
+                        <ActivityList
+                            activities={filtered}
+                            highlightedId={hoveredActivity ?? selectedActivity?.id ?? null}
+                            onHover={setHoveredActivity}
+                            onSelect={handleSelectActivity}
+                        />
                     </>
                 )}
                 {activeTab === 'saved' && (
@@ -684,7 +764,7 @@ export default function App() {
                 {activeTab === 'stats' && (
                     <>
                         <ExplorationBoard theme={theme} />
-                        <StatsDashboard type={activeType} year={activeYear} theme={theme} />
+                        <StatsDashboard type={filter.type} year={rangeYear(filter) ?? 'All'} theme={theme} />
                     </>
                 )}
                 {activeTab === 'planner' && (
@@ -722,6 +802,16 @@ export default function App() {
                             error: elevationQ.error ? (elevationQ.error as Error).message : null,
                         }}
                         onHoverProfile={handleProfileHover}
+                        presets={
+                            <PlannerPresets
+                                presets={settingsQ.data?.presets ?? []}
+                                hasHome={!!home}
+                                onApply={handleApplyPreset}
+                                onSave={handleSavePreset}
+                                onDelete={handleDeletePreset}
+                                saving={createPresetMutation.isPending}
+                            />
+                        }
                     />
                 )}
             </Panel>

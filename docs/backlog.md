@@ -163,6 +163,7 @@ Dient vooral het bekijken van kaart/historie; de planner blijft online.
 
 - ✅ **P5.1** Service worker via `vite-plugin-pwa`/Workbox: app-shell geprecached, basemap-tiles (OSM + CARTO) stale-while-revalidate met cap (500 tiles / 30 dagen). Manifest + PNG/maskable-iconen → installeerbaar.
 - ✅ **P5.2** Query-cache (activiteiten, atleet, tegels, stats) persistent in IndexedDB; "laatst gesynct"-/offline-indicator in de app-bar; kaart en historie offline bruikbaar.
+- ✅ **P5.6** *Fix:* nieuwe versies kwamen niet aan. De nieuwe service worker bleef in "wachten" hangen zolang er een tabblad van de app openstond (geen `skipWaiting`/`clientsClaim`), dus de oude, gecachete bundel bleef draaien na elke deploy (o.a. PR #73 leek daardoor niet live). Nu neemt een nieuwe versie direct over en herlaadt de pagina zichzelf; bij terugkeer naar de app wordt op updates gecontroleerd. *(fix/pwa-update, PR #84)*
 - ❌ **P5.3** Background Sync voor nieuwe activiteiten.
 - ✅ **P5.4** Web Share API (deel route via `navigator.share` met GPX → EPIC 14).
 - ❌ **P5.5** Push-notificaties (sluit aan op EPIC 6: "X jaar geleden", jubilea).
@@ -258,7 +259,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 **US-5.1 — Filteren op type en tijd**
 - ✅ F5.1.1 — Filter op sporttype
 - ✅ F5.1.2 — Filter op periode (jaar)
-- ❌ F5.1.3 — Tekstfilter op titel of regio
+- 🟡 F5.1.3 — Tekstfilter op titel of regio *(titel klaar via F22.2; regio nog open)*
 
 ### 📊 EPIC 6 — Analyse & dashboard (uitbreiding)
 Zie ook `docs/PRD/US-1_1.md`.
@@ -290,6 +291,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ F11.1.1 — Bezochte z14-set bepalen uit historie (→ Fase 1)
 - ✅ F11.1.2 — Squadrats-stijl visualisatie: aangetikte tegels gevuld (territorium), lege cellen = niet-aangetikt, met raster. z14 indigo, vanaf zoom 11.
 - ✅ F11.1.3 — Squadratinhos (z17) als fijnere laag (teal), vanaf zoom 14 — naar voren gehaald uit Fase 4.
+- ✅ F11.1.5 — **Raster ook in Verkennen > Kaart** (fix): sinds de indeling Verkennen/Plannen (EPIC 20) staat de schakelaar "Squadrats-raster" onder Verkennen > Kaart, maar het raster werd alleen in Plannen > Route getekend en opgehaald. Nu tekent het in beide weergaven. *(fix/squadrats-raster)*
 - ✅ F11.1.4 — Focus-modus: in de Planner worden heatmap verborgen en routelijnen sterk vervaagd, zodat de squadrats + geplande route de show stelen.
 
 **US-11.2 — Route plannen op afstandsbudget**
@@ -410,19 +412,19 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ F21.4 — Bestaande stats: Nederlandse labels, kleuren die het donkere thema volgen (PR 79).
 
 ### 🔎 EPIC 22 — Filters & activiteitenlijst  `NIEUW`  → EPIC 5
-- ❌ F22.1 — Tijdlijn met histogram en sleepbaar bereik in plaats van jaarchips (met afspeelanimatie, US-6.9).
-- ❌ F22.2 — Tekstzoeken (= F5.1.3).
-- ❌ F22.3 — Gevirtualiseerde activiteitenlijst gekoppeld aan de kaart; route licht op bij hover.
+- ✅ F22.1 — Tijdlijn met histogram (km per maand) en sleepbaar bereik in plaats van jaarchips, snelknoppen Alle tijd / Dit jaar / Vorig jaar / 12 maanden, en Afspelen: de periode groeit maand voor maand en de kaart loopt vol (US-6.9). Bereik in de URL (`jaar=` of `van=`/`tot=`). *(feat/filters-tijdlijn)*
+- ✅ F22.2 — Tekstzoeken op naam, zonder hoofdletters of accenten, alle woorden moeten voorkomen; ook in de URL (`zoek=`). *(feat/filters-tijdlijn)*
+- ✅ F22.3 — Weergave **Lijst** onder Verkennen: gevirtualiseerde lijst (alleen zichtbare rijen), sorteren op nieuwste of langste; hover licht de route op, klik zoomt erheen en opent de pop-up. *(feat/filters-tijdlijn)*
 
 ### 🗺 EPIC 23 — Kaartlaag & design system  `NIEUW`
-- ❌ F23.1 — **MapLibre GL** met vectortegels (bv. Protomaps PMTiles op Coolify), reliëf en WebGL; eerst een spike. Lichter alternatief: Leaflet `preferCanvas` + heatmap in een Web Worker (P4.6).
+- 🟡 F23.1 — **MapLibre GL** met vectortegels, reliëf en WebGL. Gekozen bron: OpenFreeMap (gratis, extern; stijl liberty/dark), reliëf uit de openbare terrarium-hoogtetegels. *Proef (feat/maplibre-proef): schakelaar "Nieuwe kaart met reliëf" onder Verkennen > Kaart, per apparaat onthouden; ritten als één GeoJSON-lijnlaag in de typekleur, klik toont naam en afstand. Heatmap, squadrats-raster, overige lagen, lijst en planner blijven voorlopig op Leaflet.* Daarna: lagen overzetten, dan Leaflet uitfaseren.
 - 🟡 F23.2 — `styles.css` per component opdelen op de bestaande tokens; toegankelijke bouwstenen (React Aria/Radix, vaul voor de sheet); `prefers-reduced-motion`. *`prefers-reduced-motion` klaar (feat/eerste-sync-voortgang); opdelen en bouwstenen nog open.*
 - ✅ F23.3 — Voortgangsbalk bij de eerste sync: de server meldt per pagina hoeveel activiteiten binnen zijn (`GET /api/sync-progress`) met een schatting van het totaal uit Strava's totalen; de app toont "600 van ongeveer 1.450 activiteiten opgehaald" met een balk. Loginscherm laat zien wat de app doet (verkennen, squadrats, plannen) en welke rechten hij vraagt. *(feat/eerste-sync-voortgang)*
 
 ### 🔔 EPIC 24 — Na de rit & gemak  `NIEUW`
 - ❌ F24.1 — **Strava-webhooks** + een kaart na de rit ("+7 squadrats, max square 18→19"), te combineren met push (P5.5).
-- ❌ F24.2 — Planner-presets, bv. "Zaterdagrondje: racefiets, vlot, 80 km, rondrit vanaf thuis".
-- ❌ F24.3 — Thuislocatie per atleet op de server (nu localStorage per apparaat).
+- ✅ F24.2 — Planner-presets, bv. "Zaterdagrondje: racefiets, vlot, 80 km, rondrit vanaf thuis": sectie Voorkeuren in de planner, bewaren met naam en optioneel "start vanaf thuis", toepassen met één tik, verwijderen met ongedaan maken. Per atleet op de server (`/api/settings/presets`). *(feat/thuis-en-presets)*
+- ✅ F24.3 — Thuislocatie per atleet op de server (`athlete_settings`, migratie 4; `PUT /api/settings/home`). Een thuis die alleen op dit apparaat stond gaat eenmalig naar de server; localStorage blijft een kopie voor offline. *(feat/thuis-en-presets)*
 - ❌ F24.4 — Regio schoonvegen en grensverkenner (F16.4/16.5) met lasso-selectie.
 
 ### 🧰 EPIC 25 — Merk & techniek  `NIEUW`

@@ -58,6 +58,14 @@ const MIGRATIONS = [
     ALTER TABLE activities ADD COLUMN detail_status TEXT;
     ALTER TABLE activities ADD COLUMN detail_at INTEGER;
     `,
+    // 4: per-athlete settings (EPIC 24): home location and planner presets, as JSON.
+    `
+    CREATE TABLE athlete_settings (
+        athlete_id TEXT PRIMARY KEY,
+        data       TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    `,
 ];
 
 let db = null;
