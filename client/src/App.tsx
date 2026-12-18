@@ -103,8 +103,11 @@ export default function App() {
     const [points, setPoints] = useState<Waypoint[]>([]);
     const { options: plannerOptions, updateOptions: updatePlannerOptions } = usePlannerOptions();
     const [showSquadrats, setShowSquadrats] = useState(true);
-    const { data: tiles14 } = useVisitedTiles(plannerActive, 14);
-    const { data: tiles17 } = useVisitedTiles(plannerActive, 17);
+    // The grid shows in the planner and, since the switch sits under Verkennen > Kaart,
+    // there too (it used to be drawn in the planner only, so the switch seemed to do nothing).
+    const squadratsActive = plannerActive || activeTab === 'filters';
+    const { data: tiles14 } = useVisitedTiles(squadratsActive && showSquadrats, 14);
+    const { data: tiles17 } = useVisitedTiles(squadratsActive && showSquadrats, 17);
     const visited14 = useMemo(() => (tiles14 ? new Set(tiles14.tiles) : null), [tiles14]);
     const visited17 = useMemo(() => (tiles17 ? new Set(tiles17.tiles) : null), [tiles17]);
     const planMutation = useMutation({ mutationFn: postPlan });
@@ -524,6 +527,7 @@ export default function App() {
                     routeGeometry: displayGeometry,
                     hoverPoint: plannerActive && displayGeometry ? profileHover : null,
                     showSquadrats,
+                    squadratsActive,
                     visited14,
                     visited17,
                     maxSquare: maxSquareQ.data ?? null,

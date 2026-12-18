@@ -18,6 +18,8 @@ export interface PlannerMapProps {
     routeGeometry: { coordinates: [number, number][] } | null;
     hoverPoint: LatLng | null;
     showSquadrats: boolean;
+    /** Whether the squadrats grid may be drawn (planner, or Verkennen > Kaart). */
+    squadratsActive: boolean;
     visited14: Set<string> | null;
     visited17: Set<string> | null;
     maxSquare: MaxSquareResponse | null;
@@ -103,7 +105,7 @@ export default function MapView({
                 <MapController gps={gps} gpsResolved={gpsResolved} home={home} onMapReady={onMapReady} />
                 <MapLayers activities={activities} visibility={visibility} focusMode={planner.active} autoFit={autoFit} />
                 <SquadratsLayer
-                    active={planner.active}
+                    active={planner.squadratsActive}
                     show={planner.showSquadrats}
                     visited14={planner.visited14}
                     visited17={planner.visited17}
