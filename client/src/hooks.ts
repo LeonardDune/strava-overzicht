@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
-import { fetchActivities, fetchDetailProgress, fetchExploration, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
+import { fetchActivities, fetchDetailProgress, fetchSyncProgress, fetchExploration, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
 import { detailRefetchInterval } from './lib/detailProgress';
 import type { LatLng } from './types';
 import {
@@ -144,6 +144,17 @@ export function useVisitedTiles(enabled: boolean, zoom = 14) {
  * Progress of the full GPS tracks behind accurate tiles (F4.1.7). When more
  * tracks have come in, the tile sets and max square are fetched again.
  */
+/** Polls the first-sync progress while the activities are still loading (F23.3). */
+export function useSyncProgress(enabled: boolean) {
+    return useQuery({
+        queryKey: ['syncProgress'],
+        queryFn: fetchSyncProgress,
+        enabled,
+        refetchInterval: enabled ? 1000 : false,
+        gcTime: 0,
+    });
+}
+
 export function useDetailProgress(enabled: boolean) {
     const queryClient = useQueryClient();
     const q = useQuery({

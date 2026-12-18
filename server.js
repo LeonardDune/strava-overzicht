@@ -17,6 +17,7 @@ const {
     fetchAthlete,
 } = require('./server/services/strava');
 const { syncActivities } = require('./server/services/activitySync');
+const syncProgress = require('./server/services/syncProgress');
 const detailSync = require('./server/services/detailSync');
 const { createSession, getSession, updateSession, deleteSession, latestSessionPerAthlete, isExpired } = require('./server/services/session');
 const { identifyFrequentPoints, markHomeBasedCircularActivities, markCommuteActivities, chainActivities, geoDistance, roundCoords } = require('./server/utils/activityProcessing');
@@ -146,6 +147,14 @@ app.post('/api/logout', (req, res) => {
     deleteSession(req.cookies[SID_COOKIE]);
     res.clearCookie(SID_COOKIE);
     res.json({ authenticated: false });
+});
+
+/**
+ * GET /api/sync-progress — progress of a running first sync (F23.3):
+ * `{ active, fetched, expected }`.
+ */
+app.get('/api/sync-progress', requireAuth, (req, res) => {
+    res.json(syncProgress.get(req.athleteId));
 });
 
 /**

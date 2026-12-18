@@ -419,8 +419,8 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 
 ### 🗺 EPIC 23 — Kaartlaag & design system  `NIEUW`
 - ❌ F23.1 — **MapLibre GL** met vectortegels (bv. Protomaps PMTiles op Coolify), reliëf en WebGL; eerst een spike. Lichter alternatief: Leaflet `preferCanvas` + heatmap in een Web Worker (P4.6).
-- ❌ F23.2 — `styles.css` per component opdelen op de bestaande tokens; toegankelijke bouwstenen (React Aria/Radix, vaul voor de sheet); `prefers-reduced-motion`.
-- ❌ F23.3 — Voortgangsbalk bij de eerste sync van 1000+ activiteiten; loginscherm dat laat zien wat de app doet.
+- 🟡 F23.2 — `styles.css` per component opdelen op de bestaande tokens; toegankelijke bouwstenen (React Aria/Radix, vaul voor de sheet); `prefers-reduced-motion`. *`prefers-reduced-motion` klaar (feat/eerste-sync-voortgang); opdelen en bouwstenen nog open.*
+- ✅ F23.3 — Voortgangsbalk bij de eerste sync: de server meldt per pagina hoeveel activiteiten binnen zijn (`GET /api/sync-progress`) met een schatting van het totaal uit Strava's totalen; de app toont "600 van ongeveer 1.450 activiteiten opgehaald" met een balk. Loginscherm laat zien wat de app doet (verkennen, squadrats, plannen) en welke rechten hij vraagt. *(feat/eerste-sync-voortgang)*
 
 ### 🔔 EPIC 24 — Na de rit & gemak  `NIEUW`
 - ❌ F24.1 — **Strava-webhooks** + een kaart na de rit ("+7 squadrats, max square 18→19"), te combineren met push (P5.5).
