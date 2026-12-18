@@ -1055,13 +1055,20 @@ body {
     vertical-align: top;
 }
 
-.leaflet-popup-content .popup-content table td:first-child {
-    width: 20px;
-    text-align: center;
+.leaflet-popup-content .popup-content table th {
+    padding: 2px 10px 2px 0;
+    text-align: left;
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+    vertical-align: top;
 }
 
-.leaflet-popup-content .popup-content table td:last-child {
-    padding-left: 8px;
+.leaflet-popup-content .popup-content .popup-link {
+    display: inline-block;
+    margin-top: 6px;
+    color: var(--accent);
+    font-weight: 600;
 }
 
 .route-arrow {
