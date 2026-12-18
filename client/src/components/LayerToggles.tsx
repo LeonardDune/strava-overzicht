@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { LAYER_DEFS, type LayerKey, type LayerVisibility } from '../lib/layers';
+import { HEATMAP_STYLES, getHeatmapStyle, setHeatmapStyle, onHeatmapStyleChange } from '../lib/heatmapStyle';
 
 interface Props {
     visibility: LayerVisibility;
@@ -6,6 +8,8 @@ interface Props {
 }
 
 export default function LayerToggles({ visibility, onToggle }: Props) {
+    const [heatStyle, setHeatStyle] = useState(getHeatmapStyle);
+    useEffect(() => onHeatmapStyleChange(setHeatStyle), []);
     return (
         <ul className="layer-toggles">
             {LAYER_DEFS.map(({ key, label, icon: Icon, color }) => {
@@ -23,6 +27,22 @@ export default function LayerToggles({ visibility, onToggle }: Props) {
                             <span className="layer-label">{label}</span>
                             <span className={`layer-switch${on ? ' on' : ''}`} aria-hidden />
                         </button>
+                        {key === 'heatmap' && on && (
+                            <div className="heatmap-styles" role="radiogroup" aria-label="Heatmap-stijl">
+                                {HEATMAP_STYLES.map((st) => (
+                                    <button
+                                        key={st.key}
+                                        role="radio"
+                                        aria-checked={heatStyle === st.key}
+                                        className={`chip${heatStyle === st.key ? ' active' : ''}`}
+                                        title={st.hint}
+                                        onClick={() => setHeatmapStyle(st.key)}
+                                    >
+                                        {st.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                     </li>
                 );
             })}

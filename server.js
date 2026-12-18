@@ -46,7 +46,19 @@ app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 // Serve the built Vite client from 'dist' (run `pnpm build`).
 const CLIENT_DIST = path.join(__dirname, 'dist');
-app.use(express.static(CLIENT_DIST));
+// index.html must never be cached: after a deploy it has to point at the new asset hashes.
+// Hashed files under /assets never change, so they may be cached for good.
+app.use(
+    express.static(CLIENT_DIST, {
+        setHeaders(res, filePath) {
+            if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
+            else if (filePath.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        },
+    })
+);
+// A missing asset (an old hash after a deploy) is a 404, not index.html: otherwise the
+// browser gets HTML as its stylesheet and the page shows without any styling.
+app.use('/assets', (req, res) => res.status(404).end());
 
 /**
  * Auth middleware. Reads the session from the httpOnly cookie, transparently
@@ -249,6 +261,7 @@ app.get('/athlete', requireAuth, async (req, res) => {
 
 // SPA fallback: serve the client for any non-API GET route.
 app.get('*', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(CLIENT_DIST, 'index.html'));
 });
 
