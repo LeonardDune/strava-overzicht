@@ -2,6 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchActivities, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
 import type { LatLng } from './types';
+import {
+    PLANNER_OPTIONS_KEY,
+    parsePlannerOptions,
+    serializePlannerOptions,
+    type PlannerOptions,
+} from './lib/plannerOptions';
 
 export function useMe() {
     return useQuery({
@@ -90,6 +96,38 @@ export function useHome(): { home: LatLng | null; setHome: (p: LatLng) => void; 
     };
 
     return { home, setHome, clearHome };
+}
+
+/**
+ * The planner's ride choices (sport, sfeer, doelen, streefafstand). Held above
+ * the Planner so a tab switch keeps them, and remembered per device.
+ */
+export function usePlannerOptions(): {
+    options: PlannerOptions;
+    updateOptions: (patch: Partial<PlannerOptions>) => void;
+} {
+    const [options, setOptions] = useState<PlannerOptions>(() => {
+        try {
+            const raw = localStorage.getItem(PLANNER_OPTIONS_KEY);
+            return parsePlannerOptions(raw ? JSON.parse(raw) : null);
+        } catch {
+            return parsePlannerOptions(null);
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(PLANNER_OPTIONS_KEY, serializePlannerOptions(options));
+        } catch {
+            // Storage full or blocked (private mode): the choices still hold for this visit.
+        }
+    }, [options]);
+
+    const updateOptions = useCallback((patch: Partial<PlannerOptions>) => {
+        setOptions((o) => ({ ...o, ...patch }));
+    }, []);
+
+    return { options, updateOptions };
 }
 
 export function useVisitedTiles(enabled: boolean, zoom = 14) {

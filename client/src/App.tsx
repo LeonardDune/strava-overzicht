@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed, Bookmark } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
-import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus } from './hooks';
+import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions } from './hooks';
 import {
     logout as apiLogout,
     postPlan,
@@ -82,6 +82,7 @@ export default function App() {
     // --- planner state ---
     const plannerActive = activeTab === 'planner';
     const [points, setPoints] = useState<Waypoint[]>([]);
+    const { options: plannerOptions, updateOptions: updatePlannerOptions } = usePlannerOptions();
     const [showSquadrats, setShowSquadrats] = useState(true);
     const { data: tiles14 } = useVisitedTiles(plannerActive, 14);
     const { data: tiles17 } = useVisitedTiles(plannerActive, 17);
@@ -430,6 +431,8 @@ export default function App() {
                 {activeTab === 'stats' && <StatsDashboard type={activeType} year={activeYear} />}
                 {activeTab === 'planner' && (
                     <Planner
+                        options={plannerOptions}
+                        onOptionsChange={updatePlannerOptions}
                         points={points}
                         gps={gps}
                         home={home}

@@ -1,11 +1,14 @@
-import { useState } from 'react';
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
     Route, Grid3x3, RotateCcw, Compass, Sparkles,
 } from 'lucide-react';
 import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse } from '../types';
+import { TARGET_KM_MAX, TARGET_KM_MIN, type PlannerOptions } from '../lib/plannerOptions';
 
 interface Props {
+    /** Ride choices, owned by App so they survive tab switches. */
+    options: PlannerOptions;
+    onOptionsChange: (patch: Partial<PlannerOptions>) => void;
     points: Waypoint[];
     gps: LatLng | null;
     home: LatLng | null;
@@ -61,6 +64,8 @@ function pointLabel(i: number, total: number): string {
 }
 
 export default function Planner({
+    options,
+    onOptionsChange,
     points,
     gps,
     home,
@@ -82,17 +87,14 @@ export default function Planner({
     showMaxSquare,
     onToggleMaxSquare,
 }: Props) {
-    const [mode, setMode] = useState<PlannerMode>('cycling');
-    const [roundTrip, setRoundTrip] = useState(false);
-    const [squadrats, setSquadrats] = useState(true);
-    const [preferNewRoads, setPreferNewRoads] = useState(false);
-    const [vibe, setVibe] = useState<PlannerVibe>('standaard');
-    const [targetKm, setTargetKm] = useState(40);
-    const [growSquare, setGrowSquare] = useState(false);
+    const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = options;
     const usesTarget = squadrats || preferNewRoads;
 
     const squareTiles = maxSquare && maxSquare.square.size > 0 ? maxSquare.needed.length : 0;
-    const canGrowSquare = growSquare && squareTiles > 0;
+    // The goal only counts while there are tiles to grow into; otherwise a stale
+    // "on" (square completed meanwhile) would leave the chip disabled and the
+    // plan button stuck.
+    const growSquare = options.growSquare && squareTiles > 0;
     // The main "Plan route" button drives grow-square when that goal is active
     // (it needs a start via Home/GPS/a point, not a full begin+end).
     const canPlan = (growSquare ? squareTiles > 0 : points.length >= 2) && !isPlanning;
@@ -189,7 +191,7 @@ export default function Planner({
                             key={m.key}
                             className={`chip${m.key === mode ? ' active' : ''}`}
                             aria-pressed={m.key === mode}
-                            onClick={() => setMode(m.key)}
+                            onClick={() => onOptionsChange({ mode: m.key })}
                         >
                             {m.label}
                         </button>
@@ -205,7 +207,7 @@ export default function Planner({
                             key={v.key}
                             className={`chip${v.key === vibe ? ' active' : ''}`}
                             aria-pressed={v.key === vibe}
-                            onClick={() => setVibe(v.key)}
+                            onClick={() => onOptionsChange({ vibe: v.key })}
                         >
                             {v.label}
                         </button>
@@ -220,21 +222,21 @@ export default function Planner({
                     <button
                         className={`chip chip-toggle${roundTrip ? ' active' : ''}`}
                         aria-pressed={roundTrip}
-                        onClick={() => setRoundTrip((v) => !v)}
+                        onClick={() => onOptionsChange({ roundTrip: !roundTrip })}
                     >
                         <RotateCcw size={14} /> Rondrit
                     </button>
                     <button
                         className={`chip chip-toggle${preferNewRoads ? ' active' : ''}`}
                         aria-pressed={preferNewRoads}
-                        onClick={() => setPreferNewRoads((v) => !v)}
+                        onClick={() => onOptionsChange({ preferNewRoads: !preferNewRoads })}
                     >
                         <Compass size={14} /> Ongereden wegen
                     </button>
                     <button
                         className={`chip chip-toggle${squadrats ? ' active' : ''}`}
                         aria-pressed={squadrats}
-                        onClick={() => setSquadrats((v) => !v)}
+                        onClick={() => onOptionsChange({ squadrats: !squadrats })}
                     >
                         <Sparkles size={14} /> Squadrats
                     </button>
@@ -243,7 +245,7 @@ export default function Planner({
                         aria-pressed={growSquare}
                         disabled={squareTiles === 0}
                         title={squareTiles === 0 ? 'Nog geen tegels nodig (square compleet of niet gevonden)' : undefined}
-                        onClick={() => setGrowSquare((v) => !v)}
+                        onClick={() => onOptionsChange({ growSquare: !growSquare })}
                     >
                         <Grid3x3 size={14} /> Max square
                     </button>
@@ -265,11 +267,11 @@ export default function Planner({
                         <div className="planner-distance" style={{ marginTop: 10 }}>
                             <input
                                 type="range"
-                                min={5}
-                                max={200}
+                                min={TARGET_KM_MIN}
+                                max={TARGET_KM_MAX}
                                 step={5}
                                 value={targetKm}
-                                onChange={(e) => setTargetKm(Number(e.target.value))}
+                                onChange={(e) => onOptionsChange({ targetKm: Number(e.target.value) })}
                             />
                             <span className="planner-km">{targetKm} km</span>
                         </div>
@@ -367,7 +369,7 @@ export default function Planner({
                 <button
                     className="primary-btn"
                     disabled={!canPlan}
-                    onClick={() => (canGrowSquare ? onGrowSquare(planParams) : onPlan(planParams))}
+                    onClick={() => (growSquare ? onGrowSquare(planParams) : onPlan(planParams))}
                 >
                     {isPlanning ? <Loader2 size={16} className="spin" /> : null}
                     {isPlanning ? 'Route plannen…' : growSquare ? 'Plan route (vergroot square)' : 'Plan route'}
