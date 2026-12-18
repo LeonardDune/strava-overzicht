@@ -20,11 +20,13 @@ import { optionsFromSavedRoute } from './lib/plannerOptions';
 import { autoRouteName } from './lib/routeName';
 import { MODE_VIEWS, VIEW_LABELS, modeOf, parseUrlState, buildUrlSearch, type Mode, type View } from './lib/navigation';
 import Toast, { useToast } from './components/Toast';
-import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
+import type { Activity, LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
-import Filters from './components/Filters';
+import Filters, { ActivitySearch } from './components/Filters';
+import ActivityList from './components/ActivityList';
+import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, type ActivityFilter } from './lib/filters';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
@@ -59,8 +61,16 @@ export default function App() {
     const { data: detailProgress } = useDetailProgress(authed && dataUpdatedAt > 0);
     const online = useOnlineStatus();
 
-    const [activeType, setActiveType] = useState(initialUrlState.type);
-    const [activeYear, setActiveYear] = useState(initialUrlState.year);
+    const [filter, setFilter] = useState<ActivityFilter>({
+        type: initialUrlState.type,
+        from: initialUrlState.from,
+        to: initialUrlState.to,
+        query: initialUrlState.query,
+    });
+    const updateFilter = useCallback((patch: Partial<ActivityFilter>) => setFilter((f) => ({ ...f, ...patch })), []);
+    // F22.3: the list lights up a route on hover and zooms to it on click.
+    const [hoveredActivity, setHoveredActivity] = useState<number | null>(null);
+    const [selectedActivity, setSelectedActivity] = useState<{ id: number; seq: number } | null>(null);
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
     const [activeTab, setActiveTab] = useState<View>(initialUrlState.view);
     const activeMode = modeOf(activeTab);
@@ -83,7 +93,9 @@ export default function App() {
     const { home, setHome, clearHome } = useHome();
     const [mapInstance, setMapInstance] = useState<LeafletMap | null>(null);
 
-    const autoFit = activeType !== 'All' || activeYear !== 'All';
+    // While the timeline plays, the map keeps its view instead of zooming every month.
+    const [timelinePlaying, setTimelinePlaying] = useState(false);
+    const autoFit = isFiltered(filter) && !timelinePlaying;
 
     function recenterOnGps() {
         if (mapInstance && gps) mapInstance.setView([gps.lat, gps.lng], 11);
@@ -103,8 +115,11 @@ export default function App() {
     const [points, setPoints] = useState<Waypoint[]>([]);
     const { options: plannerOptions, updateOptions: updatePlannerOptions } = usePlannerOptions();
     const [showSquadrats, setShowSquadrats] = useState(true);
-    const { data: tiles14 } = useVisitedTiles(plannerActive, 14);
-    const { data: tiles17 } = useVisitedTiles(plannerActive, 17);
+    // The grid shows in the planner and, since the switch sits under Verkennen > Kaart,
+    // there too (it used to be drawn in the planner only, so the switch seemed to do nothing).
+    const squadratsActive = plannerActive || activeTab === 'filters';
+    const { data: tiles14 } = useVisitedTiles(squadratsActive && showSquadrats, 14);
+    const { data: tiles17 } = useVisitedTiles(squadratsActive && showSquadrats, 17);
     const visited14 = useMemo(() => (tiles14 ? new Set(tiles14.tiles) : null), [tiles14]);
     const visited17 = useMemo(() => (tiles17 ? new Set(tiles17.tiles) : null), [tiles17]);
     const planMutation = useMutation({ mutationFn: postPlan });
@@ -216,13 +231,13 @@ export default function App() {
     const [profileHover, setProfileHover] = useState<ElevationPoint | null>(null);
     const handleProfileHover = useCallback((p: ElevationPoint | null) => setProfileHover(p), []);
 
-    const filtered = useMemo(() => {
-        return activities.filter((a) => {
-            if (activeType !== 'All' && a.type !== activeType) return false;
-            if (activeYear !== 'All' && new Date(a.start_date).getFullYear().toString() !== activeYear) return false;
-            return true;
-        });
-    }, [activities, activeType, activeYear]);
+    const filtered = useMemo(() => filterActivities(activities, filter), [activities, filter]);
+
+    function handleSelectActivity(a: Activity) {
+        setSelectedActivity((prev) => ({ id: a.id, seq: (prev?.seq ?? 0) + 1 }));
+        // On a phone, step the sheet down so the route is in view.
+        if (!isDesktopPanel()) setSnap('peek');
+    }
 
     function toggleLayer(key: LayerKey) {
         setVisibility((v) => ({ ...v, [key]: !v[key] }));
@@ -432,14 +447,14 @@ export default function App() {
     const openedRouteId = openedRoute?.id ?? null;
     const writeUrl = useCallback(() => {
         const search = buildUrlSearch(
-            { view: activeTab, type: activeType, year: activeYear, routeId: openedRouteId },
+            { view: activeTab, ...filter, routeId: openedRouteId },
             window.location.search
         );
         const url = `${window.location.pathname}${search}${window.location.hash}`;
         if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
             window.history.replaceState(window.history.state, '', url);
         }
-    }, [activeTab, activeType, activeYear, openedRouteId]);
+    }, [activeTab, filter, openedRouteId]);
     useEffect(() => {
         writeUrl();
     }, [writeUrl]);
@@ -512,6 +527,8 @@ export default function App() {
                 theme={theme}
                 visibility={visibility}
                 autoFit={autoFit}
+                highlightId={activeTab === 'list' ? hoveredActivity : null}
+                selectedActivity={activeTab === 'list' ? selectedActivity : null}
                 gps={gps}
                 gpsResolved={gpsResolved}
                 home={home}
@@ -524,6 +541,7 @@ export default function App() {
                     routeGeometry: displayGeometry,
                     hoverPoint: plannerActive && displayGeometry ? profileHover : null,
                     showSquadrats,
+                    squadratsActive,
                     visited14,
                     visited17,
                     maxSquare: maxSquareQ.data ?? null,
@@ -566,13 +584,7 @@ export default function App() {
             >
                 {activeTab === 'filters' && (
                     <>
-                        <Filters
-                            activities={activities}
-                            activeType={activeType}
-                            activeYear={activeYear}
-                            onTypeChange={setActiveType}
-                            onYearChange={setActiveYear}
-                        />
+                        <Filters activities={activities} filter={filter} onChange={updateFilter} onPlayingChange={setTimelinePlaying} />
                         <section className="panel-section">
                             <h3 className="panel-section-title">Lagen</h3>
                             <LayerToggles visibility={visibility} onToggle={toggleLayer} />
@@ -596,6 +608,28 @@ export default function App() {
                                 </div>
                             )}
                         </section>
+                    </>
+                )}
+                {activeTab === 'list' && (
+                    <>
+                        <section className="panel-section">
+                            <ActivitySearch query={filter.query} onChange={(query) => updateFilter({ query })} />
+                            {isFiltered(filter) && (
+                                <p className="planner-hint" style={{ marginTop: 6 }}>
+                                    Filters: {filter.type === 'All' ? 'alle types' : filter.type} · {rangeLabel(filter)}
+                                    {' · '}
+                                    <button className="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>
+                                        wissen
+                                    </button>
+                                </p>
+                            )}
+                        </section>
+                        <ActivityList
+                            activities={filtered}
+                            highlightedId={hoveredActivity ?? selectedActivity?.id ?? null}
+                            onHover={setHoveredActivity}
+                            onSelect={handleSelectActivity}
+                        />
                     </>
                 )}
                 {activeTab === 'saved' && (
@@ -624,7 +658,7 @@ export default function App() {
                 {activeTab === 'stats' && (
                     <>
                         <ExplorationBoard theme={theme} />
-                        <StatsDashboard type={activeType} year={activeYear} theme={theme} />
+                        <StatsDashboard type={filter.type} year={rangeYear(filter) ?? 'All'} theme={theme} />
                     </>
                 )}
                 {activeTab === 'planner' && (

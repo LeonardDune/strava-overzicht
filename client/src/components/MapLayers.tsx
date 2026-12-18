@@ -13,7 +13,12 @@ interface Props {
     visibility: LayerVisibility;
     focusMode?: boolean;
     autoFit?: boolean;
+    /** Activity lit up from the list (F22.3). */
+    highlightId?: number | null;
+    /** Activity picked in the list: zoom to it and open its popup. `seq` repeats a pick. */
+    selected?: { id: number; seq: number } | null;
 }
+
 
 type Groups = Record<LayerKey, L.LayerGroup>;
 
@@ -27,13 +32,18 @@ const ROUTE_OPACITY = 0.6;
  * `visibility` prop rather than Leaflet's default layer control. Kept imperative
  * for performance with ~1000s of polylines.
  */
-export default function MapLayers({ activities, visibility, focusMode = false, autoFit = false }: Props) {
+export default function MapLayers({ activities, visibility, focusMode = false, autoFit = false, highlightId = null, selected = null }: Props) {
     const map = useMap();
     const groupsRef = useRef<Groups | null>(null);
     // Tracks the last activity set we fitted the camera to, so an opacity-only
     // re-render (focus mode) does not recentre the map.
     const prevActivitiesRef = useRef<Activity[] | null>(null);
     const heatRef = useRef<AreaHeatLayer | null>(null);
+    // Decoded track per activity, for the list highlight and zoom.
+    const tracksRef = useRef(new Map<number, [number, number][]>());
+    const highlightRef = useRef<L.Polyline | null>(null);
+    const highlightIdRef = useRef<number | null>(null);
+    const highlightSetRef = useRef<Activity[] | null>(null);
 
     // One-time setup of layer groups, the heatmap pane and the heatmap layer.
     useEffect(() => {
@@ -89,12 +99,14 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
         const boundsPoints: [number, number][] = [];
         const heatTracks: [number, number][][] = [];
         const op = focusMode ? 0.18 : ROUTE_OPACITY; // dim routes while planning
+        const tracks = new Map<number, [number, number][]>();
 
         for (const activity of activities) {
             if (!activity.polyline) continue;
             const latLngs = polyline.decode(activity.polyline) as [number, number][];
             boundsPoints.push(...latLngs);
             heatTracks.push(latLngs);
+            tracks.set(activity.id, latLngs);
 
             const typeColor = colorForType(activity.type);
             L.polyline(latLngs, { color: typeColor, weight: 2, opacity: op })
@@ -136,8 +148,48 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
         prevActivitiesRef.current = activities;
 
         heatRef.current?.setTracks(heatTracks);
+        tracksRef.current = tracks;
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activities, focusMode]);
+
+    // List highlight (F22.3): one thick line on top of everything else.
+    useEffect(() => {
+        const id = highlightId ?? selected?.id ?? null;
+        // Same line already drawn (e.g. leaving the list after a pick): keep it,
+        // so its open popup stays.
+        if (id != null && id === highlightIdRef.current && highlightSetRef.current === activities) return;
+        highlightRef.current?.remove();
+        highlightRef.current = null;
+        highlightIdRef.current = null;
+        highlightSetRef.current = activities;
+        if (id == null) return;
+        const latLngs = tracksRef.current.get(id);
+        if (!latLngs) return;
+        const activity = activities.find((a) => a.id === id);
+        const line = L.polyline(latLngs, {
+            color: '#fc4c02',
+            weight: 6,
+            opacity: 0.95,
+            className: 'activity-highlight',
+        });
+        if (activity) line.bindPopup(createPopupContent(activity));
+        line.addTo(map);
+        line.bringToFront();
+        highlightRef.current = line;
+        highlightIdRef.current = id;
+    }, [highlightId, selected, activities, map]);
+
+    // A pick from the list: fit the route and open its popup.
+    useEffect(() => {
+        if (!selected) return;
+        const latLngs = tracksRef.current.get(selected.id);
+        if (!latLngs?.length) return;
+        map.fitBounds(latLngs as L.LatLngBoundsExpression, { padding: [60, 60], maxZoom: 15 });
+        highlightRef.current?.openPopup(latLngs[Math.floor(latLngs.length / 2)]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selected?.seq]);
+
+    useEffect(() => () => void highlightRef.current?.remove(), []);
 
     // Toggle layer-group membership on the map based on panel visibility.
     // Focus mode (planner active) force-hides the heatmap without touching the
