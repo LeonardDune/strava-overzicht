@@ -417,7 +417,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ F22.3 — Weergave **Lijst** onder Verkennen: gevirtualiseerde lijst (alleen zichtbare rijen), sorteren op nieuwste of langste; hover licht de route op, klik zoomt erheen en opent de pop-up. *(feat/filters-tijdlijn)*
 
 ### 🗺 EPIC 23 — Kaartlaag & design system  `NIEUW`
-- ❌ F23.1 — **MapLibre GL** met vectortegels (bv. Protomaps PMTiles op Coolify), reliëf en WebGL; eerst een spike. Lichter alternatief: Leaflet `preferCanvas` + heatmap in een Web Worker (P4.6).
+- 🟡 F23.1 — **MapLibre GL** met vectortegels, reliëf en WebGL. Gekozen bron: OpenFreeMap (gratis, extern; stijl liberty/dark), reliëf uit de openbare terrarium-hoogtetegels. *Proef (feat/maplibre-proef): schakelaar "Nieuwe kaart met reliëf" onder Verkennen > Kaart, per apparaat onthouden; ritten als één GeoJSON-lijnlaag in de typekleur, klik toont naam en afstand. Heatmap, squadrats-raster, overige lagen, lijst en planner blijven voorlopig op Leaflet.* Daarna: lagen overzetten, dan Leaflet uitfaseren.
 - 🟡 F23.2 — `styles.css` per component opdelen op de bestaande tokens; toegankelijke bouwstenen (React Aria/Radix, vaul voor de sheet); `prefers-reduced-motion`. *`prefers-reduced-motion` klaar (feat/eerste-sync-voortgang); opdelen en bouwstenen nog open.*
 - ✅ F23.3 — Voortgangsbalk bij de eerste sync: de server meldt per pagina hoeveel activiteiten binnen zijn (`GET /api/sync-progress`) met een schatting van het totaal uit Strava's totalen; de app toont "600 van ongeveer 1.450 activiteiten opgehaald" met een balk. Loginscherm laat zien wat de app doet (verkennen, squadrats, plannen) en welke rechten hij vraagt. *(feat/eerste-sync-voortgang)*
 
