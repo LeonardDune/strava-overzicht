@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Map as MapIcon, Compass, LocateFixed, Grid3x3 } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
@@ -23,6 +23,8 @@ import Toast, { useToast } from './components/Toast';
 import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
+// Loaded only when the trial map is switched on: MapLibre is a large bundle.
+const MapLibreView = lazy(() => import('./components/MapLibreView'));
 import Panel, { type PanelTab } from './components/Panel';
 import Filters from './components/Filters';
 import LayerToggles from './components/LayerToggles';
@@ -63,6 +65,22 @@ export default function App() {
     const [activeType, setActiveType] = useState(initialUrlState.type);
     const [activeYear, setActiveYear] = useState(initialUrlState.year);
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
+    // F23.1 trial: MapLibre map (OpenFreeMap + relief) instead of Leaflet in Verkennen, remembered per device.
+    const [newMap, setNewMapState] = useState(() => {
+        try {
+            return localStorage.getItem('map-engine') === 'maplibre';
+        } catch {
+            return false;
+        }
+    });
+    const setNewMap = (on: boolean) => {
+        setNewMapState(on);
+        try {
+            localStorage.setItem('map-engine', on ? 'maplibre' : 'leaflet');
+        } catch {
+            /* storage blocked */
+        }
+    };
     const [activeTab, setActiveTab] = useState<View>(initialUrlState.view);
     const activeMode = modeOf(activeTab);
     // The view each mode last showed, so switching back returns to it.
@@ -531,29 +549,35 @@ export default function App() {
 
     return (
         <div className="app-shell">
-            <MapView
-                activities={filtered}
-                theme={theme}
-                visibility={visibility}
-                autoFit={autoFit}
-                gps={gps}
-                gpsResolved={gpsResolved}
-                home={home}
-                onMapReady={setMapInstance}
-                planner={{
-                    active: plannerActive,
-                    points,
-                    onAddPoint: addPoint,
-                    onUpdatePoint: updatePoint,
-                    routeGeometry: displayGeometry,
-                    hoverPoint: plannerActive && displayGeometry ? profileHover : null,
-                    showSquadrats,
-                    visited14,
-                    visited17,
-                    maxSquare: maxSquareQ.data ?? null,
-                    showMaxSquare,
-                }}
-            />
+            {newMap && !plannerActive ? (
+                <Suspense fallback={<div className="map-wrap maplibre-map" />}>
+                    <MapLibreView activities={filtered} theme={theme} autoFit={autoFit} center={home ?? gps} />
+                </Suspense>
+            ) : (
+                <MapView
+                    activities={filtered}
+                    theme={theme}
+                    visibility={visibility}
+                    autoFit={autoFit}
+                    gps={gps}
+                    gpsResolved={gpsResolved}
+                    home={home}
+                    onMapReady={setMapInstance}
+                    planner={{
+                        active: plannerActive,
+                        points,
+                        onAddPoint: addPoint,
+                        onUpdatePoint: updatePoint,
+                        routeGeometry: displayGeometry,
+                        hoverPoint: plannerActive && displayGeometry ? profileHover : null,
+                        showSquadrats,
+                        visited14,
+                        visited17,
+                        maxSquare: maxSquareQ.data ?? null,
+                        showMaxSquare,
+                    }}
+                />
+            )}
 
             <AppBar
                 athlete={me?.athlete}
@@ -599,6 +623,18 @@ export default function App() {
                         />
                         <section className="panel-section">
                             <h3 className="panel-section-title">Lagen</h3>
+                            <label className="switch-row" style={{ marginBottom: 6 }}>
+                                <input type="checkbox" checked={newMap} onChange={(e) => setNewMap(e.target.checked)} />
+                                <span>
+                                    Nieuwe kaart met reliëf<span className="badge-trial">proef</span>
+                                </span>
+                            </label>
+                            {newMap && (
+                                <p className="planner-hint" style={{ marginTop: 0 }}>
+                                    Kaart van OpenFreeMap met reliëf. Heatmap en de lagen hieronder werken nog alleen op de gewone kaart;
+                                    de planner gebruikt die ook.
+                                </p>
+                            )}
                             <LayerToggles visibility={visibility} onToggle={toggleLayer} />
                             <label className="switch-row" style={{ marginTop: 6 }}>
                                 <input
