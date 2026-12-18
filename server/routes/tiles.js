@@ -2,7 +2,7 @@ const express = require('express');
 const NodeCache = require('node-cache');
 const polyline = require('@mapbox/polyline');
 const path = require('path');
-const { readActivitiesWithDetail } = require('../services/strava');
+const { readActivitiesWithDetail, detailProgress } = require('../services/strava');
 const { athleteKey, invalidateAthlete } = require('../utils/athleteCache');
 // Single source of truth for tile math, shared with the browser (UMD module).
 const { visitedTiles } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
@@ -40,6 +40,21 @@ router.get('/', async (req, res) => {
     } catch (err) {
         console.error('Error in /api/tiles endpoint:', err.message);
         res.status(500).json({ error: 'Failed to compute visited tiles.' });
+    }
+});
+
+/**
+ * GET /api/tiles/detail-status
+ * How many activities with a route already have their full GPS track
+ * (accurate tiles, F4.1.7): `{ total, done }`.
+ */
+router.get('/detail-status', async (req, res) => {
+    try {
+        await readActivitiesWithDetail(req.athleteId); // imports an old JSON cache on first use
+        res.json(detailProgress(req.athleteId));
+    } catch (err) {
+        console.error('Error in /api/tiles/detail-status:', err.message);
+        res.status(500).json({ error: 'Failed to read detail progress.' });
     }
 });
 
