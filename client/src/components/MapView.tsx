@@ -34,6 +34,9 @@ interface Props {
     gpsResolved: boolean;
     home: LatLng | null;
     onMapReady: (map: LeafletMap) => void;
+    /** F22.3: activity lit up from the list, and the one picked there. */
+    highlightId?: number | null;
+    selectedActivity?: { id: number; seq: number } | null;
 }
 
 const TILES = {
@@ -94,6 +97,8 @@ export default function MapView({
     gpsResolved,
     home,
     onMapReady,
+    highlightId = null,
+    selectedActivity = null,
 }: Props) {
     const tiles = TILES[theme];
     return (
@@ -101,7 +106,14 @@ export default function MapView({
             <MapContainer center={[52.1, 5.1]} zoom={DEFAULT_ZOOM} className="leaflet-map" zoomControl>
                 <TileLayer key={theme} url={tiles.url} attribution={tiles.attribution} />
                 <MapController gps={gps} gpsResolved={gpsResolved} home={home} onMapReady={onMapReady} />
-                <MapLayers activities={activities} visibility={visibility} focusMode={planner.active} autoFit={autoFit} />
+                <MapLayers
+                    activities={activities}
+                    visibility={visibility}
+                    focusMode={planner.active}
+                    autoFit={autoFit}
+                    highlightId={highlightId}
+                    selected={selectedActivity}
+                />
                 <SquadratsLayer
                     active={planner.active}
                     show={planner.showSquadrats}

@@ -3,7 +3,7 @@ import { parseUrlState, buildUrlSearch, modeOf, MODE_VIEWS, DEFAULT_URL_STATE } 
 
 describe('navigation: modes', () => {
     it('groups the four views into two modes', () => {
-        expect(MODE_VIEWS.verkennen).toEqual(['filters', 'stats']);
+        expect(MODE_VIEWS.verkennen).toEqual(['filters', 'list', 'stats']);
         expect(MODE_VIEWS.plannen).toEqual(['planner', 'saved']);
         expect(modeOf('stats')).toBe('verkennen');
         expect(modeOf('saved')).toBe('plannen');
@@ -17,7 +17,7 @@ describe('navigation: URL state', () => {
     });
 
     it('round-trips view, filters and route', () => {
-        const state = { view: 'saved' as const, type: 'Ride', year: '2025', routeId: null };
+        const state = { view: 'saved' as const, type: 'Ride', from: '2025-01', to: '2025-12', query: '', routeId: null };
         const search = buildUrlSearch(state);
         expect(search).toBe('?modus=plannen&weergave=bewaard&type=Ride&jaar=2025');
         expect(parseUrlState(search)).toEqual(state);
@@ -35,7 +35,15 @@ describe('navigation: URL state', () => {
 
     it('ignores unknown values', () => {
         expect(parseUrlState('?weergave=onzin&jaar=vorig').view).toBe('filters');
-        expect(parseUrlState('?jaar=vorig').year).toBe('All');
+        expect(parseUrlState('?jaar=vorig').from).toBeNull();
+        expect(parseUrlState('?van=2024-13').from).toBeNull();
+    });
+
+    it('writes a month range and a search', () => {
+        const state = { ...DEFAULT_URL_STATE, view: 'list' as const, from: '2024-03', to: null, query: ' Ronde  ' };
+        const search = buildUrlSearch(state);
+        expect(search).toBe('?modus=verkennen&weergave=lijst&van=2024-03&zoek=Ronde');
+        expect(parseUrlState(search)).toMatchObject({ view: 'list', from: '2024-03', to: null, query: 'Ronde' });
     });
 
     it('keeps unrelated parameters', () => {
