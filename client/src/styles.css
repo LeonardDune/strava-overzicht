@@ -1759,7 +1759,21 @@ body {
     }
 }
 
-/* ---- F23.1: MapLibre trial ---- */
+/* ---- F23.1: MapLibre map ---- */
+/* Area heatmap over the MapLibre canvas, multiplied so labels and roads stay readable. */
+.gl-heat-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    mix-blend-mode: multiply;
+}
+
+.maplibre-map .wp-pin,
+.maplibre-map .route-arrow {
+    line-height: 1;
+}
+
 .maplibre-map {
     height: 100%;
     width: 100%;
@@ -1779,17 +1793,6 @@ body {
 .maplibregl-popup-content {
     border-radius: var(--radius-sm);
     box-shadow: var(--glass-shadow);
-}
-
-.badge-trial {
-    margin-left: 6px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: var(--chip-bg);
-    border: 1px solid var(--chip-border);
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
 }
 
 /* ---- F24.2: planner presets ---- */
