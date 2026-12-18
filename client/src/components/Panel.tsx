@@ -8,10 +8,19 @@ export interface PanelTab {
     icon: LucideIcon;
 }
 
+export interface PanelSubTab {
+    key: string;
+    label: string;
+}
+
 interface Props {
     tabs: PanelTab[];
     activeTab: string;
     onTabChange: (key: string) => void;
+    /** Views within the active tab (EPIC 20: two per mode). */
+    subTabs?: PanelSubTab[];
+    activeSubTab?: string;
+    onSubTabChange?: (key: string) => void;
     snap: Snap;
     /** Tap the handle: App advances the stand (peek→half→full→peek on touch). */
     onHandleTap: () => void;
@@ -22,7 +31,7 @@ interface Props {
 
 const SWIPE_THRESHOLD = 30; // px of vertical travel that counts as a swipe
 
-export default function Panel({ tabs, activeTab, onTabChange, snap, onHandleTap, onSwipe, children }: Props) {
+export default function Panel({ tabs, activeTab, onTabChange, subTabs, activeSubTab, onSubTabChange, snap, onHandleTap, onSwipe, children }: Props) {
     const startY = useRef<number | null>(null);
 
     function onTouchStart(e: React.TouchEvent) {
@@ -65,6 +74,22 @@ export default function Panel({ tabs, activeTab, onTabChange, snap, onHandleTap,
                     </button>
                 ))}
             </nav>
+
+            {subTabs && subTabs.length > 1 && (
+                <div className="panel-subtabs" role="tablist" aria-label="Weergave">
+                    {subTabs.map(({ key, label }) => (
+                        <button
+                            key={key}
+                            role="tab"
+                            aria-selected={key === activeSubTab}
+                            className={`panel-subtab${key === activeSubTab ? ' active' : ''}`}
+                            onClick={() => onSubTabChange?.(key)}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            )}
 
             <div className="panel-body">{children}</div>
         </aside>
