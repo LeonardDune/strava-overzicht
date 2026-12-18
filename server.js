@@ -9,6 +9,7 @@ const tilesRoutes = require('./server/routes/tiles');
 const maxSquareRoutes = require('./server/routes/maxsquare');
 const plannerRoutes = require('./server/routes/planner');
 const savedRoutesRoutes = require('./server/routes/savedRoutes');
+const geocodeRoutes = require('./server/routes/geocode');
 const {
     athleteFile,
     exchangeCodeForToken,
@@ -33,7 +34,9 @@ const REDIRECT_URI = process.env.REDIRECT_URI || `http://localhost:${port}/redir
 const SID_COOKIE = 'sid';
 
 app.use(cookieParser());
-app.use(express.json());
+// Route geometries (saved routes, elevation profiles) can run to thousands of
+// coordinates — more than express's 100 kB default.
+app.use(express.json({ limit: '2mb' }));
 
 // Health check for Coolify / load balancers.
 app.get('/healthz', (req, res) => res.json({ ok: true }));
@@ -90,6 +93,7 @@ app.use('/api/tiles', requireAuth, tilesRoutes);
 app.use('/api/maxsquare', requireAuth, maxSquareRoutes);
 app.use('/api/plan', requireAuth, plannerRoutes);
 app.use('/api/routes', requireAuth, savedRoutesRoutes);
+app.use('/api/geocode', requireAuth, geocodeRoutes);
 
 /**
  * Redirects the user to the Strava authorization page.

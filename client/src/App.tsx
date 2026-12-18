@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed, Bookmark } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
@@ -10,12 +10,13 @@ import {
     saveRoute as apiSaveRoute,
     renameSavedRoute,
     deleteSavedRoute,
+    fetchElevation,
 } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
 import { orderTour, weaveTiles } from './lib/tour';
 import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
-import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry } from './types';
+import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
@@ -154,6 +155,24 @@ export default function App() {
         planMutation.data?.route?.geometry ?? openedRoute?.geometry ?? null;
     const displayName = openedRoute?.name ?? 'Squadrats route';
 
+    // Elevation profile of whatever route is on the map (F17.2). Keyed on a
+    // cheap fingerprint of the geometry rather than the whole coordinate array.
+    const geomKey = displayGeometry
+        ? (() => {
+              const c = displayGeometry.coordinates;
+              return [c.length, c[0], c[c.length >> 1], c[c.length - 1]];
+          })()
+        : null;
+    const elevationQ = useQuery({
+        queryKey: ['elevation', geomKey],
+        queryFn: () => fetchElevation(displayGeometry as RouteGeometry),
+        enabled: authed && plannerActive && !!displayGeometry,
+        staleTime: Infinity,
+        retry: false,
+    });
+    const [profileHover, setProfileHover] = useState<ElevationPoint | null>(null);
+    const handleProfileHover = useCallback((p: ElevationPoint | null) => setProfileHover(p), []);
+
     const filtered = useMemo(() => {
         return activities.filter((a) => {
             if (activeType !== 'All' && a.type !== activeType) return false;
@@ -194,13 +213,24 @@ export default function App() {
 
     // Editing the points means we're building a new route, so drop any re-opened
     // saved-route geometry that no longer matches the markers.
-    const addPoint = (p: LatLng) => {
+    const addPoint = (p: LatLng, name?: string) => {
         setOpenedRoute(null);
-        setPoints((pts) => [...pts, { id: crypto.randomUUID(), ...p }]);
+        setPoints((pts) => [...pts, { id: crypto.randomUUID(), lat: p.lat, lng: p.lng, ...(name ? { name } : {}) }]);
     };
+    // A dragged point is no longer the searched place, so it loses its name.
     const updatePoint = (id: string, p: LatLng) => {
         setOpenedRoute(null);
-        setPoints((pts) => pts.map((w) => (w.id === id ? { ...w, ...p } : w)));
+        setPoints((pts) => pts.map((w) => (w.id === id ? { id: w.id, lat: p.lat, lng: p.lng } : w)));
+    };
+    // Search bar (F17.1): add the place as the next point and show it on the map.
+    const addSearchResult = (r: GeocodeResult) => {
+        addPoint(r, r.label);
+        if (mapInstance) mapInstance.setView([r.lat, r.lng], Math.max(mapInstance.getZoom(), 14));
+    };
+    const searchBias = (): LatLng | null => {
+        if (!mapInstance) return gps ?? home ?? null;
+        const c = mapInstance.getCenter();
+        return { lat: c.lat, lng: c.lng };
     };
     const removePoint = (id: string) => {
         setOpenedRoute(null);
@@ -338,6 +368,7 @@ export default function App() {
                     onAddPoint: addPoint,
                     onUpdatePoint: updatePoint,
                     routeGeometry: displayGeometry,
+                    hoverPoint: plannerActive && displayGeometry ? profileHover : null,
                     showSquadrats,
                     visited14,
                     visited17,
@@ -437,6 +468,8 @@ export default function App() {
                         gps={gps}
                         home={home}
                         onAddPoint={addPoint}
+                        onSearchSelect={addSearchResult}
+                        getSearchBias={searchBias}
                         onSetHomeToCurrent={setHomeToCurrent}
                         onSetHomeToMapCenter={setHomeToMapCenter}
                         onClearHome={clearHome}
@@ -453,6 +486,12 @@ export default function App() {
                         onGrowSquare={handleGrowSquare}
                         showMaxSquare={showMaxSquare}
                         onToggleMaxSquare={setShowMaxSquare}
+                        elevation={{
+                            data: elevationQ.data,
+                            isLoading: elevationQ.isLoading,
+                            error: elevationQ.error ? (elevationQ.error as Error).message : null,
+                        }}
+                        onHoverProfile={handleProfileHover}
                     />
                 )}
             </Panel>

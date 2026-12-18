@@ -85,6 +85,15 @@ export interface LatLng {
 /** A planner waypoint with a stable id for reorder/drag in the UI. */
 export interface Waypoint extends LatLng {
     id: string;
+    /** Place name when the point came from the search bar (F17.1). */
+    name?: string;
+}
+
+/** One search-bar hit from GET /api/geocode (F17.1). */
+export interface GeocodeResult extends LatLng {
+    label: string;
+    sublabel: string;
+    kind: string | null;
 }
 
 export interface PlanRequest {
@@ -144,4 +153,18 @@ export interface SaveRouteRequest {
     newTileCount: number;
     waypoints: LatLng[];
     geometry: RouteGeometry;
+}
+
+/** One sample of a route's elevation profile (EPIC 17 F17.2). */
+export interface ElevationPoint extends LatLng {
+    /** Distance from the start, metres. */
+    d: number;
+    /** Terrain height, metres. */
+    h: number;
+}
+
+export interface ElevationResponse {
+    points: ElevationPoint[];
+    stats: { ascentM: number; descentM: number; minM: number | null; maxM: number | null };
+    engine: string;
 }

@@ -60,7 +60,9 @@ CI op.
 | `REDIRECT_URI` | `https://strava-overview.valor-ecosystem.nl/redirect` | OAuth-callback op je domein |
 | `ROUTING_ENGINE` | `auto` | `auto`/`valhalla`/`ors` — engine-keuze (zie [Routing-engine](#routing-engine-valhalla--ors)) |
 | `VALHALLA_URL` | `http://valhalla:8002` | Self-hosted Valhalla (leeg = uit) |
-| `ORS_API_KEY` | *(jouw sleutel)* | OpenRouteService — cloud-fallback |
+| `ORS_API_KEY` | *(jouw sleutel)* | OpenRouteService — cloud-fallback (routing, hoogteprofiel, zoeken) |
+| `GEOCODER` | `auto` | `auto`/`photon`/`ors` — zoekbalk-engine (zie [Zoekbalk](#zoekbalk-geocoding-photon--ors)) |
+| `PHOTON_URL` | `http://photon:2322` | Self-hosted Photon (leeg = ORS-geocoding) |
 | `DATA_DIR` | `/data` | Schrijfbare map voor caches + sessies (= het volume) |
 
 **`NODE_ENV` hoef je niet te zetten** — de `Dockerfile` zet die zelf op
@@ -166,6 +168,40 @@ docker run --rm -p 3000:3000 --network host \
 ```
 
 Wil je alleen ORS blijven gebruiken: laat `VALHALLA_URL` leeg (of `ROUTING_ENGINE=ors`).
+
+## Zoekbalk-geocoding (Photon / ORS)
+
+De zoekbalk in de planner (`GET /api/geocode`) volgt hetzelfde patroon als de
+routing: met `GEOCODER=auto` gebruikt hij Photon als `PHOTON_URL` gezet is, anders
+ORS-geocoding met de bestaande `ORS_API_KEY`. Valt Photon uit, dan neemt ORS het
+over. Zonder beide geeft de zoekbalk een nette melding en werkt kaartklikken gewoon.
+
+ORS-geocoding is gratis tot ~1000 zoekopdrachten per dag; de server cachet
+zoektermen 10 minuten en de client wacht 300 ms na het typen.
+
+### Photon als aparte Coolify-resource
+
+1. Nieuwe resource → **Docker Compose** → plak `docker-compose.photon.yml` uit deze repo.
+2. Laat `REGION=netherlands` staan. **Zonder `REGION` downloadt de image de hele
+   wereld** (~60 GB gecomprimeerd); de schijfruimte-check faalt dan en de container
+   stopt direct (status *Exited*). `COUNTRY_CODE` uit oudere voorbeelden doet niets meer.
+3. Het volume moet op `/photon/data` staan (oudere voorbeelden: `/photon/photon_data`).
+4. Zet **Connect To Predefined Network** aan, op deze resource én op de app.
+5. **Deploy**. De eerste start downloadt en pakt de NL-index uit; reken op 10–30 minuten.
+   Status *Running (healthy)* = klaar.
+6. Zet op de app `PHOTON_URL=http://photon:2322` en redeploy de app.
+
+**Staat hij op *Exited*?** Open de Photon-resource → tab **Logs** (bovenin, naast
+*Configuration*) en kijk naar de laatste regels. Veelvoorkomend:
+
+| In de log | Oorzaak | Oplossing |
+|-----------|---------|-----------|
+| iets over *space* / *disk* | geen `REGION` → wereld-index | `REGION=netherlands` en opnieuw deployen |
+| `Killed` / `OutOfMemory` | te weinig RAM | `JAVA_PARAMS=-Xmx1g` toevoegen, of de VPS meer geheugen geven |
+| *permission* / *not writable* | oud volume met verkeerde eigenaar | volume verwijderen (Storages) en opnieuw deployen |
+| *download failed* / *checksum* | mirror tijdelijk weg | later opnieuw deployen |
+
+Testen vanaf de VPS: `curl 'http://localhost:2322/api?q=utrecht&limit=1'`.
 
 ## PWA (installeerbaar & offline)
 
