@@ -258,7 +258,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 **US-5.1 — Filteren op type en tijd**
 - ✅ F5.1.1 — Filter op sporttype
 - ✅ F5.1.2 — Filter op periode (jaar)
-- ❌ F5.1.3 — Tekstfilter op titel of regio
+- 🟡 F5.1.3 — Tekstfilter op titel of regio *(titel klaar via F22.2; regio nog open)*
 
 ### 📊 EPIC 6 — Analyse & dashboard (uitbreiding)
 Zie ook `docs/PRD/US-1_1.md`.
@@ -410,9 +410,9 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ F21.4 — Bestaande stats: Nederlandse labels, kleuren die het donkere thema volgen (PR 79).
 
 ### 🔎 EPIC 22 — Filters & activiteitenlijst  `NIEUW`  → EPIC 5
-- ❌ F22.1 — Tijdlijn met histogram en sleepbaar bereik in plaats van jaarchips (met afspeelanimatie, US-6.9).
-- ❌ F22.2 — Tekstzoeken (= F5.1.3).
-- ❌ F22.3 — Gevirtualiseerde activiteitenlijst gekoppeld aan de kaart; route licht op bij hover.
+- ✅ F22.1 — Tijdlijn met histogram (km per maand) en sleepbaar bereik in plaats van jaarchips, snelknoppen Alle tijd / Dit jaar / Vorig jaar / 12 maanden, en Afspelen: de periode groeit maand voor maand en de kaart loopt vol (US-6.9). Bereik in de URL (`jaar=` of `van=`/`tot=`). *(feat/filters-tijdlijn)*
+- ✅ F22.2 — Tekstzoeken op naam, zonder hoofdletters of accenten, alle woorden moeten voorkomen; ook in de URL (`zoek=`). *(feat/filters-tijdlijn)*
+- ✅ F22.3 — Weergave **Lijst** onder Verkennen: gevirtualiseerde lijst (alleen zichtbare rijen), sorteren op nieuwste of langste; hover licht de route op, klik zoomt erheen en opent de pop-up. *(feat/filters-tijdlijn)*
 
 ### 🗺 EPIC 23 — Kaartlaag & design system  `NIEUW`
 - ❌ F23.1 — **MapLibre GL** met vectortegels (bv. Protomaps PMTiles op Coolify), reliëf en WebGL; eerst een spike. Lichter alternatief: Leaflet `preferCanvas` + heatmap in een Web Worker (P4.6).
