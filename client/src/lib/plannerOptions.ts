@@ -1,0 +1,61 @@
+import type { PlannerMode, PlannerVibe } from '../types';
+
+/**
+ * The planner's ride choices. They live in App (not in the Planner component)
+ * so switching tabs — which unmounts the Planner — no longer resets them, and
+ * they are remembered per device in localStorage between visits.
+ */
+export interface PlannerOptions {
+    mode: PlannerMode;
+    roundTrip: boolean;
+    squadrats: boolean;
+    preferNewRoads: boolean;
+    vibe: PlannerVibe;
+    targetKm: number;
+    /** "Max square" goal. Kept across tab switches, but not stored: it depends on the current square. */
+    growSquare: boolean;
+}
+
+export const PLANNER_OPTIONS_KEY = 'planner-options';
+
+export const DEFAULT_PLANNER_OPTIONS: PlannerOptions = {
+    mode: 'cycling',
+    roundTrip: false,
+    squadrats: true,
+    preferNewRoads: false,
+    vibe: 'standaard',
+    targetKm: 40,
+    growSquare: false,
+};
+
+export const TARGET_KM_MIN = 5;
+export const TARGET_KM_MAX = 200;
+
+const MODES: readonly PlannerMode[] = ['walk', 'run', 'hike', 'cycling', 'race', 'mtb'];
+const VIBES: readonly PlannerVibe[] = ['standaard', 'natuur', 'vlak', 'klimmen', 'vlot'];
+
+/** Stored options, validated field by field; anything unknown or broken falls back to the default. */
+export function parsePlannerOptions(raw: unknown): PlannerOptions {
+    const d = DEFAULT_PLANNER_OPTIONS;
+    if (!raw || typeof raw !== 'object') return { ...d };
+    const o = raw as Record<string, unknown>;
+    const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+    const km = typeof o.targetKm === 'number' && Number.isFinite(o.targetKm)
+        ? Math.min(Math.max(Math.round(o.targetKm), TARGET_KM_MIN), TARGET_KM_MAX)
+        : d.targetKm;
+    return {
+        mode: MODES.includes(o.mode as PlannerMode) ? (o.mode as PlannerMode) : d.mode,
+        roundTrip: bool(o.roundTrip, d.roundTrip),
+        squadrats: bool(o.squadrats, d.squadrats),
+        preferNewRoads: bool(o.preferNewRoads, d.preferNewRoads),
+        vibe: VIBES.includes(o.vibe as PlannerVibe) ? (o.vibe as PlannerVibe) : d.vibe,
+        targetKm: km,
+        growSquare: false,
+    };
+}
+
+/** What gets stored: everything except the session-only max-square goal. */
+export function serializePlannerOptions(opts: PlannerOptions): string {
+    const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = opts;
+    return JSON.stringify({ mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm });
+}
