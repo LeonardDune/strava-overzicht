@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed, Bookmark } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
-import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
+import { useSettings, useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
 import {
     logout as apiLogout,
     postPlan,
@@ -11,6 +11,8 @@ import {
     renameSavedRoute,
     deleteSavedRoute,
     fetchElevation,
+    createPreset,
+    removePreset,
 } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
 import { orderTour, weaveTiles } from './lib/tour';
@@ -19,7 +21,7 @@ import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import { optionsFromSavedRoute } from './lib/plannerOptions';
 import { autoRouteName } from './lib/routeName';
 import Toast, { useToast } from './components/Toast';
-import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
+import type { PlannerPreset, LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
 import Panel, { type PanelTab } from './components/Panel';
@@ -29,6 +31,7 @@ import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
 import Planner from './components/Planner';
 import SavedRoutes from './components/SavedRoutes';
+import PlannerPresets from './components/PlannerPresets';
 
 const TABS: PanelTab[] = [
     { key: 'filters', label: 'Filters', icon: SlidersHorizontal },
@@ -68,7 +71,7 @@ export default function App() {
 
     // --- location: GPS, home, and the map instance for recentre / set-home ---
     const { location: gps, resolved: gpsResolved } = useGeolocation();
-    const { home, setHome, clearHome } = useHome();
+    const { home, setHome, clearHome } = useHome(authed);
     const [mapInstance, setMapInstance] = useState<LeafletMap | null>(null);
 
     const autoFit = activeType !== 'All' || activeYear !== 'All';
@@ -338,6 +341,49 @@ export default function App() {
         });
     }
 
+    // --- planner presets (F24.2) ---
+    const settingsQ = useSettings(authed);
+    const invalidateSettings = () => queryClient.invalidateQueries({ queryKey: ['settings'] });
+    const createPresetMutation = useMutation({ mutationFn: createPreset, onSuccess: invalidateSettings });
+    const deletePresetMutation = useMutation({ mutationFn: removePreset, onSuccess: invalidateSettings });
+
+    function handleApplyPreset(p: PlannerPreset) {
+        updatePlannerOptions({ ...p.options, growSquare: false });
+        if (p.fromHome && home) {
+            planMutation.reset();
+            setOpenedRoute(null);
+            setPoints([{ id: crypto.randomUUID(), lat: home.lat, lng: home.lng, name: 'Thuis' }]);
+        }
+        showToast({
+            message: p.fromHome && !home ? `'${p.name}' toegepast. Stel je thuis in om daar te starten.` : `'${p.name}' toegepast`,
+        });
+    }
+
+    function handleSavePreset(name: string, fromHome: boolean) {
+        const { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm } = plannerOptions;
+        createPresetMutation.mutate(
+            { name, fromHome, options: { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm } },
+            {
+                onSuccess: (preset) => showToast({ message: `Voorkeur '${preset.name}' bewaard` }),
+                onError: (e) => showToast({ message: (e as Error).message || 'Bewaren is mislukt.' }),
+            }
+        );
+    }
+
+    function handleDeletePreset(p: PlannerPreset) {
+        deletePresetMutation.mutate(p.id, {
+            onSuccess: () =>
+                showToast({
+                    message: `Voorkeur '${p.name}' verwijderd`,
+                    action: {
+                        label: 'Ongedaan maken',
+                        onClick: () => createPresetMutation.mutate({ name: p.name, options: p.options, fromHome: p.fromHome }),
+                    },
+                }),
+            onError: () => showToast({ message: 'Verwijderen is mislukt.' }),
+        });
+    }
+
     function handleOpenRoute(r: SavedRoute) {
         if (!r.geometry) return;
         planMutation.reset();
@@ -583,6 +629,16 @@ export default function App() {
                             error: elevationQ.error ? (elevationQ.error as Error).message : null,
                         }}
                         onHoverProfile={handleProfileHover}
+                        presets={
+                            <PlannerPresets
+                                presets={settingsQ.data?.presets ?? []}
+                                hasHome={!!home}
+                                onApply={handleApplyPreset}
+                                onSave={handleSavePreset}
+                                onDelete={handleDeletePreset}
+                                saving={createPresetMutation.isPending}
+                            />
+                        }
                     />
                 )}
             </Panel>

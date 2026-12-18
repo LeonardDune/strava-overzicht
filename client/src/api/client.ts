@@ -15,6 +15,8 @@ import type {
     LatLng,
     ElevationResponse,
     RouteGeometry,
+    AthleteSettings,
+    PlannerPreset,
 } from '../types';
 
 async function getJson<T>(url: string): Promise<T> {
@@ -157,4 +159,22 @@ export async function renameSavedRoute(id: string, name: string): Promise<SavedR
 
 export async function deleteSavedRoute(id: string): Promise<void> {
     await sendJson<{ ok: boolean }>(`/api/routes/${id}`, 'DELETE');
+}
+
+// --- per-athlete settings (EPIC 24) ---
+export function fetchSettings(): Promise<AthleteSettings> {
+    return getJson<AthleteSettings>('/api/settings');
+}
+
+export function putHome(home: LatLng | null): Promise<AthleteSettings> {
+    return sendJson<AthleteSettings>('/api/settings/home', 'PUT', home ? home : { home: null });
+}
+
+export async function createPreset(p: Omit<PlannerPreset, 'id'>): Promise<PlannerPreset> {
+    return (await sendJson<{ preset: PlannerPreset }>('/api/settings/presets', 'POST', p)).preset;
+}
+
+export async function removePreset(id: string): Promise<void> {
+    const res = await fetch(`/api/settings/presets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) throw new Error(`Verzoek mislukt (${res.status}).`);
 }

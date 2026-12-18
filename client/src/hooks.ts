@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
-import { fetchActivities, fetchDetailProgress, fetchExploration, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { fetchSettings, putHome, fetchActivities, fetchDetailProgress, fetchExploration, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
 import { detailRefetchInterval } from './lib/detailProgress';
-import type { LatLng } from './types';
+import type { AthleteSettings, LatLng } from './types';
 import {
     PLANNER_OPTIONS_KEY,
     parsePlannerOptions,
@@ -77,8 +77,21 @@ export function useGeolocation(): GeoState & { refresh: () => void } {
 const HOME_KEY = 'home_location';
 
 /** A user's "home" start location, persisted in localStorage (per device). */
-export function useHome(): { home: LatLng | null; setHome: (p: LatLng) => void; clearHome: () => void } {
-    const [home, setHomeState] = useState<LatLng | null>(() => {
+/** Settings stored per athlete on the server: home and planner presets (EPIC 24). */
+export function useSettings(enabled: boolean) {
+    return useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled, staleTime: 5 * 60 * 1000 });
+}
+
+/**
+ * Home location (F24.3). Lives on the server per athlete, so it is the same on
+ * every device; localStorage keeps a copy for the first paint and offline. A
+ * home set earlier on this device (before the server kept it) is moved to the
+ * server once.
+ */
+export function useHome(enabled = true): { home: LatLng | null; setHome: (p: LatLng) => void; clearHome: () => void } {
+    const queryClient = useQueryClient();
+    const { data, isSuccess } = useSettings(enabled);
+    const [local, setLocal] = useState<LatLng | null>(() => {
         try {
             const raw = localStorage.getItem(HOME_KEY);
             return raw ? (JSON.parse(raw) as LatLng) : null;
@@ -87,16 +100,44 @@ export function useHome(): { home: LatLng | null; setHome: (p: LatLng) => void; 
         }
     });
 
-    const setHome = (p: LatLng) => {
-        localStorage.setItem(HOME_KEY, JSON.stringify(p));
-        setHomeState(p);
-    };
-    const clearHome = () => {
-        localStorage.removeItem(HOME_KEY);
-        setHomeState(null);
-    };
+    const save = useCallback(
+        (p: LatLng | null) => {
+            try {
+                if (p) localStorage.setItem(HOME_KEY, JSON.stringify(p));
+                else localStorage.removeItem(HOME_KEY);
+            } catch {
+                // storage blocked: the server copy still holds
+            }
+            setLocal(p);
+            queryClient.setQueryData<AthleteSettings>(['settings'], (s) => (s ? { ...s, home: p } : s));
+            putHome(p)
+                .then((s) => queryClient.setQueryData(['settings'], s))
+                .catch(() => {
+                    // offline or server error: kept locally, retried on the next change
+                });
+        },
+        [queryClient]
+    );
 
-    return { home, setHome, clearHome };
+    // Once: move a home that only this device knows to the server; otherwise
+    // follow the server (set on another device).
+    const migrated = useRef(false);
+    useEffect(() => {
+        if (!isSuccess || !data || migrated.current) return;
+        migrated.current = true;
+        if (!data.home && local) save(local);
+        else if (data.home && (data.home.lat !== local?.lat || data.home.lng !== local?.lng)) {
+            try {
+                localStorage.setItem(HOME_KEY, JSON.stringify(data.home));
+            } catch {
+                /* ignore */
+            }
+            setLocal(data.home);
+        }
+    }, [isSuccess, data, local, save]);
+
+    const home = isSuccess && data ? data.home ?? (migrated.current ? null : local) : local;
+    return { home, setHome: (p) => save(p), clearHome: () => save(null) };
 }
 
 /**
