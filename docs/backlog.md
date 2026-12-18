@@ -224,6 +224,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
   - ✅ *Fix (pop-ups):* de activiteitnaam ging ongefilterd de popup-HTML in (escaping toegevoegd), de iconen kwamen van een Font Awesome-CDN (de enige externe CSS, offline weg) en de labels waren half Engels. Nu Nederlandse labels zonder icon-font, tijden boven 24 uur kloppen (meerdaagse tochten), en een link "Bekijk op Strava". *(fix/activity-popup)*
 - ✅ F2.1.4 — Kleurcodering per type activiteit
 - ✅ F2.1.5 — Wijzigingen en verwijderingen op Strava komen door: naast de incrementele sync (alleen nieuwer dan de nieuwste activiteit) draait dagelijks, of op verzoek via `/activities?full=1`, een volledige hersync die de cache vervangt. De stats-cache wordt nu ook geleegd bij nieuwe data, en bij een Strava-storing of rate-limit serveert de app de laatste cache. *(fix/activity-data)*
+- 🟡 F2.1.6 — **Leesbare kaart**: de ondergrond was onder de overlays nauwelijks te zien (heatmap standaard aan met 50% dekking in schermvullende blokken, elke rit dubbel getekend door laag "Routes (per type)" plus de categorielagen, lijnen volledig dekkend). Nu: heatmap standaard uit en, als hij aan staat, fijnere cellen (kaartzoom + 2) met 30% dekking op canvas, alleen binnen beeld; "Routes (per type)" standaard uit (de categorielagen tonen samen al elke rit); routelijnen 60% dekkend; max-square-doeltegels 30%. *(fix/kaart-leesbaarheid)*
 
 ### 🧩 EPIC 3 — Meerdaagse routes
 **US-3.1 — Groepering van meerdaagse etappes**

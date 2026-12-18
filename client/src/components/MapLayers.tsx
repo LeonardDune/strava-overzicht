@@ -3,6 +3,7 @@ import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import polyline from '@mapbox/polyline';
 import TileUtils from '../lib/tiles';
+import { heatmapTileZoom, getHeatmapColor } from '../lib/heatmap';
 import { colorForType, getJourneyColor, createPopupContent } from '../lib/activity';
 import type { LayerKey, LayerVisibility } from '../lib/layers';
 import type { Activity } from '../types';
@@ -16,14 +17,10 @@ interface Props {
 
 type Groups = Record<LayerKey, L.LayerGroup>;
 
-function getHeatmapColor(count: number, maxCount: number): string {
-    const ratio = Math.min(count / maxCount, 1);
-    if (ratio > 0.8) return '#ff0000';
-    if (ratio > 0.6) return '#ff4500';
-    if (ratio > 0.4) return '#ff7f50';
-    if (ratio > 0.2) return '#ffa500';
-    return '#ffff00';
-}
+// Readability: routes and heatmap cells stay translucent so the base map
+// (street names, places) remains legible underneath.
+const ROUTE_OPACITY = 0.6;
+const HEATMAP_FILL_OPACITY = 0.3;
 
 function calculateHeatmapData(activities: Activity[], zoom: number): Record<string, number> {
     const tileCounts: Record<string, number> = {};
@@ -55,12 +52,18 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
     // Tracks the last activity set we fitted the camera to, so an opacity-only
     // re-render (focus mode) does not recentre the map.
     const prevActivitiesRef = useRef<Activity[] | null>(null);
+    // Tile counts per tile zoom for the current activity set (decoding every
+    // polyline on each pan would be too slow).
+    const heatCacheRef = useRef<{ activities: Activity[]; byZoom: Map<number, Record<string, number>> } | null>(null);
+    const heatRendererRef = useRef<L.Renderer | null>(null);
 
     // One-time setup of layer groups, panes, tooltip and heatmap redraw-on-zoom.
     useEffect(() => {
         map.createPane('heatmapPane');
         const pane = map.getPane('heatmapPane');
         if (pane) pane.style.zIndex = '390';
+        // Canvas instead of one SVG element per cell: thousands of cells stay smooth.
+        heatRendererRef.current = L.canvas({ pane: 'heatmapPane' });
 
         const groups: Groups = {
             route: L.layerGroup(),
@@ -79,10 +82,10 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
         tooltipRef.current = tooltip;
 
         const redraw = () => renderHeatmap();
-        map.on('zoomend', redraw);
+        map.on('moveend', redraw);
 
         return () => {
-            map.off('zoomend', redraw);
+            map.off('moveend', redraw);
             Object.values(groups).forEach((g) => {
                 g.clearLayers();
                 if (map.hasLayer(g)) map.removeLayer(g);
@@ -99,15 +102,32 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
         const tooltip = tooltipRef.current;
         if (!groups || !tooltip) return;
         groups.heatmap.clearLayers();
-        const zoom = map.getZoom();
-        const tileCounts = calculateHeatmapData(activitiesRef.current, zoom);
+        // Nothing to draw while the layer is hidden; it redraws on the next move.
+        if (!map.hasLayer(groups.heatmap)) return;
+        const zoom = heatmapTileZoom(map.getZoom());
+        const current = activitiesRef.current;
+        if (!heatCacheRef.current || heatCacheRef.current.activities !== current) {
+            heatCacheRef.current = { activities: current, byZoom: new Map() };
+        }
+        let tileCounts = heatCacheRef.current.byZoom.get(zoom);
+        if (!tileCounts) {
+            tileCounts = calculateHeatmapData(current, zoom);
+            heatCacheRef.current.byZoom.set(zoom, tileCounts);
+        }
         const counts = Object.values(tileCounts);
         if (counts.length === 0) return;
-        const maxCount = Math.max(...counts);
+        let maxCount = 0;
+        for (const c of counts) if (c > maxCount) maxCount = c;
         if (maxCount === 0) return;
+
+        // Only the cells in (and just around) the viewport.
+        const view = map.getBounds().pad(0.25);
+        const nwView = TileUtils.lngLatToTile(view.getNorth(), view.getWest(), zoom);
+        const seView = TileUtils.lngLatToTile(view.getSouth(), view.getEast(), zoom);
 
         for (const tileKey in tileCounts) {
             const [x, y] = tileKey.split(',').map(Number);
+            if (x < nwView.x || x > seView.x || y < nwView.y || y > seView.y) continue;
             const count = tileCounts[tileKey];
             const nw = TileUtils.tileToLatLng(x, y, zoom);
             const se = TileUtils.tileToLatLng(x + 1, y + 1, zoom);
@@ -117,7 +137,14 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
                     [nw.lat, nw.lng],
                     [se.lat, se.lng],
                 ],
-                { color, weight: 0, fillOpacity: 0.5, fillColor: color, pane: 'heatmapPane' }
+                {
+                    color,
+                    weight: 0,
+                    fillOpacity: HEATMAP_FILL_OPACITY,
+                    fillColor: color,
+                    pane: 'heatmapPane',
+                    renderer: heatRendererRef.current ?? undefined,
+                }
             );
             groups.heatmap.addLayer(rect);
 
@@ -149,7 +176,7 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
         groups.multiDay.clearLayers();
 
         const boundsPoints: [number, number][] = [];
-        const op = focusMode ? 0.18 : 1; // dim routes while planning
+        const op = focusMode ? 0.18 : ROUTE_OPACITY; // dim routes while planning
 
         for (const activity of activities) {
             if (!activity.polyline) continue;
@@ -214,6 +241,8 @@ export default function MapLayers({ activities, visibility, focusMode = false, a
                 map.removeLayer(group);
             }
         });
+        renderHeatmap();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [visibility, focusMode, map]);
 
     return null;
