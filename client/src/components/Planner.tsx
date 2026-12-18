@@ -1,6 +1,6 @@
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
-    Route, Grid3x3, RotateCcw, Compass, Sparkles,
+    Route, Grid3x3, RotateCcw, Compass, Sparkles, Save, Check,
 } from 'lucide-react';
 import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse, GeocodeResult, ElevationPoint, ElevationResponse } from '../types';
 import PlaceSearch from './PlaceSearch';
@@ -29,6 +29,10 @@ interface Props {
     error: string | null;
     onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     onDownloadGpx: () => void;
+    /** Save the planned route with one tap (F19.2). */
+    onSaveRoute: () => void;
+    savingRoute: boolean;
+    routeSaved: boolean;
     openedRoute: { id: string; name: string; distanceKm: number; newTileCount: number } | null;
     maxSquare: MaxSquareResponse | null;
     onGrowSquare: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
@@ -91,6 +95,9 @@ export default function Planner({
     error,
     onPlan,
     onDownloadGpx,
+    onSaveRoute,
+    savingRoute,
+    routeSaved,
     openedRoute,
     maxSquare,
     onGrowSquare,
@@ -341,12 +348,16 @@ export default function Planner({
                             </p>
                         )}
                         <div className="route-actions">
+                            <button className="primary-btn" onClick={onSaveRoute} disabled={savingRoute || routeSaved}>
+                                {savingRoute ? <Loader2 size={15} className="spin" /> : routeSaved ? <Check size={15} /> : <Save size={15} />}
+                                {routeSaved ? ' Bewaard' : ' Bewaar'}
+                            </button>
                             <button className="secondary-btn" onClick={onDownloadGpx}>
                                 <Download size={15} /> GPX
                             </button>
                         </div>
                         <p className="planner-hint">
-                            Opslaan kan in het tabblad <b>Bewaard</b>. Naar Komoot/Strava/Garmin: tik <b>GPX</b>, open
+                            Naar Komoot/Strava/Garmin: tik <b>GPX</b>, open
                             daarna het bestand en kies “Kopieer naar …” (die apps hebben geen directe koppeling).
                         </p>
                         {result.warnings.map((w, i) => (

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SlidersHorizontal, BarChart3, Compass, LocateFixed, Bookmark } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
@@ -17,6 +17,8 @@ import { orderTour, weaveTiles } from './lib/tour';
 import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import { optionsFromSavedRoute } from './lib/plannerOptions';
+import { autoRouteName } from './lib/routeName';
+import Toast, { useToast } from './components/Toast';
 import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView from './components/MapView';
@@ -117,6 +119,31 @@ export default function App() {
         onSuccess: invalidateSaved,
     });
     const deleteMutation = useMutation({ mutationFn: deleteSavedRoute, onSuccess: invalidateSaved });
+    const { toast, show: showToast, dismiss: dismissToast } = useToast();
+    // The plan result that was last saved, so the same plan is not saved twice.
+    const [savedPlan, setSavedPlan] = useState<unknown>(null);
+    // Route whose name is being edited inline in the Bewaard list.
+    const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
+    // Deletes wait a few seconds so they can be undone (F19.1); hidden from the list meanwhile.
+    const [pendingDeletes, setPendingDeletes] = useState<Set<string>>(() => new Set());
+    const deleteTimers = useRef(new Map<string, number>());
+    const visibleSavedRoutes = useMemo(
+        () => (savedRoutesQ.data ?? []).filter((r) => !pendingDeletes.has(r.id)),
+        [savedRoutesQ.data, pendingDeletes]
+    );
+    // Leaving the page commits any delete still waiting for its undo window.
+    useEffect(() => {
+        const timers = deleteTimers.current;
+        const flush = () => {
+            for (const [id, t] of timers) {
+                window.clearTimeout(t);
+                deleteSavedRoute(id).catch(() => {});
+            }
+            timers.clear();
+        };
+        window.addEventListener('pagehide', flush);
+        return () => window.removeEventListener('pagehide', flush);
+    }, []);
 
     // --- max square (grow your biggest solid block of squadrats) ---
     const maxSquareQ = useMaxSquare(authed && plannerActive);
@@ -138,7 +165,7 @@ export default function App() {
         } else {
             const start: LatLng | null = placed[0] ?? home ?? gps;
             if (!start) {
-                window.alert('Stel eerst een startpunt in: zet "Thuis", gebruik je GPS-locatie, of tik een punt op de kaart.');
+                showToast({ message: 'Stel eerst een startpunt in: zet "Thuis", gebruik je GPS-locatie, of tik een punt op de kaart.', duration: 7000 });
                 return;
             }
             pts = [start, ...orderTour(start, tiles, 46)];
@@ -277,12 +304,12 @@ export default function App() {
     function handleSaveRoute() {
         const route = planMutation.data?.route;
         const stats = planMutation.data?.stats;
-        if (!route || !stats || !lastParams || points.length < 2) return;
-        const suggested = `${stats.distanceKm} km · ${lastParams.mode}`;
-        const name = window.prompt('Naam voor deze route:', suggested);
-        if (!name || !name.trim()) return;
+        const plan = planMutation.data;
+        if (!route || !stats || !lastParams || points.length < 2 || savedPlan === plan) return;
+        // One tap (F19.2): an automatic name, renamed in the list if wanted.
+        const name = autoRouteName({ mode: lastParams.mode, distanceKm: stats.distanceKm, roundTrip: lastParams.roundTrip });
         saveMutation.mutate({
-            name: name.trim(),
+            name,
             mode: lastParams.mode,
             distanceKm: stats.distanceKm,
             roundTrip: lastParams.roundTrip,
@@ -293,6 +320,21 @@ export default function App() {
             newTileCount: stats.newTileCount,
             waypoints: points.map(({ lat, lng }) => ({ lat, lng })),
             geometry: route.geometry,
+        }, {
+            onSuccess: (saved) => {
+                setSavedPlan(plan);
+                showToast({
+                    message: `Bewaard als '${saved.name}'`,
+                    action: {
+                        label: 'Hernoem',
+                        onClick: () => {
+                            setActiveTab('saved');
+                            setEditingRouteId(saved.id);
+                        },
+                    },
+                });
+            },
+            onError: () => showToast({ message: 'Bewaren is mislukt. Probeer het opnieuw.' }),
         });
     }
 
@@ -317,17 +359,45 @@ export default function App() {
         openSheet();
     }
 
-    function handleRenameRoute(r: SavedRoute) {
-        const name = window.prompt('Nieuwe naam:', r.name);
-        if (name && name.trim() && name.trim() !== r.name) {
-            renameMutation.mutate({ id: r.id, name: name.trim() });
-        }
+    function handleRenameRoute(r: SavedRoute, name: string) {
+        setEditingRouteId(null);
+        renameMutation.mutate(
+            { id: r.id, name },
+            { onError: () => showToast({ message: 'Hernoemen is mislukt.' }) }
+        );
+    }
+
+    function forgetPendingDelete(id: string) {
+        deleteTimers.current.delete(id);
+        setPendingDeletes((s) => {
+            const next = new Set(s);
+            next.delete(id);
+            return next;
+        });
     }
 
     function handleDeleteRoute(r: SavedRoute) {
-        if (!window.confirm(`Route '${r.name}' verwijderen?`)) return;
-        deleteMutation.mutate(r.id);
         if (openedRoute?.id === r.id) setOpenedRoute(null);
+        setPendingDeletes((s) => new Set(s).add(r.id));
+        const timer = window.setTimeout(() => {
+            deleteTimers.current.delete(r.id);
+            deleteMutation.mutate(r.id, {
+                onSettled: () => forgetPendingDelete(r.id),
+                onError: () => showToast({ message: `Verwijderen van '${r.name}' is mislukt.` }),
+            });
+        }, 6000);
+        deleteTimers.current.set(r.id, timer);
+        showToast({
+            message: `'${r.name}' verwijderd`,
+            duration: 6000,
+            action: {
+                label: 'Ongedaan maken',
+                onClick: () => {
+                    window.clearTimeout(timer);
+                    forgetPendingDelete(r.id);
+                },
+            },
+        });
     }
 
     async function handleLogout() {
@@ -451,16 +521,20 @@ export default function App() {
                 )}
                 {activeTab === 'saved' && (
                     <SavedRoutes
-                        savedRoutes={savedRoutesQ.data ?? []}
+                        savedRoutes={visibleSavedRoutes}
                         openedRouteId={openedRoute?.id ?? null}
                         onOpenRoute={handleOpenRoute}
-                        onRenameRoute={handleRenameRoute}
+                        editingId={editingRouteId}
+                        onStartRename={(r) => setEditingRouteId(r.id)}
+                        onRename={handleRenameRoute}
+                        onCancelRename={() => setEditingRouteId(null)}
                         onDeleteRoute={handleDeleteRoute}
                         currentRoute={
                             planMutation.data?.route
                                 ? {
                                       distanceKm: planMutation.data.stats.distanceKm,
                                       newTileCount: planMutation.data.stats.newTileCount,
+                                      saved: savedPlan === planMutation.data,
                                   }
                                 : null
                         }
@@ -495,6 +569,9 @@ export default function App() {
                         error={planMutation.error ? (planMutation.error as Error).message : null}
                         onPlan={handlePlan}
                         onDownloadGpx={handleDownloadGpx}
+                        onSaveRoute={handleSaveRoute}
+                        savingRoute={saveMutation.isPending}
+                        routeSaved={!!planMutation.data && savedPlan === planMutation.data}
                         openedRoute={openedRoute}
                         maxSquare={maxSquareQ.data ?? null}
                         onGrowSquare={handleGrowSquare}
@@ -509,6 +586,7 @@ export default function App() {
                     />
                 )}
             </Panel>
+            <Toast toast={toast} onDismiss={dismissToast} />
         </div>
     );
 }
