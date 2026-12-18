@@ -399,8 +399,8 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 
 ### 🧭 EPIC 20 — Indeling & navigatie  `NIEUW`
 **Doel:** terugkijken en plannen scheiden.
-- ❌ F20.1 — Twee modi: **Verkennen** (filters, lagen, scorebord) en **Plannen** (planner, bewaarde routes) in plaats van vier tabs.
-- ❌ F20.2 — Modus, filters en geopende route in de URL: deeplinks werken, de terugknop in de PWA sluit het paneel.
+- ✅ F20.1 — Twee modi: **Verkennen** (Kaart: filters en lagen · Scorebord) en **Plannen** (Route · Bewaard) in plaats van vier tabs; elke modus onthoudt de laatst gebruikte weergave; in de dichtgeklapte sheet staan alleen de twee modi. *(feat/indeling-twee-modi, PR 83)*
+- ✅ F20.2 — Weergave, filters (type, jaar) en geopende route in de URL (`?modus=plannen&weergave=bewaard&type=Ride&jaar=2025&route=<id>`): een link opent de app op dezelfde plek, een routelink opent die route. Op de telefoon sluit de terugknop het paneel in plaats van de app te verlaten. *(feat/indeling-twee-modi, PR 83)*
 
 ### 🏆 EPIC 21 — Exploratie-scorebord & stats  `NIEUW`  → roadmap-stap 4, US-6.4
 **Doel:** een dashboard dat bij de niche past in plaats van alleen afstand.
