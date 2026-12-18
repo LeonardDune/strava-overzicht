@@ -76,6 +76,13 @@ historie + Valhalla-costing + lus-planner tegelijk vereist — die hebben we al 
    ontdekking↔herhaling, max-square-historie.
 5. **Later:** regio-schoonvegen, grensverkenner, meerdaagse ontdekkingstocht, narratief/push.
 
+**UI- en functionaliteitsvoorstel (18-12-2026)** → EPIC 19–25. De fixes uit dat voorstel
+(0.1–0.6), zoekbalk/hoogteprofiel, SQLite en nauwkeurige tegels zijn af. Volgorde voor de rest:
+1. EPIC 19 dialogen + opslaan met één tik, en EPIC 21 scorebord (= roadmap-stap 4).
+2. EPIC 20 indeling (Verkennen/Plannen) en EPIC 22 filters/lijst.
+3. EPIC 24 webhooks en presets.
+4. EPIC 23 kaartlaag (MapLibre, eerst een spike) en EPIC 25 merk/techniek.
+
 **Bewust NIET (anti-samenraapsel):** EPIC 7 (segmenten — Strava-terrein) en EPIC 8
 (fitness/trainingsbelasting — intervals.icu/TrainingPeaks-terrein). Die verwateren de niche.
 
@@ -379,6 +386,48 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ **Fix (paneel op touch-tablets)** — de desktop-zijbalk verscheen op iPad (≥768px) en zat rechtsboven; nu is die layout beperkt tot muis-desktops (`(pointer: fine)`), zodat iPad — net als iPhone — de **bottom-sheet** krijgt (van onderen, dicht tot je 'm optrekt). De zijbalk zelf blijft inklapbaar op desktop (greep als toggle). *(fix/ipad-panel-collapse → fix/ipad-bottom-sheet)*
 - ✅ **Fix (planner-keuzes bleven niet staan)** — sport, sfeer, doelen en streefafstand stonden in de state van de Planner-component, die bij elke tabwissel verdwijnt; terug in de Planner stond alles weer op de standaard. Ze leven nu in App (`usePlannerOptions`) en worden per apparaat onthouden in localStorage. Het Max square-doel blijft staan bij een tabwissel, maar wordt niet bewaard, en telt alleen zolang er tegels te pakken zijn (een verouderde "aan" liet de planknop anders vastlopen). *(fix/planner-state)*
 - ✅ **Fix (zoomknoppen achter locate-knop)** — de locate-knop stond op een vaste `top: 150px` zonder safe-area-inset, terwijl de Leaflet-zoomcontrol wél de inset volgt; in de geïnstalleerde PWA schoof de zoom daardoor over de "−" heen. Locate-knop volgt nu dezelfde inset (`calc(inset + 150px)`), zodat 'ie consistent ónder de zoom blijft. *(fix/ipad-bottom-sheet)*
+
+### 💬 EPIC 19 — Dialogen & opslaan  `NIEUW`
+**Doel:** geen browser-pop-ups meer, en een geplande route bewaren zonder van tab te wisselen.
+- ❌ F19.1 — `window.prompt`/`confirm`/`alert` vervangen: hernoemen direct in de lijst, verwijderen met een melding "Ongedaan maken", foutmeldingen in de app zelf.
+- ❌ F19.2 — **Opslaan met één tik** vanuit het planresultaat, met een automatische naam (achteraf te wijzigen).
+- ❌ F19.3 — Streefafstand: snelkeuzes (25/50/75/100 km) en een getalveld naast de slider.
+- ❌ F19.4 — Voortgang tonen en annuleren tijdens het plannen (de planner doet tientallen routing-calls).
+- ❌ F19.5 — Punten tonen als adres in plaats van coördinaten; herordenen door te slepen.
+
+### 🧭 EPIC 20 — Indeling & navigatie  `NIEUW`
+**Doel:** terugkijken en plannen scheiden.
+- ❌ F20.1 — Twee modi: **Verkennen** (filters, lagen, scorebord) en **Plannen** (planner, bewaarde routes) in plaats van vier tabs.
+- ❌ F20.2 — Modus, filters en geopende route in de URL: deeplinks werken, de terugknop in de PWA sluit het paneel.
+
+### 🏆 EPIC 21 — Exploratie-scorebord & stats  `NIEUW`  → roadmap-stap 4, US-6.4
+**Doel:** een dashboard dat bij de niche past in plaats van alleen afstand.
+- ❌ F21.1 — KPI-tegels: totaal squadrats, nieuw deze maand, max square, % van de regio.
+- ❌ F21.2 — Ontdekking tegenover herhaling; kalender-heatmap.
+- ❌ F21.3 — `first_visited` per tegel (uit SQLite), voor "nieuw deze maand" en de max-square-historie.
+- ❌ F21.4 — Bestaande stats: Nederlandse labels, kleuren die het donkere thema volgen.
+
+### 🔎 EPIC 22 — Filters & activiteitenlijst  `NIEUW`  → EPIC 5
+- ❌ F22.1 — Tijdlijn met histogram en sleepbaar bereik in plaats van jaarchips (met afspeelanimatie, US-6.9).
+- ❌ F22.2 — Tekstzoeken (= F5.1.3).
+- ❌ F22.3 — Gevirtualiseerde activiteitenlijst gekoppeld aan de kaart; route licht op bij hover.
+
+### 🗺 EPIC 23 — Kaartlaag & design system  `NIEUW`
+- ❌ F23.1 — **MapLibre GL** met vectortegels (bv. Protomaps PMTiles op Coolify), reliëf en WebGL; eerst een spike. Lichter alternatief: Leaflet `preferCanvas` + heatmap in een Web Worker (P4.6).
+- ❌ F23.2 — `styles.css` per component opdelen op de bestaande tokens; toegankelijke bouwstenen (React Aria/Radix, vaul voor de sheet); `prefers-reduced-motion`.
+- ❌ F23.3 — Voortgangsbalk bij de eerste sync van 1000+ activiteiten; loginscherm dat laat zien wat de app doet.
+
+### 🔔 EPIC 24 — Na de rit & gemak  `NIEUW`
+- ❌ F24.1 — **Strava-webhooks** + een kaart na de rit ("+7 squadrats, max square 18→19"), te combineren met push (P5.5).
+- ❌ F24.2 — Planner-presets, bv. "Zaterdagrondje: racefiets, vlot, 80 km, rondrit vanaf thuis".
+- ❌ F24.3 — Thuislocatie per atleet op de server (nu localStorage per apparaat).
+- ❌ F24.4 — Regio schoonvegen en grensverkenner (F16.4/16.5) met lasso-selectie.
+
+### 🧰 EPIC 25 — Merk & techniek  `NIEUW`
+- ❌ F25.1 — Naam en kleur los van Strava (de merkrichtlijnen staan "Strava" in een appnaam niet toe) en een "Connect with Strava"-knop; nodig voor publieke hosting.
+- ❌ F25.2 — Upgrades: React 19, react-leaflet 5, Vite 6/7, Vitest 3, Express 5; axios → `fetch`.
+- ❌ F25.3 — Server naar TypeScript met gedeelde types en zod-validatie; `App.tsx` en `server/routes/planner.js` opsplitsen.
+- ❌ F25.4 — ESLint + Prettier in CI; Playwright-smoketests op een gemockte API.
 
 ---
 
