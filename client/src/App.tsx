@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { SlidersHorizontal, BarChart3, Compass, LocateFixed, Bookmark, Map as MapIcon, Grid3x3 } from 'lucide-react';
+import { Map as MapIcon, Compass, LocateFixed, Grid3x3 } from 'lucide-react';
 import type { Map as LeafletMap } from 'leaflet';
 import { useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
 import {
@@ -18,6 +18,7 @@ import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import { optionsFromSavedRoute } from './lib/plannerOptions';
 import { autoRouteName } from './lib/routeName';
+import { MODE_VIEWS, VIEW_LABELS, modeOf, parseUrlState, buildUrlSearch, type Mode, type View } from './lib/navigation';
 import Toast, { useToast } from './components/Toast';
 import type { LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
@@ -31,12 +32,14 @@ import Planner from './components/Planner';
 import SavedRoutes from './components/SavedRoutes';
 import FirstSync from './components/FirstSync';
 
-const TABS: PanelTab[] = [
-    { key: 'filters', label: 'Filters', icon: SlidersHorizontal },
-    { key: 'stats', label: 'Stats', icon: BarChart3 },
-    { key: 'planner', label: 'Planner', icon: Compass },
-    { key: 'saved', label: 'Bewaard', icon: Bookmark },
+// EPIC 20: two modes instead of four tabs; each mode has two views (sub-tabs).
+const MODE_TABS: PanelTab[] = [
+    { key: 'verkennen', label: 'Verkennen', icon: MapIcon },
+    { key: 'plannen', label: 'Plannen', icon: Compass },
 ];
+
+// Read once at start-up: the view, filters and route a link points at (F20.2).
+const initialUrlState = parseUrlState(typeof window !== 'undefined' ? window.location.search : '');
 
 // True on mouse/pointer desktops, where the panel is a collapsible side panel
 // rather than the three-stand bottom sheet. The 'half' stand is meaningless
@@ -57,10 +60,19 @@ export default function App() {
     const { data: detailProgress } = useDetailProgress(authed && dataUpdatedAt > 0);
     const online = useOnlineStatus();
 
-    const [activeType, setActiveType] = useState('All');
-    const [activeYear, setActiveYear] = useState('All');
+    const [activeType, setActiveType] = useState(initialUrlState.type);
+    const [activeYear, setActiveYear] = useState(initialUrlState.year);
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
-    const [activeTab, setActiveTab] = useState('filters');
+    const [activeTab, setActiveTab] = useState<View>(initialUrlState.view);
+    const activeMode = modeOf(activeTab);
+    // The view each mode last showed, so switching back returns to it.
+    const lastViewByMode = useRef<Record<Mode, View>>({
+        verkennen: modeOf(initialUrlState.view) === 'verkennen' ? initialUrlState.view : 'filters',
+        plannen: modeOf(initialUrlState.view) === 'plannen' ? initialUrlState.view : 'planner',
+    });
+    useEffect(() => {
+        lastViewByMode.current[modeOf(activeTab)] = activeTab;
+    }, [activeTab]);
     // The bottom-sheet (phones AND touch tablets/iPad) is a three-stand sheet
     // (peek / half / full) so the map stays visible while you work; it starts at
     // 'peek' — you pull it up. Only the pointer/mouse desktop side panel starts
@@ -223,15 +235,22 @@ export default function App() {
         setSnap((s) => (s === 'peek' ? (isDesktopPanel() ? 'full' : 'half') : s));
     }
 
-    function selectTab(key: string) {
-        // Tapping the active tab toggles the sheet (a reliable collapse control
-        // on mobile); tapping a different tab switches to it and opens the sheet.
-        if (key === activeTab) {
+    function selectMode(key: string) {
+        // Tapping the active mode toggles the sheet (a reliable collapse control
+        // on mobile); tapping the other mode switches to it, at the view it last
+        // showed, and opens the sheet.
+        const mode = key as Mode;
+        if (mode === activeMode) {
             setSnap((s) => (s === 'peek' ? (isDesktopPanel() ? 'full' : 'half') : 'peek'));
         } else {
-            setActiveTab(key);
+            setActiveTab(lastViewByMode.current[mode]);
             openSheet();
         }
+    }
+
+    function selectView(key: string) {
+        setActiveTab(key as View);
+        openSheet();
     }
 
     // Handle gestures: a tap cycles the stands (peek→half→full→peek) on touch, or
@@ -408,6 +427,63 @@ export default function App() {
         queryClient.removeQueries({ queryKey: ['stats'] });
     }
 
+    // --- URL state (F20.2): view, filters and opened route are in the address,
+    // so a link opens the app in the same place. replaceState: switching views
+    // does not fill the history.
+    const openedRouteId = openedRoute?.id ?? null;
+    const writeUrl = useCallback(() => {
+        const search = buildUrlSearch(
+            { view: activeTab, type: activeType, year: activeYear, routeId: openedRouteId },
+            window.location.search
+        );
+        const url = `${window.location.pathname}${search}${window.location.hash}`;
+        if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+            window.history.replaceState(window.history.state, '', url);
+        }
+    }, [activeTab, activeType, activeYear, openedRouteId]);
+    useEffect(() => {
+        writeUrl();
+    }, [writeUrl]);
+
+    // Open the saved route a link points at, once the list is in.
+    const pendingRouteLink = useRef(initialUrlState.routeId);
+    useEffect(() => {
+        const id = pendingRouteLink.current;
+        if (!id || !savedRoutesQ.data) return;
+        pendingRouteLink.current = null;
+        const r = savedRoutesQ.data.find((x) => x.id === id);
+        if (r) handleOpenRoute(r);
+        else showToast({ message: 'Deze bewaarde route bestaat niet meer.' });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [savedRoutesQ.data]);
+
+    // The back button closes the bottom sheet (F20.2): opening it on a phone
+    // adds a history entry, and going back collapses it instead of leaving the app.
+    const sheetEntry = useRef(false);
+    useEffect(() => {
+        if (isDesktopPanel()) return;
+        if (snap !== 'peek' && !sheetEntry.current) {
+            sheetEntry.current = true;
+            window.history.pushState({ sheet: true }, '', window.location.href);
+        } else if (snap === 'peek' && sheetEntry.current) {
+            // Closed by hand: drop the entry so the next back leaves as expected.
+            sheetEntry.current = false;
+            window.history.back();
+        }
+    }, [snap]);
+    useEffect(() => {
+        function onPop() {
+            if (sheetEntry.current) {
+                sheetEntry.current = false;
+                setSnap('peek');
+            }
+            // Going back restores the older URL; put the current state back.
+            writeUrl();
+        }
+        window.addEventListener('popstate', onPop);
+        return () => window.removeEventListener('popstate', onPop);
+    }, [writeUrl]);
+
     if (authLoading) {
         return (
             <div className="splash">
@@ -502,9 +578,12 @@ export default function App() {
             {isError && <div className="toast glass error">Kon activiteiten niet laden.</div>}
 
             <Panel
-                tabs={TABS}
-                activeTab={activeTab}
-                onTabChange={selectTab}
+                tabs={MODE_TABS}
+                activeTab={activeMode}
+                onTabChange={selectMode}
+                subTabs={MODE_VIEWS[activeMode].map((v) => ({ key: v, label: VIEW_LABELS[v] }))}
+                activeSubTab={activeTab}
+                onSubTabChange={selectView}
                 snap={snap}
                 onHandleTap={handleSheetTap}
                 onSwipe={handleSheetSwipe}

@@ -13,6 +13,7 @@
     --chip-bg: rgba(255, 255, 255, 0.6);
     --chip-border: rgba(20, 30, 50, 0.12);
     --hover: rgba(20, 30, 50, 0.06);
+    --segment-active: #ffffff;
 
     --radius: 16px;
     --radius-sm: 10px;
@@ -33,6 +34,7 @@
     --chip-bg: rgba(255, 255, 255, 0.06);
     --chip-border: rgba(255, 255, 255, 0.12);
     --hover: rgba(255, 255, 255, 0.08);
+    --segment-active: rgba(255, 255, 255, 0.14);
 }
 
 * {
@@ -305,7 +307,7 @@ body {
     white-space: nowrap;
 }
 
-/* Very narrow phones: drop to icon-only so four tabs stay tappable. */
+/* Very narrow phones: drop to icon-only so the tabs stay tappable. */
 @media (max-width: 360px) {
     .panel-tab span {
         display: none;
@@ -320,6 +322,45 @@ body {
 .panel-tab.active {
     background: var(--accent);
     color: var(--accent-text);
+}
+
+/* EPIC 20: the two views within a mode, as a segmented control under the mode tabs. */
+.panel-subtabs {
+    display: flex;
+    gap: 2px;
+    margin: 10px 14px 4px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--chip-bg);
+    border: 1px solid var(--chip-border);
+}
+
+.panel-subtab {
+    flex: 1;
+    height: 30px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.panel-subtab:hover {
+    color: var(--text);
+}
+
+.panel-subtab.active {
+    background: var(--segment-active);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* Closed sheet: only the mode tabs show, the map keeps the room. */
+.panel[data-snap='peek'] .panel-subtabs {
+    display: none;
 }
 
 .panel-body {
