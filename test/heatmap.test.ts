@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPalette, densityPosition, heatLineWidth, HEATMAP_STOPS } from '../client/src/lib/heatmap';
+import { buildPalette, blurGrid, densityStyle, HEATMAP_STOPS } from '../client/src/lib/heatmap';
 
 describe('heatmap', () => {
     it('palette runs from the first to the last colour stop', () => {
@@ -9,17 +9,24 @@ describe('heatmap', () => {
         expect([p[765], p[766], p[767]]).toEqual(HEATMAP_STOPS[HEATMAP_STOPS.length - 1][1]);
     });
 
-    it('places pass counts on a log scale', () => {
-        expect(densityPosition(0, 50)).toBe(0);
-        expect(densityPosition(1, 50)).toBe(0);
-        expect(densityPosition(50, 50)).toBe(1);
-        expect(densityPosition(1, 1)).toBe(1);
-        // a handful of passes is already well up the scale
-        expect(densityPosition(5, 200)).toBeGreaterThan(0.25);
-        expect(densityPosition(10, 50)).toBeLessThan(densityPosition(20, 50));
+    it('blur spreads a point over its neighbourhood and keeps the total', () => {
+        const w = 21, h = 21;
+        const g = new Float32Array(w * h);
+        g[10 * w + 10] = 100;
+        const out = blurGrid(g, w, h, 2);
+        const total = out.reduce((a, b) => a + b, 0);
+        expect(total).toBeCloseTo(100, 3);
+        expect(out[10 * w + 10]).toBeLessThan(100);
+        expect(out[10 * w + 12]).toBeGreaterThan(0);
+        expect(out[0]).toBe(0);
+        expect(g[10 * w + 10]).toBe(100); // input untouched
     });
 
-    it('widens lines when zooming in', () => {
-        expect(heatLineWidth(10)).toBeLessThan(heatLineWidth(16));
+    it('keeps low densities fully transparent', () => {
+        expect(densityStyle(0.5, 100, 0.12, 0.8).alpha).toBe(0);
+        const hi = densityStyle(100, 100, 0.12, 0.8);
+        expect(hi.pos).toBe(1);
+        expect(hi.alpha).toBeCloseTo(0.8);
+        expect(densityStyle(30, 100, 0.12, 0.8).alpha).toBeGreaterThan(0);
     });
 });
