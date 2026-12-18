@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
-import type { Map as LeafletMap } from 'leaflet';
+import type { MapHandle } from '../lib/mapHandle';
 import MapLayers from './MapLayers';
 import PlannerLayer from './PlannerLayer';
 import SquadratsLayer from './SquadratsLayer';
@@ -26,7 +26,7 @@ export interface PlannerMapProps {
     showMaxSquare: boolean;
 }
 
-interface Props {
+export interface MapViewProps {
     activities: Activity[];
     theme: 'light' | 'dark';
     visibility: LayerVisibility;
@@ -35,7 +35,7 @@ interface Props {
     gps: LatLng | null;
     gpsResolved: boolean;
     home: LatLng | null;
-    onMapReady: (map: LeafletMap) => void;
+    onMapReady: (map: MapHandle) => void;
     /** F22.3: activity lit up from the list, and the one picked there. */
     highlightId?: number | null;
     selectedActivity?: { id: number; seq: number } | null;
@@ -66,7 +66,7 @@ function MapController({
     gps: LatLng | null;
     gpsResolved: boolean;
     home: LatLng | null;
-    onMapReady: (map: LeafletMap) => void;
+    onMapReady: (map: MapHandle) => void;
 }) {
     const map = useMap();
     const appliedRef = useRef(false);
@@ -101,7 +101,7 @@ export default function MapView({
     onMapReady,
     highlightId = null,
     selectedActivity = null,
-}: Props) {
+}: MapViewProps) {
     const tiles = TILES[theme];
     return (
         <div className="map-wrap">
