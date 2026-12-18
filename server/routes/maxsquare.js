@@ -5,6 +5,7 @@ const path = require('path');
 const { readActivitiesFromCache } = require('../services/strava');
 const { visitedTiles, tileCenter, tileToBounds } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 const { maxSquareInfo } = require('../utils/maxSquare');
+const { athleteKey, invalidateAthlete } = require('../utils/athleteCache');
 
 const router = express.Router();
 const cache = new NodeCache({ stdTTL: 3600 });
@@ -24,9 +25,10 @@ function blockBounds(x0, y0, x1, y1) {
  */
 router.get('/', async (req, res) => {
     try {
-        let payload = cache.get('maxsquare');
+        const cacheKey = athleteKey(req.athleteId, 'maxsquare');
+        let payload = cache.get(cacheKey);
         if (!payload) {
-            const activities = await readActivitiesFromCache();
+            const activities = await readActivitiesFromCache(req.athleteId);
             const visited = visitedTiles(activities, Z, polyline.decode);
             const info = maxSquareInfo(visited);
 
@@ -46,7 +48,7 @@ router.get('/', async (req, res) => {
                 window: info.window && { ...info.window, bounds: blockBounds(info.window.x0, info.window.y0, info.window.x1, info.window.y1) },
                 needed,
             };
-            cache.set('maxsquare', payload);
+            cache.set(cacheKey, payload);
         }
         res.json(payload);
     } catch (err) {
@@ -55,7 +57,7 @@ router.get('/', async (req, res) => {
     }
 });
 
-/** Clears the cached result. Call when the activity cache changes. */
-router.invalidateCache = () => cache.flushAll();
+/** Clears an athlete's cached result (all when omitted). Call when their activity cache changes. */
+router.invalidateCache = (athleteId) => invalidateAthlete(cache, athleteId);
 
 module.exports = router;

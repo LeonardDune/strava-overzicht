@@ -147,6 +147,7 @@ Doelplatform: **VPS met Coolify**; CI via GitHub Actions; deploy op push naar `m
 - 🚧 **P6.2** HTTPS-gereed: `trust proxy` + `secure` cookie in productie (code klaar). **Resteert (gebruiker):** domein + `REDIRECT_URI` en Strava callback-domein instellen.
 - 🚧 **P6.3** CI/CD: GitHub Actions (`.github/workflows/ci.yml`) draait typecheck+test+build op branches/PR's; Coolify deployt op push naar `main`. **Resteert (gebruiker):** Coolify auto-deploy activeren.
 - ✅ **P6.4** Persistente sessies: bestand-gebaseerde store (`sessions.json`) op het `/data`-volume met atomische flush — je blijft ingelogd na een redeploy. Caches liggen ook op het volume.
+- ✅ **P6.6** Activiteitendata per atleet: de activiteitencache, de afgeleide caches (tegels, max square, stats) en `frequent_points`/`chained_journeys` stonden in één gedeeld bestand resp. op vaste cache-sleutels, waardoor een tweede gebruiker de historie van de eerste zag of ermee vermengde. Nu staat alles onder `DATA_DIR/athletes/<athlete-id>/`, en `requireAuth` levert `req.athleteId`. Het oude gedeelde bestand wordt eenmalig per atleet gemigreerd (alleen activiteiten met het eigen `athlete.id`); gelijktijdige requests bij die migratie schrijven elk naar een eigen tempbestand, en ook een atleet zonder activiteiten krijgt een eigen (leeg) bestand. *(fix/activity-data, PR #59)*
 - ❌ **P6.5** Gedeelde store (SQLite/Redis/KV) voor meerdere instances / echt serverless (Express-routes → functions). Grotere refactor.
 
 ### FASE 5 — Installeerbaar & offline (PWA-laag)  `status: kern gereed`
@@ -221,6 +222,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 - ✅ F2.1.3 — Visualisatie op Leaflet-kaart (incl. pop-ups)
   - ✅ *Fix (pop-ups):* de activiteitnaam ging ongefilterd de popup-HTML in (escaping toegevoegd), de iconen kwamen van een Font Awesome-CDN (de enige externe CSS, offline weg) en de labels waren half Engels. Nu Nederlandse labels zonder icon-font, tijden boven 24 uur kloppen (meerdaagse tochten), en een link "Bekijk op Strava". *(fix/activity-popup)*
 - ✅ F2.1.4 — Kleurcodering per type activiteit
+- ✅ F2.1.5 — Wijzigingen en verwijderingen op Strava komen door: naast de incrementele sync (alleen nieuwer dan de nieuwste activiteit) draait dagelijks, of op verzoek via `/activities?full=1`, een volledige hersync die de cache vervangt. De stats-cache wordt nu ook geleegd bij nieuwe data, en bij een Strava-storing of rate-limit serveert de app de laatste cache. *(fix/activity-data)*
 
 ### 🧩 EPIC 3 — Meerdaagse routes
 **US-3.1 — Groepering van meerdaagse etappes**
@@ -240,6 +242,7 @@ Dit is de gedetailleerde voorraad. Fases in Deel A trekken hieruit. Bestaande ep
 - ✅ F4.1.4 — Interactieve hover: aantal bezoeken
 - ✅ F4.1.5 — Automatische tile-resolutie o.b.v. zoom
 - ✅ F4.1.6 — Tile-logica naar gedeelde module + server-side bezochte set (→ P1.1–P1.5)
+- ❌ F4.1.7 — **Nauwkeurige tegels**: tegels tellen nu uit `summary_polyline`, een vereenvoudigde lijn, waardoor squadrats en vooral squadratinhos (z17) te laag uitvallen. Gedetailleerde polyline/streams per activiteit ophalen en geleidelijk aanvullen binnen de Strava-read-limiet (100 per 15 min, 1000 per dag), met 429-afhandeling. Hoort bij de opslag-upgrade (SQLite, P6.5) en Strava-webhooks.
 
 ### 🔎 EPIC 5 — Filtering & interactie
 **US-5.1 — Filteren op type en tijd**

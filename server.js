@@ -10,13 +10,12 @@ const maxSquareRoutes = require('./server/routes/maxsquare');
 const plannerRoutes = require('./server/routes/planner');
 const savedRoutesRoutes = require('./server/routes/savedRoutes');
 const {
-    fetchAllStravaActivities,
-    readActivitiesFromCache,
-    writeActivitiesToCache,
+    athleteFile,
     exchangeCodeForToken,
     refreshAccessToken,
     fetchAthlete,
 } = require('./server/services/strava');
+const { syncActivities } = require('./server/services/activitySync');
 const { createSession, getSession, updateSession, deleteSession, isExpired } = require('./server/services/session');
 const { identifyFrequentPoints, markHomeBasedCircularActivities, markCommuteActivities, chainActivities, geoDistance, roundCoords } = require('./server/utils/activityProcessing');
 
@@ -31,10 +30,6 @@ if (isProd) app.set('trust proxy', 1);
 const STRAVA_CLIENT_ID = process.env.STRAVA_CLIENT_ID;
 // Overridable for hosting: set REDIRECT_URI=https://<domain>/redirect in prod.
 const REDIRECT_URI = process.env.REDIRECT_URI || `http://localhost:${port}/redirect`;
-// Writable data dir for the JSON caches (mount a persistent volume in prod).
-const DATA_DIR = process.env.DATA_DIR || __dirname;
-const FREQUENT_POINTS_CACHE_FILE = path.join(DATA_DIR, 'frequent_points.json');
-const CHAINED_JOURNEYS_CACHE_FILE = path.join(DATA_DIR, 'chained_journeys.json');
 const SID_COOKIE = 'sid';
 
 app.use(cookieParser());
@@ -50,7 +45,9 @@ app.use(express.static(CLIENT_DIST));
 /**
  * Auth middleware. Reads the session from the httpOnly cookie, transparently
  * refreshes the Strava access token when it is (nearly) expired, and exposes a
- * valid token as req.accessToken. Responds 401 when there is no usable session.
+ * valid token as req.accessToken and the Strava athlete id as req.athleteId
+ * (all per-user data is scoped on it). Responds 401 when there is no usable
+ * session.
  */
 async function requireAuth(req, res, next) {
     const sid = req.cookies[SID_COOKIE];
@@ -67,11 +64,24 @@ async function requireAuth(req, res, next) {
             req.accessToken = session.access_token;
         }
         req.sessionId = sid;
-        next();
     } catch (err) {
         console.error('Token refresh failed:', err.response ? err.response.data : err.message);
         return res.status(401).json({ error: 'Session expired, please log in again.' });
     }
+    try {
+        // New logins carry the athlete id from the token exchange; older
+        // sessions are backfilled once via the profile (no re-login needed).
+        let athleteId = session.athlete_id;
+        if (!athleteId) {
+            athleteId = (await fetchAthlete(req.accessToken)).id;
+            updateSession(sid, { athlete_id: athleteId });
+        }
+        req.athleteId = athleteId;
+    } catch (err) {
+        console.error('Could not resolve athlete id:', err.response ? err.response.data : err.message);
+        return res.status(502).json({ error: 'Kon je Strava-profiel niet ophalen.' });
+    }
+    next();
 }
 
 // Protected API routes.
@@ -137,51 +147,47 @@ app.post('/api/logout', (req, res) => {
  * Serves activities from cache or fetches them from Strava.
  */
 app.get('/activities', requireAuth, async (req, res) => {
-    const token = req.accessToken;
+    const { athleteId } = req;
+    const frequentPointsFile = athleteFile(athleteId, 'frequent_points.json');
+    const chainedJourneysFile = athleteFile(athleteId, 'chained_journeys.json');
 
     try {
-        let cachedActivities = await readActivitiesFromCache();
-        let lastFetchTimestamp = 0;
+        // Incremental by default; a full resync (edits + deletions) runs daily
+        // or on request with ?full=1.
+        const { activities: cachedActivities, changed } = await syncActivities(req.accessToken, athleteId, {
+            forceFull: req.query.full === '1',
+        });
 
-        if (cachedActivities.length > 0) {
-            cachedActivities.sort((a, b) => new Date(b.start_date) - new Date(a.start_date));
-            lastFetchTimestamp = Math.floor(new Date(cachedActivities[0].start_date).getTime() / 1000);
-        }
-
-        const newActivities = await fetchAllStravaActivities(token, lastFetchTimestamp);
-
-        if (newActivities.length > 0) {
-            const combinedActivities = [...newActivities, ...cachedActivities];
-            const uniqueActivities = Array.from(new Map(combinedActivities.map(act => [act.id, act])).values());
-            await writeActivitiesToCache(uniqueActivities);
-            cachedActivities = uniqueActivities;
-            tilesRoutes.invalidateCache(); // visited-tile set changed
-            maxSquareRoutes.invalidateCache();
+        if (changed) {
+            // Derived per-athlete caches no longer match the history.
+            tilesRoutes.invalidateCache(athleteId);
+            maxSquareRoutes.invalidateCache(athleteId);
+            statsRoutes.invalidateCache(athleteId);
         }
 
         // --- Point Identification and Activity Marking ---
         let frequentPoints = [];
         try {
-            const frequentPointsData = await fs.readFile(FREQUENT_POINTS_CACHE_FILE, 'utf8');
+            const frequentPointsData = await fs.readFile(frequentPointsFile, 'utf8');
             frequentPoints = JSON.parse(frequentPointsData);
         } catch (e) {
             if (e.code !== 'ENOENT') console.warn('Could not load frequent points cache:', e.message);
         }
 
-        if (frequentPoints.length === 0 || newActivities.length > 0) {
-            frequentPoints = await identifyFrequentPoints(cachedActivities, 5, 300, fs, FREQUENT_POINTS_CACHE_FILE); 
+        if (frequentPoints.length === 0 || changed) {
+            frequentPoints = await identifyFrequentPoints(cachedActivities, 5, 300, fs, frequentPointsFile);
         }
-        
+
         markHomeBasedCircularActivities(cachedActivities, frequentPoints, 500, 1000, geoDistance);
         markCommuteActivities(cachedActivities, frequentPoints, 500, 2000, geoDistance);
-        await chainActivities(cachedActivities, 500, fs, CHAINED_JOURNEYS_CACHE_FILE, geoDistance);
+        await chainActivities(cachedActivities, 500, fs, chainedJourneysFile, geoDistance);
         // --- End Point Identification and Activity Marking ---
 
         const clientSideActivities = cachedActivities.map(activity => ({
             id: activity.id,
             name: activity.name,
             type: activity.type,
-            polyline: activity.map.summary_polyline,
+            polyline: activity.map ? activity.map.summary_polyline : null,
             start_date: activity.start_date,
             distance: activity.distance, // in meters
             moving_time: activity.moving_time, // in seconds
