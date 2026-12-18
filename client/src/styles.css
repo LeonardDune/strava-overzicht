@@ -1310,6 +1310,7 @@ body {
 }
 .score-day.l4 {
     background: var(--accent);
+}
 
 /* --- Toast (F19.1): short message with an optional action, above the sheet --- */
 .app-toast {
