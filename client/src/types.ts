@@ -50,6 +50,24 @@ export interface StatsResponse {
     comparePreviousYear?: string[];
 }
 
+/** Exploration scoreboard (EPIC 21), from GET /api/stats/exploration. */
+export interface ExplorationMonth {
+    month: string; // "YYYY-MM"
+    newTiles: number;
+    repeatTiles: number;
+    newTiles17: number;
+    rides: number;
+    /** Max square (side, in squadrats) at the end of the month. */
+    maxSquare: number;
+}
+export interface ExplorationResponse {
+    totals: { squadrats: number; squadratinhos: number; maxSquare: number };
+    thisMonth: { month: string; squadrats: number; squadratinhos: number };
+    months: ExplorationMonth[];
+    days: { date: string; newTiles: number }[];
+    since: string | null;
+}
+
 /** Progress of the full GPS tracks behind accurate tiles (F4.1.7). */
 export interface DetailProgress {
     /** Activities with a GPS route. */

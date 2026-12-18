@@ -5,6 +5,7 @@ import type {
     StatsInterval,
     TilesResponse,
     DetailProgress,
+    ExplorationResponse,
     PlanRequest,
     PlanResponse,
     SavedRoute,
@@ -71,6 +72,10 @@ export function fetchStats(params: StatsParams): Promise<StatsResponse> {
 
 export function fetchTiles(zoom = 14): Promise<TilesResponse> {
     return getJson<TilesResponse>(`/api/tiles?zoom=${zoom}`);
+}
+
+export function fetchExploration(): Promise<ExplorationResponse> {
+    return getJson<ExplorationResponse>('/api/stats/exploration');
 }
 
 export function fetchDetailProgress(): Promise<DetailProgress> {
