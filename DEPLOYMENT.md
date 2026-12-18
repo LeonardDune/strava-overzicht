@@ -239,8 +239,10 @@ manifest worden correct geserveerd).
 - **Sessies + caches op het `/data`-volume** overleven redeploys (je blijft dus
   ingelogd na een deploy), maar zijn niet gedeeld over **meerdere instances**.
   Voor schalen/serverless (P6.5) verhuizen ze naar een gedeelde DB/KV.
-- De sessie-store is een JSON-bestand op het volume — prima voor één/enkele
-  gebruikers; een echte DB (SQLite/Redis) is een latere upgrade.
+- **Sessies en opgeslagen routes staan in SQLite**: `/data/app.db` (met
+  `app.db-wal` en `app.db-shm` ernaast; kopieer bij een reservekopie alle drie).
+  Bij de eerste start zet de app `sessions.json` en `routes.json` eenmalig over;
+  die bestanden blijven als reserve staan en worden daarna niet meer gebruikt.
 - **Activiteiten-caches staan per atleet** in `/data/athletes/<athlete-id>/`
   (`activities.json`, `sync.json`, `frequent_points.json`,
   `chained_journeys.json`). Het oude gedeelde `strava_activities.json` wordt

@@ -1,53 +1,26 @@
-const fs = require('fs');
-const fsp = require('fs/promises');
-const path = require('path');
 const crypto = require('crypto');
+const { getDb, importOnce, readLegacyJson } = require('./db');
 
 /**
  * Session store for the Strava tokens, keyed by an opaque session id (carried
- * in an httpOnly cookie). Persisted to a JSON file on DATA_DIR so sessions
- * survive server restarts and redeploys (mount a persistent volume at DATA_DIR
- * in production). Held in memory for fast synchronous reads; every mutation is
- * flushed to disk atomically.
+ * in an httpOnly cookie). Stored in SQLite (`sessions` table, see db.js) on
+ * DATA_DIR, so sessions survive restarts and redeploys.
  *
- * Good enough for this single-/few-user app. For multi-instance hosting move to
- * a shared store (SQLite/Redis) behind the same interface.
+ * Sessions from the old `sessions.json` are imported once; the file itself is
+ * left as it is.
  */
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '..');
-const STORE_FILE = path.join(DATA_DIR, 'sessions.json');
-
-const sessions = new Map();
-
-// Load persisted sessions once at startup (sync: happens before serving).
-try {
-    const obj = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
-    for (const [id, tokens] of Object.entries(obj)) sessions.set(id, tokens);
-} catch (e) {
-    if (e.code !== 'ENOENT') console.warn('Could not load session store:', e.message);
-}
-
-// Coalesced, atomic flush (write to a temp file, then rename).
-let flushing = false;
-let dirty = false;
-async function flush() {
-    if (flushing) {
-        dirty = true;
-        return;
-    }
-    flushing = true;
-    try {
-        const tmp = `${STORE_FILE}.tmp`;
-        await fsp.writeFile(tmp, JSON.stringify(Object.fromEntries(sessions)), 'utf8');
-        await fsp.rename(tmp, STORE_FILE);
-    } catch (e) {
-        console.error('Could not persist session store:', e.message);
-    } finally {
-        flushing = false;
-        if (dirty) {
-            dirty = false;
-            flush();
+function conn() {
+    importOnce('sessions.json', (db) => {
+        const obj = readLegacyJson('sessions.json');
+        if (!obj || typeof obj !== 'object') return 0;
+        const insert = db.prepare('INSERT OR IGNORE INTO sessions (id, data, updated_at) VALUES (?, ?, ?)');
+        let n = 0;
+        for (const [id, tokens] of Object.entries(obj)) {
+            if (tokens && typeof tokens === 'object') n += insert.run(id, JSON.stringify(tokens), Date.now()).changes;
         }
-    }
+        return n;
+    });
+    return getDb();
 }
 
 /**
@@ -56,25 +29,33 @@ async function flush() {
  */
 function createSession(tokens) {
     const id = crypto.randomUUID();
-    sessions.set(id, { ...tokens });
-    flush();
+    conn()
+        .prepare('INSERT INTO sessions (id, data, updated_at) VALUES (?, ?, ?)')
+        .run(id, JSON.stringify({ ...tokens }), Date.now());
     return id;
 }
 
 function getSession(id) {
-    return id ? sessions.get(id) : undefined;
+    if (!id) return undefined;
+    const row = conn().prepare('SELECT data FROM sessions WHERE id = ?').get(String(id));
+    return row ? JSON.parse(row.data) : undefined;
 }
 
 function updateSession(id, tokens) {
-    const existing = sessions.get(id);
-    if (existing) {
-        sessions.set(id, { ...existing, ...tokens });
-        flush();
-    }
+    const db = conn();
+    db.transaction(() => {
+        const existing = getSession(id);
+        if (!existing) return;
+        db.prepare('UPDATE sessions SET data = ?, updated_at = ? WHERE id = ?').run(
+            JSON.stringify({ ...existing, ...tokens }),
+            Date.now(),
+            String(id)
+        );
+    })();
 }
 
 function deleteSession(id) {
-    if (id && sessions.delete(id)) flush();
+    if (id) conn().prepare('DELETE FROM sessions WHERE id = ?').run(String(id));
 }
 
 /**
