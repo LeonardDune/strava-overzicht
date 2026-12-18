@@ -90,6 +90,9 @@ function saveRoute(userId, data) {
         roundTrip: !!data.roundTrip,
         squadrats: !!data.squadrats,
         targetKm: Number(data.targetKm) || 0,
+        // Optional, absent on routes saved before F13.4: the planner keeps its current choice then.
+        ...(typeof data.preferNewRoads === 'boolean' ? { preferNewRoads: data.preferNewRoads } : {}),
+        ...(typeof data.vibe === 'string' ? { vibe: data.vibe.slice(0, 20) } : {}),
         newTileCount: Number(data.newTileCount) || 0,
         waypoints: Array.isArray(data.waypoints) ? data.waypoints : [],
         geometry: data.geometry || null,
