@@ -2,11 +2,65 @@ import L from 'leaflet';
 import { buildPalette, tilesAlongTrack, countRidesPerTile, smoothTileCounts, maxValue, sampleBilinear, densityStyle } from './heatmap';
 
 const PALETTE = buildPalette();
-const Z = 16; // geographic resolution of the density (~380 m tiles in NL)
+export const AREA_HEAT_Z = 16; // geographic resolution of the density (~380 m tiles in NL)
+const Z = AREA_HEAT_Z;
 const SIGMA = 1.2; // smoothing, in tiles
 const CELL = 4; // CSS px per rendered cell
 const CUTOFF = 0.15; // below this share of the log scale: fully transparent
 const MAX_ALPHA = 0.85;
+
+/** Rides per z16 tile, smoothed; the colour scale runs against the busiest spot. */
+export function buildAreaDensity(latLngLists: [number, number][][]): { density: Map<string, number>; globalMax: number } {
+    const rideTiles = latLngLists.filter((l) => l.length > 0).map((l) => tilesAlongTrack(l, Z));
+    const density = smoothTileCounts(countRidesPerTile(rideTiles), SIGMA);
+    return { density, globalMax: maxValue(density) };
+}
+
+/**
+ * Paints the density onto a canvas of w×h CSS px. Screen pixel (px, py) sits at
+ * fractional z16 tile (fx0 + px·scale, fy0 + py·scale). Shared by the Leaflet
+ * layer and the MapLibre overlay, so both look the same.
+ */
+export function renderAreaHeat(
+    ctx: CanvasRenderingContext2D,
+    small: HTMLCanvasElement,
+    w: number,
+    h: number,
+    fx0: number,
+    fy0: number,
+    scale: number,
+    density: Map<string, number>,
+    globalMax: number
+): void {
+    ctx.clearRect(0, 0, w, h);
+    if (globalMax <= 0) return;
+    const gw = Math.ceil(w / CELL);
+    const gh = Math.ceil(h / CELL);
+    small.width = gw;
+    small.height = gh;
+    const sctx = small.getContext('2d');
+    if (!sctx) return;
+    const img = sctx.createImageData(gw, gh);
+    const o = img.data;
+    for (let gy = 0; gy < gh; gy++) {
+        const fy = fy0 + (gy + 0.5) * CELL * scale;
+        for (let gx = 0; gx < gw; gx++) {
+            const fx = fx0 + (gx + 0.5) * CELL * scale;
+            const { pos, alpha } = densityStyle(sampleBilinear(density, fx, fy), globalMax, CUTOFF, MAX_ALPHA);
+            if (alpha === 0) continue;
+            const i = (gy * gw + gx) * 4;
+            const k = Math.round(pos * 255) * 3;
+            o[i] = PALETTE[k];
+            o[i + 1] = PALETTE[k + 1];
+            o[i + 2] = PALETTE[k + 2];
+            o[i + 3] = Math.round(alpha * 255);
+        }
+    }
+    sctx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(small, 0, 0, gw * CELL, gh * CELL);
+}
 
 /**
  * Area heatmap ("Doordruk"): how intensively you rode an area.
@@ -28,9 +82,9 @@ export class AreaHeatLayer extends L.Layer {
     }
 
     setTracks(latLngLists: [number, number][][]): void {
-        const rideTiles = latLngLists.filter((l) => l.length > 0).map((l) => tilesAlongTrack(l, Z));
-        this.density = smoothTileCounts(countRidesPerTile(rideTiles), SIGMA);
-        this.globalMax = maxValue(this.density);
+        const d = buildAreaDensity(latLngLists);
+        this.density = d.density;
+        this.globalMax = d.globalMax;
         if (this._map) this.redraw();
     }
 
@@ -67,38 +121,12 @@ export class AreaHeatLayer extends L.Layer {
         canvas.style.height = size.y + 'px';
         L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
         const ctx = canvas.getContext('2d');
-        if (!ctx || this.globalMax <= 0) return;
+        if (!ctx) return;
 
         // Screen pixel → fractional z16 tile: world pixel at this zoom scaled.
         const zoom = map.getZoom();
         const origin = map.containerPointToLayerPoint([0, 0]).add(map.getPixelOrigin());
-        const scale = Math.pow(2, Z - zoom) / 256;
-
-        const gw = Math.ceil(size.x / CELL);
-        const gh = Math.ceil(size.y / CELL);
-        small.width = gw;
-        small.height = gh;
-        const sctx = small.getContext('2d');
-        if (!sctx) return;
-        const img = sctx.createImageData(gw, gh);
-        const o = img.data;
-        for (let gy = 0; gy < gh; gy++) {
-            const fy = (origin.y + (gy + 0.5) * CELL) * scale;
-            for (let gx = 0; gx < gw; gx++) {
-                const fx = (origin.x + (gx + 0.5) * CELL) * scale;
-                const { pos, alpha } = densityStyle(sampleBilinear(this.density, fx, fy), this.globalMax, CUTOFF, MAX_ALPHA);
-                if (alpha === 0) continue;
-                const i = (gy * gw + gx) * 4;
-                const k = Math.round(pos * 255) * 3;
-                o[i] = PALETTE[k];
-                o[i + 1] = PALETTE[k + 1];
-                o[i + 2] = PALETTE[k + 2];
-                o[i + 3] = Math.round(alpha * 255);
-            }
-        }
-        sctx.putImageData(img, 0, 0);
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(small, 0, 0, gw * CELL, gh * CELL);
+        const scale = Math.pow(2, AREA_HEAT_Z - zoom) / 256;
+        renderAreaHeat(ctx, small, size.x, size.y, origin.x * scale, origin.y * scale, scale, this.density, this.globalMax);
     }
 }

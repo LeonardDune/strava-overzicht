@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Map as MapIcon, Compass, LocateFixed, Grid3x3 } from 'lucide-react';
-import type { Map as LeafletMap } from 'leaflet';
+import type { MapHandle } from './lib/mapHandle';
 import { useSettings, useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
 import {
     logout as apiLogout,
@@ -24,9 +24,9 @@ import { MODE_VIEWS, VIEW_LABELS, modeOf, parseUrlState, buildUrlSearch, type Mo
 import Toast, { useToast } from './components/Toast';
 import type { Activity, PlannerPreset, LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
-import MapView from './components/MapView';
-// Loaded only when the trial map is switched on: MapLibre is a large bundle.
-const MapLibreView = lazy(() => import('./components/MapLibreView'));
+import MapView, { type MapViewProps } from './components/MapView';
+// The MapLibre map is the default; it is a large bundle, so the Leaflet fallback does not load it.
+const GLMapView = lazy(() => import('./components/GLMapView'));
 import Panel, { type PanelTab } from './components/Panel';
 import Filters, { ActivitySearch } from './components/Filters';
 import ActivityList from './components/ActivityList';
@@ -78,12 +78,12 @@ export default function App() {
     const [hoveredActivity, setHoveredActivity] = useState<number | null>(null);
     const [selectedActivity, setSelectedActivity] = useState<{ id: number; seq: number } | null>(null);
     const [visibility, setVisibility] = useState(DEFAULT_LAYER_VISIBILITY);
-    // F23.1 trial: MapLibre map (OpenFreeMap + relief) instead of Leaflet in Verkennen, remembered per device.
+    // F23.1: the MapLibre map (OpenFreeMap + relief) is the default; Leaflet stays as a fallback, remembered per device.
     const [newMap, setNewMapState] = useState(() => {
         try {
-            return localStorage.getItem('map-engine') === 'maplibre';
+            return localStorage.getItem('map-engine') !== 'leaflet';
         } catch {
-            return false;
+            return true;
         }
     });
     const setNewMap = (on: boolean) => {
@@ -113,7 +113,7 @@ export default function App() {
     // --- location: GPS, home, and the map instance for recentre / set-home ---
     const { location: gps, resolved: gpsResolved } = useGeolocation();
     const { home, setHome, clearHome } = useHome(authed);
-    const [mapInstance, setMapInstance] = useState<LeafletMap | null>(null);
+    const [mapInstance, setMapInstance] = useState<MapHandle | null>(null);
 
     // While the timeline plays, the map keeps its view instead of zooming every month.
     const [timelinePlaying, setTimelinePlaying] = useState(false);
@@ -608,39 +608,41 @@ export default function App() {
         );
     }
 
+    const mapProps: MapViewProps = {
+        activities: filtered,
+        theme,
+        visibility,
+        autoFit,
+        highlightId: activeTab === 'list' ? hoveredActivity : null,
+        selectedActivity: activeTab === 'list' ? selectedActivity : null,
+        gps,
+        gpsResolved,
+        home,
+        onMapReady: setMapInstance,
+        planner: {
+            active: plannerActive,
+            points,
+            onAddPoint: addPoint,
+            onUpdatePoint: updatePoint,
+            routeGeometry: displayGeometry,
+            hoverPoint: plannerActive && displayGeometry ? profileHover : null,
+            showSquadrats,
+            squadratsActive,
+            visited14,
+            visited17,
+            maxSquare: maxSquareQ.data ?? null,
+            showMaxSquare,
+        },
+    };
+
     return (
         <div className="app-shell">
-            {newMap && !plannerActive && activeTab !== 'list' ? (
+            {newMap ? (
                 <Suspense fallback={<div className="map-wrap maplibre-map" />}>
-                    <MapLibreView activities={filtered} theme={theme} autoFit={autoFit} center={home ?? gps} />
+                    <GLMapView {...mapProps} />
                 </Suspense>
             ) : (
-                <MapView
-                    activities={filtered}
-                    theme={theme}
-                    visibility={visibility}
-                    autoFit={autoFit}
-                    highlightId={activeTab === 'list' ? hoveredActivity : null}
-                    selectedActivity={activeTab === 'list' ? selectedActivity : null}
-                    gps={gps}
-                    gpsResolved={gpsResolved}
-                    home={home}
-                    onMapReady={setMapInstance}
-                    planner={{
-                        active: plannerActive,
-                        points,
-                        onAddPoint: addPoint,
-                        onUpdatePoint: updatePoint,
-                        routeGeometry: displayGeometry,
-                        hoverPoint: plannerActive && displayGeometry ? profileHover : null,
-                        showSquadrats,
-                        squadratsActive,
-                        visited14,
-                        visited17,
-                        maxSquare: maxSquareQ.data ?? null,
-                        showMaxSquare,
-                    }}
-                />
+                <MapView {...mapProps} />
             )}
 
             <AppBar
@@ -683,14 +685,11 @@ export default function App() {
                             <h3 className="panel-section-title">Lagen</h3>
                             <label className="switch-row" style={{ marginBottom: 6 }}>
                                 <input type="checkbox" checked={newMap} onChange={(e) => setNewMap(e.target.checked)} />
-                                <span>
-                                    Nieuwe kaart met reliëf<span className="badge-trial">proef</span>
-                                </span>
+                                <span>Kaart met reliëf</span>
                             </label>
-                            {newMap && (
+                            {!newMap && (
                                 <p className="planner-hint" style={{ marginTop: 0 }}>
-                                    Kaart van OpenFreeMap met reliëf. De heatmap, het squadrats-raster en de lagen hieronder werken nog alleen
-                                    op de gewone kaart. De lijst en de planner gebruiken die ook.
+                                    Je ziet de oude kaart. Zet de schakelaar aan voor de kaart met reliëf.
                                 </p>
                             )}
                             <LayerToggles visibility={visibility} onToggle={toggleLayer} />
