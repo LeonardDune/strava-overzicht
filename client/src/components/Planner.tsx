@@ -41,6 +41,8 @@ interface Props {
     /** Elevation profile of the route on the map (planned or opened). */
     elevation: { data: ElevationResponse | undefined; isLoading: boolean; error: string | null };
     onHoverProfile: (p: ElevationPoint | null) => void;
+    /** Saved choices (F24.2), shown above the sport choice. */
+    presets?: React.ReactNode;
 }
 
 const MODES: { key: PlannerMode; label: string }[] = [
@@ -105,6 +107,7 @@ export default function Planner({
     onToggleMaxSquare,
     elevation,
     onHoverProfile,
+    presets,
 }: Props) {
     const profile = <ElevationProfile {...elevation} onHover={onHoverProfile} />;
     const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = options;
@@ -208,6 +211,7 @@ export default function Planner({
                 </div>
             </section>
 
+            {presets}
             <section className="panel-section">
                 <h3 className="panel-section-title">Sport</h3>
                 <div className="chip-row">

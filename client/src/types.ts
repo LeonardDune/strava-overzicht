@@ -200,3 +200,25 @@ export interface ElevationResponse {
     stats: { ascentM: number; descentM: number; minM: number | null; maxM: number | null };
     engine: string;
 }
+
+/** A saved set of planner choices (F24.2), e.g. "Zaterdagrondje". */
+export interface PlannerPreset {
+    id: string;
+    name: string;
+    options: Partial<{
+        mode: PlannerMode;
+        vibe: PlannerVibe;
+        roundTrip: boolean;
+        squadrats: boolean;
+        preferNewRoads: boolean;
+        targetKm: number;
+    }>;
+    /** Start from home when the preset is applied. */
+    fromHome: boolean;
+}
+
+/** Settings stored per athlete on the server (EPIC 24). */
+export interface AthleteSettings {
+    home: LatLng | null;
+    presets: PlannerPreset[];
+}
