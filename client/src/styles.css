@@ -1658,3 +1658,103 @@ body {
     font-size: 13px;
     font-variant-numeric: tabular-nums;
 }
+
+/* ---- F23.3: first sync and login screen ---- */
+.first-sync {
+    position: absolute;
+    top: 82px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    width: min(92vw, 380px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    font-size: 13px;
+}
+
+.first-sync b {
+    font-size: 14px;
+}
+
+.first-sync small {
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+.first-sync-bar {
+    position: relative;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--chip-border);
+    overflow: hidden;
+}
+
+.first-sync-bar i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 3px;
+    background: var(--accent);
+    transition: width 0.4s ease;
+}
+
+.first-sync-bar.indeterminate i {
+    width: 35%;
+    animation: first-sync-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes first-sync-slide {
+    from {
+        left: -35%;
+    }
+    to {
+        left: 100%;
+    }
+}
+
+.login-features {
+    list-style: none;
+    margin: 0 0 22px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.login-features li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.login-features svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--accent);
+}
+
+.login-features b {
+    display: block;
+}
+
+.login-card .login-note {
+    margin: 16px 0 0;
+    font-size: 12px;
+}
+
+/* F23.2: respect "reduce motion" in the OS settings. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

@@ -45,7 +45,7 @@ async function readJson(file, fallback) {
  * @param {number} [after] - Unix timestamp to fetch activities after.
  * @returns {Promise<Array>} - A promise that resolves to an array of activities.
  */
-async function fetchAllStravaActivities(token, after) {
+async function fetchAllStravaActivities(token, after, onPage) {
     let allActivities = [];
     let page = 1;
     const perPage = 200; // Use max per_page to minimize requests
@@ -67,6 +67,7 @@ async function fetchAllStravaActivities(token, after) {
         }
 
         allActivities = allActivities.concat(response.data);
+        if (onPage) onPage(allActivities.length);
         page++;
     }
     return allActivities;
@@ -117,6 +118,26 @@ async function fetchAthlete(token) {
         headers: { Authorization: `Bearer ${token}` },
     });
     return response.data;
+}
+
+/**
+ * Roughly how many activities an athlete has, from Strava's totals (rides,
+ * runs, swims; other sports are not counted there, so it is a lower bound).
+ * Only used to draw the progress bar of the first sync; null when unknown.
+ */
+async function fetchActivityCountEstimate(token, athleteId) {
+    try {
+        const { data } = await axios.get(`https://www.strava.com/api/v3/athletes/${athleteId}/stats`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        const n = ['all_ride_totals', 'all_run_totals', 'all_swim_totals'].reduce(
+            (sum, k) => sum + ((data && data[k] && data[k].count) || 0),
+            0
+        );
+        return n > 0 ? n : null;
+    } catch {
+        return null;
+    }
 }
 
 /**
@@ -305,6 +326,7 @@ module.exports = {
     athleteDir,
     athleteFile,
     fetchAllStravaActivities,
+    fetchActivityCountEstimate,
     readActivitiesFromCache,
     writeActivitiesToCache,
     readSyncMeta,

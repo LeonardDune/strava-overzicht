@@ -1,4 +1,5 @@
 const strava = require('./strava');
+const syncProgress = require('./syncProgress');
 
 /**
  * Keeps an athlete's activity cache in step with Strava.
@@ -71,12 +72,24 @@ async function syncActivities(token, athleteId, { now = Date.now(), forceFull = 
     const meta = await strava.readSyncMeta(athleteId);
     const full = forceFull || cached.length === 0 || needsFullSync(meta, now);
 
+    // The first sync of a history can take a while: report progress (F23.3).
+    const firstSync = cached.length === 0;
+    const onPage = firstSync ? (n) => syncProgress.update(athleteId, n) : undefined;
+    if (firstSync) {
+        syncProgress.start(athleteId);
+        // Estimate in the background; the fetch does not wait for it.
+        Promise.resolve(strava.fetchActivityCountEstimate ? strava.fetchActivityCountEstimate(token, athleteId) : null)
+            .then((n) => n && syncProgress.setExpected(athleteId, n))
+            .catch(() => {});
+    }
+
     let fetched;
     try {
         fetched = full
-            ? await strava.fetchAllStravaActivities(token)
+            ? await strava.fetchAllStravaActivities(token, undefined, onPage)
             : await strava.fetchAllStravaActivities(token, newestStartEpoch(cached));
     } catch (err) {
+        if (firstSync) syncProgress.finish(athleteId);
         // Strava down or rate-limited: keep serving what we have.
         if (cached.length > 0) {
             console.warn('Activity sync failed, serving cache:', err.response ? err.response.status : err.message);
@@ -85,6 +98,7 @@ async function syncActivities(token, athleteId, { now = Date.now(), forceFull = 
         throw err;
     }
 
+    if (firstSync) syncProgress.finish(athleteId);
     const next = full ? sortNewestFirst(fetched) : mergeActivities(cached, fetched);
     const changed = activitiesDiffer(cached, next);
     // A full sync always writes, also when nothing changed: an athlete without
