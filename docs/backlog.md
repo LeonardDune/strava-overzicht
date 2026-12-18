@@ -420,7 +420,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 
 ### 🗺 EPIC 23 — Kaartlaag & design system  `NIEUW`
 - ✅ F23.1 — **MapLibre GL** met vectortegels, reliëf en WebGL. Bron: OpenFreeMap (gratis, extern; stijl liberty/dark), reliëf uit de openbare terrarium-hoogtetegels. *Proef via schakelaar (PR #96, #98). Nu de standaardkaart (feat/maplibre-lagen): alle lagen overgezet — ritten per categorie en "Routes (per type)", markering en zoom vanuit de lijst, heatmap Doordruk (zelfde berekening als F4.1.8/PR #99, als canvas boven de kaart), squadrats-raster z14/z17, max square, en de planner (punten klikken en slepen, route met pijlen, hoogteprofiel-punt). Kaart draait niet (geen rotatie), zodat raster en heatmap recht blijven. De oude Leaflet-kaart blijft als terugval via de schakelaar "Kaart met reliëf" (per apparaat onthouden).*
-- 🟡 F23.2 — `styles.css` per component opdelen op de bestaande tokens; toegankelijke bouwstenen (React Aria/Radix, vaul voor de sheet); `prefers-reduced-motion`. *`prefers-reduced-motion` klaar (feat/eerste-sync-voortgang); opdelen en bouwstenen nog open.*
+- 🟡 F23.2 — `styles.css` per component opdelen op de bestaande tokens (tokens en vijf onderdelen: EPIC 26); toegankelijke bouwstenen (React Aria/Radix, vaul voor de sheet); `prefers-reduced-motion`. *`prefers-reduced-motion` klaar (feat/eerste-sync-voortgang); opdelen en bouwstenen nog open.*
 - ✅ F23.3 — Voortgangsbalk bij de eerste sync: de server meldt per pagina hoeveel activiteiten binnen zijn (`GET /api/sync-progress`) met een schatting van het totaal uit Strava's totalen; de app toont "600 van ongeveer 1.450 activiteiten opgehaald" met een balk. Loginscherm laat zien wat de app doet (verkennen, squadrats, plannen) en welke rechten hij vraagt. *(feat/eerste-sync-voortgang)*
 
 ### 🔔 EPIC 24 — Na de rit & gemak  `NIEUW`
@@ -434,6 +434,13 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ❌ F25.2 — Upgrades: React 19, react-leaflet 5, Vite 6/7, Vitest 3, Express 5; axios → `fetch`.
 - ❌ F25.3 — Server naar TypeScript met gedeelde types en zod-validatie; `App.tsx` en `server/routes/planner.js` opsplitsen.
 - ❌ F25.4 — ESLint + Prettier in CI; Playwright-smoketests op een gemockte API.
+
+### 🎨 EPIC 26 — UI-herontwerp: één systeem  `NIEUW`  → EPIC 23 (F23.2)
+**Doel:** één visueel systeem voor de hele app in plaats van losse stijlen per paneel. Ontwerp gekozen door Renzo: variant B (filters op de kaart), mockup in het Design-canvas "Verkenpaneel herontwerp". Branch `epic/ui-herontwerp`.
+- 🟡 F26.1 — Systeem en onderdelen: wit paneel in plaats van glas, vijf bedieningselementen (segmenten, sporttegels, aan/uit-tegels, tabs met streep, één gevulde knop), hoogte 36/44, hoeken 10/16, geen ovale chips meer. Modus als segmenten, weergaven als tabs met streep. *(feat/ui-tegels-sportkiezer)*
+- 🟡 F26.2 — Eén sportkiezer (`SportTiles`, `lib/sports.ts`) met dezelfde Nederlandse namen en iconen in Verkennen (meerdere tegelijk, met aantallen) en de planner (één). Het typefilter kan nu meerdere sporten bevatten (`type=Ride,EBikeRide`); het scorebord krijgt alleen een type bij precies één keuze. *(feat/ui-tegels-sportkiezer)*
+- 🟡 F26.3 — Kaartlagen en planner-doelen als aan/uit-tegels in plaats van schakelaars; ondergrond als segmenten "Met reliëf / Klassiek"; squadrats-raster als tegel. Sfeer en periode als segmenten. *(feat/ui-tegels-sportkiezer)*
+- ❌ F26.4 — Verkennen > Kaart volgens variant B: zoeken, Sport en Lagen als knoppen bovenop de kaart met samenvatting, tijdlijn zwevend onderaan; op de telefoon openen Sport en Lagen als onderblad.
 
 ---
 

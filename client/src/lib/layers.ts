@@ -10,12 +10,12 @@ export interface LayerDef {
 }
 
 export const LAYER_DEFS: LayerDef[] = [
-    { key: 'route', label: 'Routes (per type)', icon: Route, color: '#FC4C02' },
-    { key: 'heatmap', label: 'Heatmap', icon: Flame, color: '#ff4500' },
+    { key: 'normal', label: 'Overige ritten', icon: Waypoints, color: '#333333' },
     { key: 'home', label: 'Thuisrondjes', icon: House, color: '#9370DB' },
-    { key: 'commute', label: 'Woon-werkverkeer', icon: Briefcase, color: '#4CAF50' },
-    { key: 'normal', label: 'Gewone activiteiten', icon: Waypoints, color: '#333333' },
-    { key: 'multiDay', label: 'Meerdaagse tochten', icon: Mountain, color: '#85C1E9' },
+    { key: 'commute', label: 'Woon-werk', icon: Briefcase, color: '#4CAF50' },
+    { key: 'multiDay', label: 'Meerdaags', icon: Mountain, color: '#85C1E9' },
+    { key: 'route', label: 'Kleur per sport', icon: Route, color: '#FC4C02' },
+    { key: 'heatmap', label: 'Heatmap', icon: Flame, color: '#ff4500' },
 ];
 
 export type LayerVisibility = Record<LayerKey, boolean>;

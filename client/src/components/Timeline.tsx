@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { addMonths, monthKey, monthShort, rangeLabel, yearRange, type MonthBar } from '../lib/filters';
+import Segmented from './Segmented';
 
 interface Props {
     bars: MonthBar[];
@@ -9,6 +10,14 @@ interface Props {
     onChange: (range: { from: string | null; to: string | null }) => void;
     /** Tells the app when playback runs, so the map does not re-zoom every step. */
     onPlayingChange?: (playing: boolean) => void;
+    /** Floating card on the map instead of a panel section. */
+    bare?: boolean;
+    /** Show "n activiteiten · km" under the controls (off when the filter bar shows it). */
+    showSum?: boolean;
+}
+
+function Wrap({ className, children }: { className: string; children: React.ReactNode }) {
+    return <section className={className}>{children}</section>;
 }
 
 const PLAY_STEP_MS = 180;
@@ -18,7 +27,7 @@ const PLAY_STEP_MS = 180;
  * on top, instead of one chip per year. Play grows the range month by month
  * from the start, so the map fills up the way you rode it (US-6.9).
  */
-export default function Timeline({ bars, from, to, onChange, onPlayingChange }: Props) {
+export default function Timeline({ bars, from, to, onChange, onPlayingChange, bare = false, showSum = true }: Props) {
     const months = useMemo(() => bars.map((b) => b.month), [bars]);
     const last = months.length - 1;
     const indexOf = (key: string | null, fallback: number) => {
@@ -80,10 +89,10 @@ export default function Timeline({ bars, from, to, onChange, onPlayingChange }: 
     const thisYear = now.slice(0, 4);
     const lastYear = String(Number(thisYear) - 1);
     const presets: { label: string; range: { from: string | null; to: string | null } }[] = [
-        { label: 'Alle tijd', range: { from: null, to: null } },
+        { label: 'Alles', range: { from: null, to: null } },
         { label: 'Dit jaar', range: yearRange(thisYear) },
         { label: 'Vorig jaar', range: yearRange(lastYear) },
-        { label: '12 maanden', range: { from: addMonths(now, -11), to: null } },
+        { label: '12 mnd', range: { from: addMonths(now, -11), to: null } },
     ];
     const label = rangeLabel({ from, to });
     // Compare month keys, not slider positions: a range outside the data
@@ -94,7 +103,7 @@ export default function Timeline({ bars, from, to, onChange, onPlayingChange }: 
     const selectedCount = selected.reduce((s, b) => s + b.count, 0);
 
     return (
-        <section className="panel-section">
+        <Wrap className={bare ? 'timeline-card' : 'panel-section'}>
             <div className="timeline-head">
                 <h3 className="panel-section-title">Periode</h3>
                 <span className="timeline-label">{label}</span>
@@ -151,38 +160,35 @@ export default function Timeline({ bars, from, to, onChange, onPlayingChange }: 
                     <span>{monthShort(months[last])}</span>
                 </div>
             </div>
-            <div className="timeline-foot">
+            <div className="timeline-controls">
                 <button
-                    className="chip chip-toggle"
+                    type="button"
+                    className="icon-tile"
                     onClick={togglePlay}
-                    aria-label={playing ? 'Afspelen stoppen' : 'Afspelen'}
+                    aria-label={playing ? 'Afspelen stoppen' : 'Periode afspelen'}
+                    aria-pressed={playing}
                     title="Laat de kaart maand voor maand vollopen"
                 >
-                    {playing ? <Pause size={14} /> : <Play size={14} />}
-                    <span>{playing ? 'Stop' : 'Afspelen'}</span>
+                    {playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
                 </button>
-                <span className="timeline-sum">
-                    {selectedCount} {selectedCount === 1 ? 'activiteit' : 'activiteiten'} ·{' '}
+                <Segmented
+                    label="Periode"
+                    options={presets.map((p) => ({ key: p.label, label: p.label }))}
+                    value={presets.find((p) => rangeLabel(p.range) === label || (p.range.from === from && p.range.to === to))?.label ?? null}
+                    onChange={(k) => {
+                        const p = presets.find((x) => x.label === k);
+                        if (!p) return;
+                        setPlaying(false);
+                        onChange(p.range);
+                    }}
+                />
+            </div>
+            {showSum && (
+                <p className="timeline-sum">
+                    {selectedCount.toLocaleString('nl-NL')} {selectedCount === 1 ? 'activiteit' : 'activiteiten'} ·{' '}
                     {Math.round(selectedKm).toLocaleString('nl-NL')} km
-                </span>
-            </div>
-            <div className="chip-row" style={{ marginTop: 8 }}>
-                {presets.map((p) => {
-                    const active = rangeLabel(p.range) === label || (p.range.from === from && p.range.to === to);
-                    return (
-                        <button
-                            key={p.label}
-                            className={`chip${active ? ' active' : ''}`}
-                            onClick={() => {
-                                setPlaying(false);
-                                onChange(p.range);
-                            }}
-                        >
-                            {p.label}
-                        </button>
-                    );
-                })}
-            </div>
-        </section>
+                </p>
+            )}
+        </Wrap>
     );
 }
