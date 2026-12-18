@@ -1,6 +1,12 @@
 # ---- build stage: install everything, build the client, prune dev deps ----
 FROM node:22-slim AS build
 WORKDIR /app
+# better-sqlite3 has no prebuilt binary here and compiles with node-gyp, which
+# needs Python and a C++ toolchain. Only the build stage needs them: the
+# compiled module comes along with node_modules into the runtime stage.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile

@@ -20,9 +20,12 @@ export const LAYER_DEFS: LayerDef[] = [
 
 export type LayerVisibility = Record<LayerKey, boolean>;
 
+// Defaults keep the base map readable: the categorised layers together already
+// show every activity, so 'route' (same lines, per type) would draw each one
+// twice; the heatmap is opt-in.
 export const DEFAULT_LAYER_VISIBILITY: LayerVisibility = {
-    route: true,
-    heatmap: true,
+    route: false,
+    heatmap: false,
     home: true,
     commute: true,
     normal: true,

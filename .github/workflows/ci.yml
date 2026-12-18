@@ -36,3 +36,16 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  # Bouwt de productie-image zoals Coolify dat doet, zodat een kapotte
+  # Dockerfile (bv. native modules zonder build-tools) vóór de merge opvalt.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Docker build
+        run: docker build -t strava-overzicht:ci .
+
+      - name: Native module laadt in de runtime-image
+        run: docker run --rm strava-overzicht:ci node -e "const D=require('better-sqlite3'); new D(':memory:').prepare('select 1').get(); console.log('better-sqlite3 ok')"
