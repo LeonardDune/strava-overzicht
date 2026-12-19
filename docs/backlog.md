@@ -443,7 +443,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ F26.2 — Eén sportkiezer (`SportTiles`, `lib/sports.ts`) met dezelfde Nederlandse namen en iconen in Verkennen (meerdere tegelijk, met aantallen) en de planner (één). Het typefilter kan nu meerdere sporten bevatten (`type=Ride,EBikeRide`); het scorebord krijgt alleen een type bij precies één keuze. *(PR 105)*
 - ✅ F26.3 — Kaartlagen en planner-doelen als aan/uit-tegels in plaats van schakelaars; ondergrond als segmenten "Met reliëf / Klassiek"; squadrats-raster als tegel. Sfeer en periode als segmenten. *(PR 105)*
 - ✅ F26.4 — Verkennen > Kaart volgens variant B: zoeken, Sport en Lagen als knoppen bovenop de kaart met samenvatting (`MapFilterBar`), tijdlijn zwevend onderaan; op desktop als uitklapper, op de telefoon als onderblad met "Klaar". Het paneel toont in deze weergave alleen modus en weergaven. Op de telefoon staat de samenvatting in de kop van de tijdlijn. *(PR 105)*
-- 🟡 F26.5 — Periode als knop in de filterbalk (**Periode: Alles ▾**) in plaats van een vaste kaart onderaan; histogram en keuzes in uitklapper (desktop) of onderblad (telefoon). Tijdens afspelen alleen een smalle balk met pauze. Op de telefoon staan aantal en Wissen in een label boven het paneel, Lagen als icoon naast het zoekveld. *(feat/periode-knop)*
+- ✅ F26.5 — Periode als knop in de filterbalk (**Periode: Alles ▾**) in plaats van een vaste kaart onderaan; histogram en keuzes in uitklapper (desktop) of onderblad (telefoon). Tijdens afspelen alleen een smalle balk met pauze. Op de telefoon staan aantal en Wissen in een label boven het paneel, Lagen als icoon naast het zoekveld. *(PR 107, 108; live)*
 
 ---
 
