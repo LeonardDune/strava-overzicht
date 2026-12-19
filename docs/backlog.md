@@ -452,13 +452,21 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - 🟡 F27.3 — **Drukste wegen hard vermijden**: met Ongereden wegen aan één extra sweep waarin je meest gereden z17-tegels (≥ 5 ritten én ≥ 90e percentiel in het gebied) als `exclude_polygons` (Valhalla) / `avoid_polygons` (ORS) meegaan. Hete tegels worden tot rechthoeken samengevoegd en gekozen op ritten per meter omtrek, binnen Valhalla's limiet (standaard 10 km omtrek, 100 hoekpunten; ruimer via `ROUTE_EXCLUDE_*`, zie DEPLOYMENT.md). Nooit binnen 400 m van je eigen punten. De variant doet mee in de gewone keuze en verliest als hij slechter is. *(feat/planner-drukke-wegen-mijden)*
 - 🟡 F27.4 — **Squadrats gericht aantikken**: met Squadrats aan zoekt de planner onbezochte tegels binnen 900 m van de beste lus(sen), kiest per tegel de weg ≥ 30 m ín de tegel die het dichtst bij de lus ligt (3×3 monsters, `locate`) en routeert een variant door zoveel instappunten als de afstandsruimte toelaat; die variant doet mee in de gewone keuze (een uitstulping kost meer dan één tegel oplevert). **Max square vergroten**: tegels gaan als doel (`tile`) mee in plaats van als middelpunt; de server verplaatst elk naar het goedkoopste instappunt tussen de buren en slaat tegels zonder weg over (melding); de markers schuiven mee. Het groeivenster wordt gekozen op rijkosten vanaf je thuis, onder vensters met hooguit 2 tegels meer dan het minimum. *(feat/planner-tegels-aantikken)*
 
+### 🌬 EPIC 28 — Routes met meewind  `NIEUW`  → EPIC 27
+**Doel:** de planner houdt rekening met de windverwachting op het moment van rijden: tegenwind in het begin, meewind naar huis, en zo min mogelijk kilometers recht tegen de wind in. Onderzoek: Claude Doc "Routes plannen met meewind: wat is er nodig" (19-12-2026). Valhalla kent geen wind in de costing; wind wordt een extra term in de kandidaatkeuze van EPIC 27 (F27.2). Bouwen ná EPIC 27, op een eigen `epic/planner-wind`, om conflicten in `server/routes/planner.js` te vermijden. Kanttekening: op een gesloten lus is netto meewind onmogelijk; de winst zit in volgorde en lusvorm.
+- ❌ F28.1 — **Winddata**: `server/services/weather/openmeteo.js` haalt per planning de uurlijkse verwachting op (windsnelheid, -richting, windstoten op 10 m) bij Open-Meteo, zonder sleutel, gratis voor niet-commercieel gebruik (10.000 calls/dag). Cache per uur en per ~10 km-vak. Bronvermelding verplicht (CC BY 4.0). Tests met nagemaakte winddata.
+- ❌ F28.2 — **Windscore per route**: pure functie die de geometrie in stukjes van ~200 m afloopt (`headingsAlong`), per stukje het tijdstip schat (vertrektijd + afstand / modus-snelheid) en de windcomponent langs de rijrichting bepaalt; kosten via `(v + w)²`. Levert extra moeite t.o.v. windstil plus km tegen-, mee- en zijwind. Unit-tests.
+- ❌ F28.3 — **Wind in de routekeuze**: windscore als term naast afstand, vorm en doelen (F27.2), met een gewicht dat meeschaalt met de windkracht (Bft 1–2 telt nauwelijks, Bft 5+ zwaar). Ongereden blijft het hoofddoel; wind beslist tussen kandidaten die daarin ongeveer gelijk scoren. Rijrichting omdraaien (met of tegen de klok) als extra kandidaat bij rondritten en lussen door punten.
+- ❌ F28.4 — **UI**: tegel "Meewind" bij de planner-doelen, vertrektijd kiezen (standaard nu), windpijl met kracht bij het startpunt, windsamenvatting in het resultaat ("62 km zijwind, 24 km meewind, 18 km tegenwind, Bft 4 uit ZW"), eventueel als strook onder het hoogteprofiel. Regel "Winddata: Open-Meteo".
+- ❌ F28.5 — **Later, na praktijkritten**: platte lus dwars op de wind in plaats van een cirkel, en "beste vertrektijd vandaag" (dezelfde route doorrekenen voor een paar vertrektijden, zonder extra routing-calls).
+
 ---
 
 ## 4. MVP-historie (reeds gerealiseerd)
 - ✅ EPIC 1 (OAuth + profiel) · ✅ EPIC 2 (kaart) · ✅ EPIC 3 (meerdaagse routes) · ✅ EPIC 4 (heatmap) · ✅ EPIC 5 (filters, m.u.v. tekstfilter) · ✅ EPIC 6 US-6.1 (afstand-tijdlijnen)
 
 ## 5. Toekomstige uitbreidingsopties
-- Integratie met weerdata en gevoelstemperatuur
+- Integratie met weerdata en gevoelstemperatuur (wind in de planner: EPIC 28)
 - Export als PDF of afbeelding · Upload naar Mastodon / social media
 - AI-commentaar op voortgang
 - Integratie/afstemming met officiële Squadrats-data (indien API beschikbaar)
