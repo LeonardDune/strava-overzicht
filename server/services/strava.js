@@ -317,7 +317,113 @@ async function fetchActivityLatLng(token, activityId) {
     return { latlngs, headers: response.headers || {} };
 }
 
+
+/**
+ * One activity from Strava (a DetailedActivity). The bulky per-lap and
+ * per-segment parts are dropped: the app only uses the summary fields.
+ * Throws the axios error on a failed request (callers look at its status).
+ */
+async function fetchActivity(token, activityId) {
+    const response = await axios.get(`https://www.strava.com/api/v3/activities/${encodeURIComponent(activityId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { include_all_efforts: false },
+        timeout: 20000,
+    });
+    const { segment_efforts, splits_metric, splits_standard, laps, best_efforts, photos, ...activity } = response.data || {};
+    return { activity, headers: response.headers || {} };
+}
+
+/** Whether the athlete already has a synced activity cache (a first sync ran). */
+function hasActivityCache(athleteId) {
+    const row = getDb().prepare('SELECT has_cache FROM athlete_state WHERE athlete_id = ?').get(String(athleteId));
+    return Boolean(row && row.has_cache);
+}
+
+/** Positions follow the start date, newest first (pos 0), like a synced list. */
+function renumberPositions(db, athleteId) {
+    const rows = db
+        .prepare("SELECT id FROM activities WHERE athlete_id = ? ORDER BY json_extract(data, '$.start_date') DESC, pos")
+        .all(athleteId);
+    const set = db.prepare('UPDATE activities SET pos = ? WHERE athlete_id = ? AND id = ?');
+    rows.forEach((r, i) => set.run(i, athleteId, r.id));
+}
+
+/**
+ * Add or replace one cached activity (Strava webhook, F24.1). A detailed track
+ * already fetched stays, unless the route itself changed (e.g. a cropped ride):
+ * then it is fetched again.
+ * @returns {'created'|'updated'}
+ */
+function upsertActivity(athleteId, activity) {
+    athleteDir(athleteId);
+    const db = getDb();
+    const id = String(athleteId);
+    const aid = String(activity.id);
+    let outcome = 'created';
+    db.transaction(() => {
+        const old = db.prepare('SELECT data FROM activities WHERE athlete_id = ? AND id = ?').get(id, aid);
+        if (old) {
+            outcome = 'updated';
+            const before = JSON.parse(old.data);
+            const routeChanged = ((before.map && before.map.summary_polyline) || '') !== ((activity.map && activity.map.summary_polyline) || '');
+            db.prepare('UPDATE activities SET data = ? WHERE athlete_id = ? AND id = ?').run(JSON.stringify(activity), id, aid);
+            if (routeChanged) {
+                db.prepare('UPDATE activities SET detail_status = NULL, detail_polyline = NULL, detail_at = NULL WHERE athlete_id = ? AND id = ?').run(id, aid);
+            }
+        } else {
+            db.prepare('INSERT INTO activities (athlete_id, id, pos, data) VALUES (?, ?, -1, ?)').run(id, aid, JSON.stringify(activity));
+        }
+        renumberPositions(db, id);
+    })();
+    return outcome;
+}
+
+/** Remove one cached activity. @returns {boolean} whether it was there. */
+function removeActivity(athleteId, activityId) {
+    athleteDir(athleteId);
+    const db = getDb();
+    const id = String(athleteId);
+    let removed = false;
+    db.transaction(() => {
+        removed = db.prepare('DELETE FROM activities WHERE athlete_id = ? AND id = ?').run(id, String(activityId)).changes > 0;
+        if (removed) renumberPositions(db, id);
+    })();
+    return removed;
+}
+
+const PUSH_URL = 'https://www.strava.com/api/v3/push_subscriptions';
+const appCredentials = () => ({
+    client_id: process.env.STRAVA_CLIENT_ID,
+    client_secret: process.env.STRAVA_CLIENT_SECRET,
+});
+
+/** The app's webhook subscriptions at Strava (at most one): `[{ id, callback_url }]`. */
+async function listPushSubscriptions() {
+    const { data } = await axios.get(PUSH_URL, { params: appCredentials(), timeout: 20000 });
+    return Array.isArray(data) ? data : [];
+}
+
+/**
+ * Ask Strava to send events to `callbackUrl`. Strava first calls that URL with
+ * a challenge (GET), so the server must already be listening.
+ * @returns {Promise<{ id: number }>}
+ */
+async function createPushSubscription(callbackUrl, verifyToken) {
+    const { data } = await axios.post(
+        PUSH_URL,
+        new URLSearchParams({ ...appCredentials(), callback_url: callbackUrl, verify_token: verifyToken }),
+        { timeout: 30000 }
+    );
+    return data;
+}
+
 module.exports = {
+    fetchActivity,
+    hasActivityCache,
+    upsertActivity,
+    removeActivity,
+    listPushSubscriptions,
+    createPushSubscription,
     readActivitiesWithDetail,
     pendingDetailActivities,
     storeActivityDetail,

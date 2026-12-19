@@ -424,7 +424,9 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ F23.3 — Voortgangsbalk bij de eerste sync: de server meldt per pagina hoeveel activiteiten binnen zijn (`GET /api/sync-progress`) met een schatting van het totaal uit Strava's totalen; de app toont "600 van ongeveer 1.450 activiteiten opgehaald" met een balk. Loginscherm laat zien wat de app doet (verkennen, squadrats, plannen) en welke rechten hij vraagt. *(feat/eerste-sync-voortgang)*
 
 ### 🔔 EPIC 24 — Na de rit & gemak  `NIEUW`
-- ❌ F24.1 — **Strava-webhooks** + een kaart na de rit ("+7 squadrats, max square 18→19"), te combineren met push (P5.5).
+- 🟡 F24.1 — **Strava-webhooks** + een kaart na de rit ("+7 squadrats, max square 18→19"), te combineren met push (P5.5). Branch `epic/strava-webhooks`.
+  - 🟡 F24.1a — Server ontvangt Strava-events (`/webhooks/strava`): nieuwe, gewijzigde en verwijderde activiteiten gaan direct in de cache, het GPS-spoor wordt meteen opgehaald, tegelcaches vervallen. Een event is alleen een seintje: de activiteit wordt altijd bij Strava opgehaald met het token van de eigenaar, verwijderen pas als Strava 404 geeft. Intrekken van toegang bij Strava wist de sessies. De app meldt zich bij het opstarten zelf aan bij Strava (geen instellingen nodig). `GET /api/activity-updates` voor de app. *(feat/webhook-ontvangst)*
+  - ❌ F24.1b — App haalt nieuwe ritten op terwijl hij open staat en toont een kaart na de rit ("+7 squadrats, max square 18→19").
 - ✅ F24.2 — Planner-presets, bv. "Zaterdagrondje: racefiets, vlot, 80 km, rondrit vanaf thuis": sectie Voorkeuren in de planner, bewaren met naam en optioneel "start vanaf thuis", toepassen met één tik, verwijderen met ongedaan maken. Per atleet op de server (`/api/settings/presets`). *(feat/thuis-en-presets)*
 - ✅ F24.3 — Thuislocatie per atleet op de server (`athlete_settings`, migratie 4; `PUT /api/settings/home`). Een thuis die alleen op dit apparaat stond gaat eenmalig naar de server; localStorage blijft een kopie voor offline. *(feat/thuis-en-presets)*
 - ❌ F24.4 — Regio schoonvegen en grensverkenner (F16.4/16.5) met lasso-selectie.
