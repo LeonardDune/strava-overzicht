@@ -76,6 +76,20 @@ function latestSessionPerAthlete() {
     return out;
 }
 
+/** Remove every session of an athlete (they revoked the app's access at Strava). */
+function deleteSessionsOfAthlete(athleteId) {
+    const db = conn();
+    let n = 0;
+    db.transaction(() => {
+        const del = db.prepare('DELETE FROM sessions WHERE id = ?');
+        for (const row of db.prepare('SELECT id, data FROM sessions').all()) {
+            const s = JSON.parse(row.data);
+            if (s && String(s.athlete_id) === String(athleteId)) n += del.run(row.id).changes;
+        }
+    })();
+    return n;
+}
+
 /**
  * Whether an access token is expired (or within the safety buffer).
  * @param {number} expiresAt - Unix seconds when the token expires.
@@ -86,4 +100,4 @@ function isExpired(expiresAt, now = Math.floor(Date.now() / 1000), bufferSec = 6
     return !expiresAt || expiresAt - bufferSec <= now;
 }
 
-module.exports = { createSession, getSession, updateSession, deleteSession, latestSessionPerAthlete, isExpired };
+module.exports = { createSession, getSession, updateSession, deleteSession, latestSessionPerAthlete, deleteSessionsOfAthlete, isExpired };

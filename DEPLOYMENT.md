@@ -65,6 +65,7 @@ CI op.
 | `PHOTON_URL` | `http://photon:2322` | Self-hosted Photon (leeg = ORS-geocoding) |
 | `DATA_DIR` | `/data` | Schrijfbare map voor caches + sessies (= het volume) |
 | `DETAIL_SYNC` | *(niet zetten)* | `off` zet het achtergrond-ophalen van gedetailleerde GPS-lijnen (nauwkeurige tegels) uit |
+| `STRAVA_WEBHOOK` | *(niet zetten)* | `off` zet de Strava-webhook uit (zie [Strava-webhook](#strava-webhook-nieuwe-ritten-automatisch)) |
 
 **`NODE_ENV` hoef je niet te zetten** — de `Dockerfile` zet die zelf op
 `production` in de runtime-stage (en juist níét tijdens de build). Zet je 'm tóch,
@@ -74,6 +75,26 @@ dan runtime-only. `PORT` staat op 3000 in het image en kan Coolify injecteren.
 
 Zet in je Strava API-app de **Authorization Callback Domain** op
 `strava-overview.valor-ecosystem.nl`, zodat de OAuth-redirect werkt.
+
+## Strava-webhook (nieuwe ritten automatisch)
+
+Strava meldt nieuwe, gewijzigde en verwijderde activiteiten aan de app via
+`POST /webhooks/strava`, zodat ze binnenkomen zonder dat je de app opent.
+
+**Je hoeft niets in te stellen.** Bij het opstarten kijkt de app bij Strava of er
+een webhook-abonnement voor `https://<domein van REDIRECT_URI>/webhooks/strava`
+bestaat en maakt het aan als dat niet zo is. De verify-token wordt afgeleid van
+`STRAVA_CLIENT_SECRET`. In de Coolify-log staat na een deploy één regel:
+
+- `Strava webhook subscription: created 123456` of `... exists 123456` → werkt;
+- `... other url` → de Strava-app heeft al een abonnement op een ander adres
+  (Strava staat er één per app toe); de app laat dat staan;
+- `... no public url` → `REDIRECT_URI` is geen https-adres (lokaal), dus geen webhook.
+
+Een event is alleen een seintje: de app haalt de activiteit altijd zelf op bij
+Strava met het token van de eigenaar. Een vervalst event kan dus niets toevoegen of
+weggooien. Optioneel: `STRAVA_WEBHOOK_CALLBACK_URL` (ander adres) en
+`STRAVA_WEBHOOK_VERIFY_TOKEN` (eigen token).
 
 ## Routing-engine (Valhalla / ORS)
 

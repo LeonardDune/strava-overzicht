@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchSettings, putHome, fetchActivities, fetchDetailProgress, fetchSyncProgress, fetchExploration, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
+import { fetchActivityUpdates, fetchSettings, putHome, fetchActivities, fetchDetailProgress, fetchSyncProgress, fetchExploration, fetchMaxSquare, fetchMe, fetchStats, fetchTiles, type StatsParams } from './api/client';
 import { detailRefetchInterval } from './lib/detailProgress';
+import { SEEN_KEY, shouldShowCard, type RideSummary } from './lib/afterRide';
 import type { AthleteSettings, LatLng } from './types';
 import {
     PLANNER_OPTIONS_KEY,
@@ -215,6 +216,49 @@ export function useDetailProgress(enabled: boolean) {
         setSeen(done);
     }, [done, seen, queryClient]);
     return q;
+}
+
+/**
+ * New rides while the app is open (F24.1b). Strava tells the server through the
+ * webhook; the app asks the server every minute (and when it comes back into
+ * view) whether anything changed, and then fetches the activities and tiles
+ * again. A recent new ride not yet seen on this device gets a card.
+ */
+export function useActivityUpdates(enabled: boolean, onNewRide: (s: RideSummary) => void) {
+    const queryClient = useQueryClient();
+    const { data } = useQuery({
+        queryKey: ['activityUpdates'],
+        queryFn: fetchActivityUpdates,
+        enabled,
+        refetchInterval: 60 * 1000,
+        staleTime: 0,
+    });
+    const lastVersion = useRef<number | null>(null);
+    const notify = useRef(onNewRide);
+    notify.current = onNewRide;
+    useEffect(() => {
+        if (!data) return;
+        if (lastVersion.current !== null && data.version > lastVersion.current) {
+            for (const key of ['activities', 'tiles', 'maxsquare', 'stats', 'detailProgress']) {
+                queryClient.invalidateQueries({ queryKey: [key] });
+            }
+        }
+        lastVersion.current = data.version;
+        let seen: string | null = null;
+        try {
+            seen = localStorage.getItem(SEEN_KEY);
+        } catch {
+            /* private mode: show it anyway */
+        }
+        if (shouldShowCard(data.summary, seen, Date.now())) {
+            try {
+                localStorage.setItem(SEEN_KEY, data.summary.activityId);
+            } catch {
+                /* ignore */
+            }
+            notify.current(data.summary);
+        }
+    }, [data, queryClient]);
 }
 
 export function useMaxSquare(enabled: boolean) {

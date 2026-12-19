@@ -20,7 +20,10 @@ const {
 const { syncActivities } = require('./server/services/activitySync');
 const syncProgress = require('./server/services/syncProgress');
 const detailSync = require('./server/services/detailSync');
-const { createSession, getSession, updateSession, deleteSession, latestSessionPerAthlete, isExpired } = require('./server/services/session');
+const { createSession, getSession, updateSession, deleteSession, isExpired } = require('./server/services/session');
+const { allAthleteTokens } = require('./server/services/athleteTokens');
+const webhook = require('./server/services/webhook');
+const { rideSummary } = require('./server/services/rideSummary');
 const { identifyFrequentPoints, markHomeBasedCircularActivities, markCommuteActivities, chainActivities, geoDistance, roundCoords } = require('./server/utils/activityProcessing');
 
 const app = express();
@@ -102,6 +105,42 @@ async function requireAuth(req, res, next) {
     next();
 }
 
+/**
+ * Strava webhook (F24.1). GET is Strava's one-time check when the subscription
+ * is created; POST carries the events. Not behind requireAuth: Strava calls it,
+ * and every event is checked against Strava itself (see services/webhook.js).
+ */
+app.get('/webhooks/strava', (req, res) => {
+    const challenge = webhook.challengeFor(req.query);
+    if (!challenge) return res.status(403).json({ error: 'Invalid verification request' });
+    res.json({ 'hub.challenge': challenge });
+});
+app.post('/webhooks/strava', (req, res) => {
+    // Strava wants an answer within two seconds; the work happens afterwards.
+    res.status(200).end();
+    webhook
+        .handleEvent(req.body, { onChange: onWebhookChange, budget: detailSync.budget })
+        .then((r) => console.log('Strava webhook:', JSON.stringify(r)))
+        .catch((e) => console.warn('Strava webhook failed:', e.message));
+});
+
+/**
+ * An activity came in, changed or went away via the webhook: refresh what
+ * depends on it. For a new ride, fetch its full track first (newest first, so
+ * it comes first) and then work out what it added, for the card after the ride.
+ */
+async function onWebhookChange(athleteId, { aspect, token, activityId }) {
+    invalidateTileCaches(athleteId);
+    // Frequent points (home, work) are recomputed on the next /activities.
+    fs.unlink(athleteFile(athleteId, 'frequent_points.json')).catch(() => {});
+    if (aspect === 'deleted') return;
+    if (aspect === 'updated') return detailSync.kick(athleteId, token, { onStored: invalidateTileCaches });
+    await detailSync.runDetailBatch(athleteId, token, { onStored: invalidateTileCaches, batch: 5 });
+    const summary = await rideSummary(athleteId, activityId);
+    if (summary) webhook.recordSummary(athleteId, summary);
+    detailSync.kick(athleteId, token, { onStored: invalidateTileCaches });
+}
+
 // Protected API routes.
 app.use('/api/stats', requireAuth, statsRoutes);
 app.use('/api/tiles', requireAuth, tilesRoutes);
@@ -169,6 +208,15 @@ app.post('/api/logout', (req, res) => {
  */
 app.get('/api/sync-progress', requireAuth, (req, res) => {
     res.json(syncProgress.get(req.athleteId));
+});
+
+/**
+ * GET /api/activity-updates — `{ version, activityId, aspect, summary }` of
+ * the last webhook change, so an open app can fetch new rides and show what
+ * the last one added (version 0 = none).
+ */
+app.get('/api/activity-updates', requireAuth, (req, res) => {
+    res.json(webhook.lastChange(req.athleteId));
 });
 
 /**
@@ -272,28 +320,18 @@ function invalidateTileCaches(athleteId) {
     statsRoutes.invalidateCache(athleteId); // the exploration scoreboard counts tiles too
 }
 
-/** A valid token per athlete with a session, refreshing expired ones. */
-async function athleteTokens() {
-    const out = [];
-    for (const { id, session } of latestSessionPerAthlete()) {
-        try {
-            let token = session.access_token;
-            if (isExpired(session.expires_at)) {
-                const refreshed = await refreshAccessToken(session.refresh_token);
-                updateSession(id, refreshed);
-                token = refreshed.access_token;
-            }
-            out.push({ athleteId: session.athlete_id, token });
-        } catch (err) {
-            console.warn(`No token for athlete ${session.athlete_id}:`, err.response ? err.response.status : err.message);
-        }
-    }
-    return out;
-}
-
 app.listen(port, () => {
     console.log(`App listening at http://localhost:${port}`);
     if (process.env.DETAIL_SYNC !== 'off') {
-        detailSync.startScheduler({ athleteTokens, onStored: invalidateTileCaches });
+        detailSync.startScheduler({ athleteTokens: allAthleteTokens, onStored: invalidateTileCaches });
+    }
+    if (process.env.STRAVA_WEBHOOK !== 'off') {
+        // After listen: Strava checks the callback URL while the subscription is created.
+        setTimeout(() => {
+            webhook
+                .ensureSubscription()
+                .then((r) => console.log('Strava webhook subscription:', r.status, r.id || ''))
+                .catch((e) => console.warn('Strava webhook subscription failed:', e.response ? JSON.stringify(e.response.data) : e.message));
+        }, 2000).unref();
     }
 });
