@@ -59,9 +59,20 @@ function setSubscriptionId(id) {
 
 // Last change per athlete, for the app to notice new rides while it is open.
 const changes = new Map();
-/** `{ version, activityId, aspect }` of the athlete's last webhook change; version 0 = none yet. */
+/**
+ * `{ version, activityId, aspect, summary }` of the athlete's last webhook
+ * change; version 0 = none yet. `summary` is what the last new ride added
+ * (rideSummary.js), set a little later than the change itself.
+ */
 function lastChange(athleteId) {
-    return changes.get(String(athleteId)) || { version: 0, activityId: null, aspect: null };
+    return changes.get(String(athleteId)) || { version: 0, activityId: null, aspect: null, summary: null };
+}
+
+/** Attach the summary of a new ride; bumps the version so an open app picks it up. */
+function recordSummary(athleteId, summary) {
+    const key = String(athleteId);
+    const prev = lastChange(key);
+    changes.set(key, { ...prev, version: Math.max(Date.now(), prev.version + 1), summary });
 }
 
 // One chain of work per athlete, so events of one athlete never interleave.
@@ -135,13 +146,19 @@ async function handleEvent(event, { onChange, budget } = {}) {
         }
         if (!outcome) return { ignored: 'unchanged' };
 
+        const prev = lastChange(ownerId);
         const info = {
-            version: Date.now(),
+            version: Math.max(Date.now(), prev.version + 1),
             activityId: String(objectId),
             aspect: outcome,
+            summary: prev.summary, // the last new ride's card stays until the next one
         };
         changes.set(String(ownerId), info);
-        if (onChange) onChange(ownerId, { ...info, token });
+        if (onChange) {
+            Promise.resolve()
+                .then(() => onChange(ownerId, { ...info, token }))
+                .catch((e) => console.warn('Webhook follow-up failed:', e.message));
+        }
         return { [outcome]: String(objectId) };
     });
 }
@@ -177,5 +194,6 @@ module.exports = {
     handleEvent,
     ensureSubscription,
     lastChange,
+    recordSummary,
     setSubscriptionId,
 };

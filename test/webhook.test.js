@@ -207,3 +207,29 @@ describe('subscription', () => {
         expect(await webhook.ensureSubscription(null)).toEqual({ status: 'no public url' });
     });
 });
+
+describe('ride summary (card after the ride)', () => {
+    it('counts what a new ride added', async () => {
+        const { rideSummary } = require('../server/services/rideSummary');
+        const polyline = require('@mapbox/polyline');
+        // Two rides in Utrecht; the new one goes somewhere else.
+        const old = act(1, '2026-12-01T08:00:00Z', { map: { summary_polyline: polyline.encode([[52.09, 5.12], [52.1, 5.13]]) } });
+        const fresh = act(3, '2026-12-15T08:00:00Z', { distance: 42000, map: { summary_polyline: polyline.encode([[52.2, 5.3], [52.25, 5.4]]) } });
+        await strava.writeActivitiesToCache(ATHLETE, [fresh, old]);
+        const s = await rideSummary(ATHLETE, 3);
+        expect(s).toMatchObject({ activityId: '3', name: 'Rit 3', distance: 42000 });
+        expect(s.after.squadrats).toBeGreaterThan(s.before.squadrats);
+        expect(s.after.squadratinhos).toBeGreaterThan(s.before.squadratinhos);
+        expect(await rideSummary(ATHLETE, 404)).toBeNull();
+    });
+
+    it('keeps the last summary on later changes and bumps the version', async () => {
+        webhook.recordSummary(ATHLETE, { activityId: '3' });
+        const v = webhook.lastChange(ATHLETE).version;
+        remote.set('2', act(2, '2026-12-10T08:00:00Z', { name: 'x' }));
+        await webhook.handleEvent(ev('update', 2));
+        const now = webhook.lastChange(ATHLETE);
+        expect(now.version).toBeGreaterThan(v);
+        expect(now.summary).toEqual({ activityId: '3' });
+    });
+});

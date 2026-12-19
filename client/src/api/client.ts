@@ -18,6 +18,7 @@ import type {
     AthleteSettings,
     PlannerPreset,
 } from '../types';
+import type { ActivityUpdates } from '../lib/afterRide';
 
 async function getJson<T>(url: string): Promise<T> {
     const res = await fetch(url);
@@ -89,6 +90,11 @@ export interface SyncProgress {
 /** Progress of a running first sync (F23.3). */
 export function fetchSyncProgress(): Promise<SyncProgress> {
     return getJson<SyncProgress>('/api/sync-progress');
+}
+
+/** Last change that came in via the Strava webhook, with the card after the last new ride (F24.1b). */
+export function fetchActivityUpdates(): Promise<ActivityUpdates> {
+    return getJson<ActivityUpdates>('/api/activity-updates');
 }
 
 export function fetchDetailProgress(): Promise<DetailProgress> {

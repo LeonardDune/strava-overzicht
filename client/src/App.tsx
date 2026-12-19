@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Map as MapIcon, Compass, LocateFixed, Grid3x3 } from 'lucide-react';
 import type { MapHandle } from './lib/mapHandle';
-import { useSettings, useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress } from './hooks';
+import { useSettings, useActivities, useMe, useTheme, useInstallPrompt, useVisitedTiles, useMaxSquare, useGeolocation, useHome, useOnlineStatus, usePlannerOptions, useDetailProgress, useActivityUpdates } from './hooks';
+import { rideCardMessage } from './lib/afterRide';
 import {
     logout as apiLogout,
     postPlan,
@@ -265,6 +266,21 @@ export default function App() {
         // On a phone, step the sheet down so the route is in view.
         if (!isDesktopPanel()) setSnap('peek');
     }
+
+    // Card after the ride (F24.1b): a new ride came in via the Strava webhook.
+    useActivityUpdates(authed && dataUpdatedAt > 0, (ride) =>
+        showToast({
+            message: rideCardMessage(ride),
+            duration: 15000,
+            action: {
+                label: 'Bekijk',
+                onClick: () => {
+                    setSelectedActivity((prev) => ({ id: Number(ride.activityId), seq: (prev?.seq ?? 0) + 1 }));
+                    if (!isDesktopPanel()) setSnap('peek');
+                },
+            },
+        })
+    );
 
     function toggleLayer(key: LayerKey) {
         setVisibility((v) => ({ ...v, [key]: !v[key] }));
