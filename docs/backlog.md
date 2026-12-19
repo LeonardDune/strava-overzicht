@@ -437,10 +437,10 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 
 ### 🎨 EPIC 26 — UI-herontwerp: één systeem  `NIEUW`  → EPIC 23 (F23.2)
 **Doel:** één visueel systeem voor de hele app in plaats van losse stijlen per paneel. Ontwerp gekozen door Renzo: variant B (filters op de kaart), mockup in het Design-canvas "Verkenpaneel herontwerp". Branch `epic/ui-herontwerp`.
-- 🟡 F26.1 — Systeem en onderdelen: wit paneel in plaats van glas, vijf bedieningselementen (segmenten, sporttegels, aan/uit-tegels, tabs met streep, één gevulde knop), hoogte 36/44, hoeken 10/16, geen ovale chips meer. Modus als segmenten, weergaven als tabs met streep. *(feat/ui-tegels-sportkiezer)*
-- 🟡 F26.2 — Eén sportkiezer (`SportTiles`, `lib/sports.ts`) met dezelfde Nederlandse namen en iconen in Verkennen (meerdere tegelijk, met aantallen) en de planner (één). Het typefilter kan nu meerdere sporten bevatten (`type=Ride,EBikeRide`); het scorebord krijgt alleen een type bij precies één keuze. *(feat/ui-tegels-sportkiezer)*
-- 🟡 F26.3 — Kaartlagen en planner-doelen als aan/uit-tegels in plaats van schakelaars; ondergrond als segmenten "Met reliëf / Klassiek"; squadrats-raster als tegel. Sfeer en periode als segmenten. *(feat/ui-tegels-sportkiezer)*
-- 🟡 F26.4 — Verkennen > Kaart volgens variant B: zoeken, Sport en Lagen als knoppen bovenop de kaart met samenvatting (`MapFilterBar`), tijdlijn zwevend onderaan; op desktop als uitklapper, op de telefoon als onderblad met "Klaar". Het paneel toont in deze weergave alleen modus en weergaven. Op de telefoon staat de samenvatting in de kop van de tijdlijn. *(feat/ui-filters-op-kaart)*
+- ✅ F26.1 — Systeem en onderdelen: wit paneel in plaats van glas, vijf bedieningselementen (segmenten, sporttegels, aan/uit-tegels, tabs met streep, één gevulde knop), hoogte 36/44, hoeken 10/16, geen ovale chips meer. Modus als segmenten, weergaven als tabs met streep. *(PR 105)*
+- ✅ F26.2 — Eén sportkiezer (`SportTiles`, `lib/sports.ts`) met dezelfde Nederlandse namen en iconen in Verkennen (meerdere tegelijk, met aantallen) en de planner (één). Het typefilter kan nu meerdere sporten bevatten (`type=Ride,EBikeRide`); het scorebord krijgt alleen een type bij precies één keuze. *(PR 105)*
+- ✅ F26.3 — Kaartlagen en planner-doelen als aan/uit-tegels in plaats van schakelaars; ondergrond als segmenten "Met reliëf / Klassiek"; squadrats-raster als tegel. Sfeer en periode als segmenten. *(PR 105)*
+- ✅ F26.4 — Verkennen > Kaart volgens variant B: zoeken, Sport en Lagen als knoppen bovenop de kaart met samenvatting (`MapFilterBar`), tijdlijn zwevend onderaan; op desktop als uitklapper, op de telefoon als onderblad met "Klaar". Het paneel toont in deze weergave alleen modus en weergaven. Op de telefoon staat de samenvatting in de kop van de tijdlijn. *(PR 105)*
 
 ---
 
