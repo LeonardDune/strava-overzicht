@@ -155,6 +155,8 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.stats.insertedCount).toBeGreaterThan(0);
         // Two distinct placed points → the loop is built by inflating through them.
         expect(json.debug.branch).toBe('roundtrip-inflate');
+        expect(json.debug.routingCalls).toBeLessThanOrEqual(28);
+        expect(json.debug.chosenNewTiles).toBe(json.stats.newTileCount);
         // It honours the user's points: the route passes through both S and E …
         expect(minDistToRoute(S, json.route.geometry.coordinates)).toBeLessThan(300);
         expect(minDistToRoute(E, json.route.geometry.coordinates)).toBeLessThan(300);
@@ -194,6 +196,10 @@ describe('POST /api/plan — distance-first loop', () => {
         });
         expect(status).toBe(200);
         expect(json.debug.branch).toBe('roundtrip-circle');
+        // Two distinct directions are swept within the routing budget.
+        expect(json.debug.routingCalls).toBeLessThanOrEqual(28);
+        expect(json.debug.candidates).toBeGreaterThan(8);
+        expect(json.debug.candidatesInBand).toBeGreaterThan(0);
         expect(json.stats.distanceKm).toBeGreaterThan(75.9);
         expect(json.stats.distanceKm).toBeLessThan(84.1);
         expect(loopGapMeters(json.route.geometry.coordinates)).toBeLessThan(300);

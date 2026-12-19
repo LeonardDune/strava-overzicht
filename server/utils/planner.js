@@ -239,6 +239,129 @@ function detourCount(coords, opts = {}) {
     return count;
 }
 
+/**
+ * Share (0..1) of a line's length that runs through tiles NOT in `visited`, at
+ * zoom z. Sampled every ~25 m. Measures how much of a route is new terrain.
+ * @param {Array<[number,number]>} coords - [lng,lat] pairs
+ * @param {Set<string>} visited - tile keys
+ * @param {number} z
+ * @param {(lat:number,lng:number,z:number)=>{x:number,y:number}} toTile
+ * @returns {number}
+ */
+function unriddenShare(coords, visited, z, toTile) {
+    let total = 0;
+    let fresh = 0;
+    for (let i = 1; i < coords.length; i++) {
+        const a = coords[i - 1];
+        const b = coords[i];
+        const len = haversineMeters([a[1], a[0]], [b[1], b[0]]);
+        if (len === 0) continue;
+        const steps = Math.max(1, Math.ceil(len / 25));
+        for (let k = 0; k < steps; k++) {
+            const f = (k + 0.5) / steps;
+            const t = toTile(a[1] + (b[1] - a[1]) * f, a[0] + (b[0] - a[0]) * f, z);
+            total += len / steps;
+            if (!visited.has(`${t.x},${t.y}`)) fresh += len / steps;
+        }
+    }
+    return total > 0 ? fresh / total : 0;
+}
+
+// Candidate selection weights. Distance error and roughness are in "share of the
+// target distance"; goal bonuses only apply to candidates inside the distance
+// band, so they decide BETWEEN good loops and never pull a loop off-distance.
+const COST = {
+    revCost: 0.02, // each detour blob costs ~2% of the target
+    tileBonus: 0.01, // each new squadrat is worth ~1% of the target ...
+    tileBonusCap: 0.1, // ... up to 10%
+    newRoadBonus: 0.15, // a fully unridden loop is worth 15%
+};
+
+/**
+ * Cost of a candidate route (lower = better).
+ * @param {{dist:number, rev:number, newTiles?:number, newShare?:number}} c
+ * @param {{targetM:number, band:number, squadrats?:boolean, preferNewRoads?:boolean}} g
+ *   band = allowed relative error (e.g. 0.05)
+ */
+function candidateCost(c, g) {
+    const e = Math.abs(c.dist - g.targetM) / g.targetM;
+    let cost = e + COST.revCost * (c.rev || 0);
+    if (e <= g.band) {
+        if (g.squadrats) cost -= Math.min(COST.tileBonus * (c.newTiles || 0), COST.tileBonusCap);
+        if (g.preferNewRoads) cost -= COST.newRoadBonus * (c.newShare || 0);
+    }
+    return cost;
+}
+
+/**
+ * Smallest angle (degrees, 0..180) between two bearings.
+ */
+function angleDiff(a, b) {
+    const d = Math.abs((((a - b) % 360) + 540) % 360 - 180);
+    return d;
+}
+
+/**
+ * Score each loop orientation on the WHOLE circle it would ride, not on one
+ * point: for bearing o the circle has its centre `radiusM` from the start in
+ * direction o, so the start lies on it. Returns orientations sorted best first.
+ * @param {{lat:number,lng:number}} start
+ * @param {number} radiusM
+ * @param {(p:[number,number])=>number} scoreAt - [lng,lat] → desirability
+ * @param {{orientations?:number, spacingM?:number, blocked?:(o:number)=>number}} [opts]
+ *   blocked(o) = penalty for an orientation (e.g. share of unroutable probes)
+ * @returns {Array<{bearing:number, score:number}>}
+ */
+function rankLoopOrientations(start, radiusM, scoreAt, opts = {}) {
+    const n = opts.orientations ?? 24;
+    const spacing = opts.spacingM ?? 400;
+    const k = Math.max(24, Math.min(200, Math.round((2 * Math.PI * radiusM) / spacing)));
+    const out = [];
+    for (let i = 0; i < n; i++) {
+        const o = (360 * i) / n;
+        const c = destPoint(start, o, radiusM);
+        const center = { lat: c[1], lng: c[0] };
+        let sum = 0;
+        for (let j = 0; j < k; j++) sum += scoreAt(destPoint(center, (360 * j) / k, radiusM));
+        const penalty = opts.blocked ? opts.blocked(o) : 0;
+        out.push({ bearing: o, score: sum / k - penalty });
+    }
+    return out.sort((a, b) => b.score - a.score);
+}
+
+/**
+ * The best orientation plus up to `count - 1` others that differ by at least
+ * `minSepDeg`, so alternative candidates really go somewhere else.
+ */
+function distinctOrientations(ranked, count = 2, minSepDeg = 60) {
+    const picked = [];
+    for (const r of ranked) {
+        if (picked.length >= count) break;
+        if (picked.every((p) => angleDiff(p.bearing, r.bearing) >= minSepDeg)) picked.push(r);
+    }
+    return picked;
+}
+
+/**
+ * Run async task functions with at most `limit` in flight; results keep order.
+ * @template T
+ * @param {Array<() => Promise<T>>} tasks
+ * @param {number} limit
+ * @returns {Promise<T[]>}
+ */
+async function runLimited(tasks, limit) {
+    const results = new Array(tasks.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < tasks.length) {
+            const i = next++;
+            results[i] = await tasks[i]();
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+    return results;
+}
+
 module.exports = {
     haversineMeters,
     destPoint,
@@ -248,4 +371,11 @@ module.exports = {
     bestArcBearing,
     countSharpReversals,
     detourCount,
+    unriddenShare,
+    candidateCost,
+    angleDiff,
+    rankLoopOrientations,
+    distinctOrientations,
+    runLimited,
+    COST,
 };
