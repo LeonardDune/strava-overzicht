@@ -26,6 +26,7 @@ export interface TileUtilsApi {
     tileCenter(x: number, y: number, z: number): LatLng;
     tileKey(x: number, y: number): string;
     polylineToTiles(latlngs: [number, number][], z: number): Set<string>;
+    polylineToTilesInset(latlngs: [number, number][], z: number, insetM: number): Set<string>;
     visitedTiles(activities: unknown[], z: number, decode?: (encoded: string) => [number, number][]): Set<string>;
 }
 

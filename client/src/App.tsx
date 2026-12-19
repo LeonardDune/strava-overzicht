@@ -23,7 +23,7 @@ import { optionsFromSavedRoute } from './lib/plannerOptions';
 import { autoRouteName } from './lib/routeName';
 import { MODE_VIEWS, VIEW_LABELS, modeOf, parseUrlState, buildUrlSearch, type Mode, type View } from './lib/navigation';
 import Toast, { useToast } from './components/Toast';
-import type { Activity, PlannerPreset, LatLng, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
+import type { Activity, PlannerPreset, LatLng, PlanPoint, PlannerMode, PlannerVibe, Waypoint, SavedRoute, RouteGeometry, GeocodeResult, ElevationPoint } from './types';
 import AppBar from './components/AppBar';
 import MapView, { type MapViewProps } from './components/MapView';
 // The MapLibre map is the default; it is a large bundle, so the Leaflet fallback does not load it.
@@ -204,32 +204,45 @@ export default function App() {
     function handleGrowSquare(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) {
         const info = maxSquareQ.data;
         if (!info || info.needed.length === 0) return;
-        const placed: LatLng[] = points.map((p) => ({ lat: p.lat, lng: p.lng }));
-        const tiles: LatLng[] = info.needed.map((t) => ({ lat: t.lat, lng: t.lng }));
+        const placed: PlanPoint[] = points.map((p) => ({ lat: p.lat, lng: p.lng }));
+        // Each tile only needs to be touched: the server moves its centre to the
+        // cheapest road point inside the tile (and skips tiles without a road).
+        const tiles: PlanPoint[] = info.needed.map((t) => ({ lat: t.lat, lng: t.lng, tile: `${t.x},${t.y}` }));
 
         // Honour the points you placed: with two or more, they stay the route's
         // skeleton (start/vias/end in order) and the tiles are woven in between
         // (cheapest-insertion). With one or none, that point is the start and the
         // tiles are ordered after it (nearest-neighbour + 2-opt, low backtrack).
-        let pts: LatLng[];
+        let pts: PlanPoint[];
         if (placed.length >= 2) {
-            pts = weaveTiles(placed, tiles, 48);
+            pts = weaveTiles(placed, tiles, 48) as PlanPoint[];
         } else {
             const start: LatLng | null = placed[0] ?? home ?? gps;
             if (!start) {
                 showToast({ message: 'Stel eerst een startpunt in: zet "Thuis", gebruik je GPS-locatie, of tik een punt op de kaart.', duration: 7000 });
                 return;
             }
-            pts = [start, ...orderTour(start, tiles, 46)];
+            pts = [{ lat: start.lat, lng: start.lng }, ...(orderTour(start, tiles, 46) as PlanPoint[])];
         }
         setOpenedRoute(null);
-        setPoints(pts.map((p) => ({ id: crypto.randomUUID(), ...p })));
+        const wps = pts.map((p) => ({ id: crypto.randomUUID(), lat: p.lat, lng: p.lng }));
+        setPoints(wps);
         // Honour the planner's options (target distance, squadrats, ongereden
         // wegen, round trip) so growing the square respects the ride you asked
         // for — otherwise the needed tiles are just strung together as an
         // out-and-back that ignores the distance slider.
         setLastParams(params);
-        planMutation.mutate({ points: pts, ...params });
+        planMutation.mutate(
+            { points: pts, ...params },
+            {
+                onSuccess: (data) => {
+                    const r = data.resolvedPoints;
+                    if (!r || r.length !== wps.length) return;
+                    // Move the markers onto the entry points; drop skipped tiles.
+                    setPoints(wps.flatMap((w, i) => (r[i] ? [{ ...w, lat: r[i]!.lat, lng: r[i]!.lng }] : [])));
+                },
+            }
+        );
     }
 
     // The route geometry currently on the map: a fresh plan takes precedence,

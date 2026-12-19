@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import { lngLatToTile } from '../shared/tiles.js';
 import {
+    candidateCost,
+    rankLoopOrientations,
+    distinctOrientations,
+    unriddenShare,
+    runLimited,
+    angleDiff,
     haversineMeters,
     destPoint,
     bearingBetween,
@@ -154,5 +161,76 @@ describe('detourCount (out-and-back needles + rectangular combs)', () => {
     it('catches an out-and-back needle', () => {
         const needle = densify([[5.0, 51.9], [5.004, 51.905], [5.0, 51.9], [5.0, 51.89]]);
         expect(detourCount(needle)).toBeGreaterThanOrEqual(1);
+    });
+});
+
+describe('candidate selection with goals', () => {
+    const goals = { targetM: 100000, band: 0.05, squadrats: true, preferNewRoads: true };
+
+    it('lets new squadrats decide between two loops inside the band', () => {
+        const a = { dist: 100000, rev: 0, newTiles: 2, newShare: 0.1 };
+        const b = { dist: 103000, rev: 0, newTiles: 9, newShare: 0.1 };
+        expect(candidateCost(b, goals)).toBeLessThan(candidateCost(a, goals));
+    });
+
+    it('lets unridden length decide between two loops inside the band', () => {
+        const a = { dist: 99000, rev: 0, newTiles: 0, newShare: 0.1 };
+        const b = { dist: 102000, rev: 0, newTiles: 0, newShare: 0.6 };
+        expect(candidateCost(b, goals)).toBeLessThan(candidateCost(a, goals));
+    });
+
+    it('never rewards a loop outside the distance band', () => {
+        const inBand = { dist: 104000, rev: 0, newTiles: 0, newShare: 0 };
+        const outBand = { dist: 112000, rev: 0, newTiles: 30, newShare: 1 };
+        expect(candidateCost(inBand, goals)).toBeLessThan(candidateCost(outBand, goals));
+    });
+
+    it('ignores goals that are switched off', () => {
+        const c = { dist: 100000, rev: 1, newTiles: 20, newShare: 1 };
+        expect(candidateCost(c, { ...goals, squadrats: false, preferNewRoads: false })).toBeCloseTo(0.02);
+    });
+
+    it('measures the unridden share of a line', () => {
+        // East-west line; mark the western half of its z14 tiles visited.
+        const coords = [[5.0, 52.0], [5.1, 52.0]];
+        const visited = new Set();
+        for (let lng = 5.0; lng < 5.05; lng += 0.001) {
+            const t = lngLatToTile(52.0, lng, 14);
+            visited.add(`${t.x},${t.y}`);
+        }
+        const share = unriddenShare(coords, visited, 14, lngLatToTile);
+        expect(share).toBeGreaterThan(0.35);
+        expect(share).toBeLessThan(0.65);
+        expect(unriddenShare(coords, new Set(), 14, lngLatToTile)).toBe(1);
+    });
+
+    it('ranks loop orientations on the whole circle and skips blocked ones', () => {
+        const start = { lat: 52.0, lng: 5.0 };
+        // Desirable terrain lies north of the start.
+        const scoreAt = ([, lat]) => (lat > 52.02 ? 1 : 0);
+        const ranked = rankLoopOrientations(start, 5000, scoreAt);
+        expect(angleDiff(ranked[0].bearing, 0)).toBeLessThanOrEqual(15);
+        // Block the north: the winner moves away from it.
+        const blockedRank = rankLoopOrientations(start, 5000, scoreAt, { blocked: (o) => (angleDiff(o, 0) <= 60 ? 5 : 0) });
+        expect(angleDiff(blockedRank[0].bearing, 0)).toBeGreaterThan(60);
+    });
+
+    it('picks distinct orientations at least 60° apart', () => {
+        const ranked = [{ bearing: 0 }, { bearing: 15 }, { bearing: 30 }, { bearing: 90 }];
+        expect(distinctOrientations(ranked, 2, 60).map((r) => r.bearing)).toEqual([0, 90]);
+    });
+
+    it('runs tasks with a concurrency limit and keeps their order', async () => {
+        let inFlight = 0;
+        let peak = 0;
+        const tasks = [30, 5, 20, 1, 10].map((ms, i) => async () => {
+            inFlight++;
+            peak = Math.max(peak, inFlight);
+            await new Promise((r) => setTimeout(r, ms));
+            inFlight--;
+            return i;
+        });
+        expect(await runLimited(tasks, 2)).toEqual([0, 1, 2, 3, 4]);
+        expect(peak).toBe(2);
     });
 });

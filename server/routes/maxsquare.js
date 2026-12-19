@@ -6,10 +6,21 @@ const { readActivitiesWithDetail } = require('../services/strava');
 const { visitedTiles, tileCenter, tileToBounds } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 const { maxSquareInfo } = require('../utils/maxSquare');
 const { athleteKey, invalidateAthlete } = require('../utils/athleteCache');
+const { getSettings } = require('../services/settings');
 
 const router = express.Router();
 const cache = new NodeCache({ stdTTL: 3600 });
 const Z = 14; // squadrats
+
+/** Fractional z14 tile coordinates of a lat/lng. */
+function fracTile(lat, lng) {
+    const n = Math.pow(2, Z);
+    const latRad = (lat * Math.PI) / 180;
+    return {
+        fx: ((lng + 180) / 360) * n,
+        fy: ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n,
+    };
+}
 
 /** Geographic bounds of a tile block x0..x1, y0..y1 (y grows south). */
 function blockBounds(x0, y0, x1, y1) {
@@ -25,12 +36,21 @@ function blockBounds(x0, y0, x1, y1) {
  */
 router.get('/', async (req, res) => {
     try {
-        const cacheKey = athleteKey(req.athleteId, 'maxsquare');
+        // Home (if set) decides which of the four growth windows is cheapest to
+        // ride; it is part of the cache key so moving home re-picks the window.
+        let home = null;
+        try {
+            home = getSettings(req.athleteId).home;
+        } catch {
+            home = null;
+        }
+        const cacheKey = athleteKey(req.athleteId, 'maxsquare') + (home ? `:${home.lat.toFixed(4)},${home.lng.toFixed(4)}` : '');
         let payload = cache.get(cacheKey);
         if (!payload) {
             const activities = await readActivitiesWithDetail(req.athleteId);
             const visited = visitedTiles(activities, Z, polyline.decode);
-            const info = maxSquareInfo(visited);
+            const from = home ? fracTile(home.lat, home.lng) : null;
+            const info = maxSquareInfo(visited, from ? { from } : {});
 
             const square = info.square.size > 0
                 ? { ...info.square, bounds: blockBounds(info.square.x0, info.square.y0, info.square.x1, info.square.y1) }

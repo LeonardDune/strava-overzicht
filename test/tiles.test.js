@@ -5,6 +5,8 @@ import {
     tileToBounds,
     tileCenter,
     polylineToTiles,
+    polylineToTilesInset,
+    tileToLatLng,
     visitedTiles,
     visitFrequency,
     tileKey,
@@ -43,6 +45,58 @@ describe('polylineToTiles', () => {
         const tiles = polylineToTiles(latlngs, 14);
         expect(tiles.size).toBe(1);
         expect(tiles.has(tileKey(8419, 5411))).toBe(true);
+    });
+});
+
+describe('polylineToTiles: the line between vertices', () => {
+    const z = 17;
+    // A straight east-west line of ~2 km with only two vertices.
+    const a = [52.0, 5.0];
+    const b = [52.0, 5.03];
+
+    it('fills every tile a long straight segment crosses', () => {
+        const tiles = polylineToTiles([a, b], z);
+        const x0 = lngLatToTile(a[0], a[1], z).x;
+        const x1 = lngLatToTile(b[0], b[1], z).x;
+        // One row of tiles from x0 to x1, none skipped.
+        expect(tiles.size).toBe(x1 - x0 + 1);
+    });
+
+    it('counts a tile whose corner the segment only clips', () => {
+        // Diagonal through the shared corner region of four tiles, slightly off
+        // the exact corner so it passes through a neighbour tile.
+        const { x, y } = lngLatToTile(52.0, 5.0, z);
+        const nw = tileToLatLng(x + 1, y + 1, z); // SE corner of (x, y)
+        const p = [nw.lat + 0.0008, nw.lng - 0.0012];
+        const q = [nw.lat - 0.0008, nw.lng + 0.0010];
+        const tiles = polylineToTiles([p, q], z);
+        expect(tiles.size).toBe(3);
+    });
+
+    it('does not fill a gap longer than 3 km (GPS pause or train)', () => {
+        const far = [52.0, 5.1]; // ~6.9 km east
+        const tiles = polylineToTiles([a, far], z);
+        expect(tiles.size).toBe(2);
+    });
+});
+
+describe('polylineToTilesInset', () => {
+    const z = 14;
+    const { x, y } = lngLatToTile(52.0, 5.0, z);
+    const b = tileToBounds(x, y, z);
+    const midLat = (b.north + b.south) / 2;
+
+    it('skips a tile the line only grazes', () => {
+        // Runs ~10 m inside the west edge of the neighbour tile (x+1): crosses it, but barely.
+        const lng = b.east + 0.00015;
+        const line = [[b.north - 0.001, lng], [b.south + 0.001, lng]];
+        expect(polylineToTiles(line, z).has(tileKey(x + 1, y))).toBe(true);
+        expect(polylineToTilesInset(line, z, 30).has(tileKey(x + 1, y))).toBe(false);
+    });
+
+    it('keeps a tile the line enters deep enough', () => {
+        const line = [[midLat, b.west - 0.002], [midLat, b.west + 0.003]]; // ~200 m inside
+        expect(polylineToTilesInset(line, z, 30).has(tileKey(x, y))).toBe(true);
     });
 });
 
