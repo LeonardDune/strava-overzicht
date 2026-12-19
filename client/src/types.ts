@@ -122,8 +122,13 @@ export interface GeocodeResult extends LatLng {
     kind: string | null;
 }
 
+/** A planner point; `tile` ("x,y" at z14) marks a tile that only needs to be touched. */
+export interface PlanPoint extends LatLng {
+    tile?: string;
+}
+
 export interface PlanRequest {
-    points: LatLng[];
+    points: PlanPoint[];
     mode: PlannerMode;
     roundTrip: boolean;
     squadrats: boolean;
@@ -140,6 +145,8 @@ export interface PlanResponse {
         distanceMeters: number;
     } | null;
     newTiles: string[];
+    /** Where tile targets ended up (null = tile skipped, no road inside). */
+    resolvedPoints?: (LatLng | null)[];
     stats: {
         distanceKm: number;
         newTileCount: number;

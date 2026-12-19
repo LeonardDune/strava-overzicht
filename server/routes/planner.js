@@ -19,6 +19,7 @@ const {
     runLimited,
 } = require('../utils/planner');
 const { hotTileRects } = require('../utils/hotTiles');
+const { tileSamples, bestEntry, corridorTiles, insertAlongRoute } = require('../utils/tileTargets');
 const { downsampleLine, buildProfile } = require('../utils/elevation');
 const { visitedTiles, visitFrequency, polylineToTiles, polylineToTilesInset, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
@@ -35,6 +36,8 @@ const MAX_ROUTING_CALLS = 32; // budget for all sweeps together (2 directions/si
 const EXCLUDE_PERIMETER_M = Number(process.env.ROUTE_EXCLUDE_PERIMETER_M) || 10000;
 const EXCLUDE_VERTICES = Number(process.env.ROUTE_EXCLUDE_VERTICES) || 100;
 const ROUTE_CONCURRENCY = 4; // routing calls in flight at once (keeps a self-hosted engine and ORS limits happy)
+const PICKUP_MAX_M = 900; // squadrats within this distance of a loop are worth a detour check
+const PICKUP_BASES = 2; // loops we try to enrich with tile pickups (1 locate + 1 route each)
 const ZF = 17; // fine grid for "ongereden wegen" (squadratinhos, ~190 m)
 // Snap limits (metres). User waypoints stay tight (reach roughly there); the
 // generated loop points snap generously to *some* road — the engine's costing
@@ -69,7 +72,8 @@ function newTilesOnRoute(geometry, visited) {
 const VIBES = new Set(['natuur', 'vlak', 'klimmen', 'vlot']);
 
 router.post('/', async (req, res) => {
-    const { points, mode, roundTrip, squadrats, targetKm, preferNewRoads } = req.body || {};
+    const { points: inPoints, mode, roundTrip, squadrats, targetKm, preferNewRoads } = req.body || {};
+    let points = inPoints;
     // Unknown/absent vibe → no override (undefined), so old clients keep working.
     const vibe = VIBES.has(req.body?.vibe) ? req.body.vibe : undefined;
 
@@ -93,6 +97,57 @@ router.post('/', async (req, res) => {
     const warnings = [];
 
     try {
+        // Tile targets (e.g. "max square vergroten"): a point that carries `tile`
+        // ("x,y" at z14) only needs to TOUCH that tile. Replace its centre by the
+        // road point inside the tile that adds the least between its neighbours;
+        // two passes, so neighbouring tile targets settle on each other. A tile
+        // with no road inside is dropped with a warning.
+        let resolvedPoints = null;
+        const tileOf = (p) => (typeof p.tile === 'string' && /^\d+,\d+$/.test(p.tile) ? p.tile.split(',').map(Number) : null);
+        if (points.some(tileOf) && routing.supportsLocate()) {
+            const idx = points.map((p, i) => (tileOf(p) ? i : -1)).filter((i) => i >= 0);
+            const samplesPer = idx.map((i) => {
+                const [x, y] = tileOf(points[i]);
+                return tileSamples(x, y, Z, 60, 3);
+            });
+            let snapped = [];
+            try {
+                snapped = await routing.locate(samplesPer.flat(), mode, { radiusMeters: 200, vibe });
+            } catch {
+                snapped = samplesPer.flat().map(() => null);
+            }
+            const cur = points.map((p) => [p.lng, p.lat]);
+            const entries = new Map();
+            for (let pass = 0; pass < 2; pass++) {
+                let off = 0;
+                idx.forEach((i, j) => {
+                    const [x, y] = tileOf(points[i]);
+                    const sl = snapped.slice(off, off + samplesPer[j].length);
+                    off += samplesPer[j].length;
+                    const prev = i > 0 ? cur[i - 1] : null;
+                    const next = i < cur.length - 1 ? cur[i + 1] : roundTrip ? cur[0] : null;
+                    const e = bestEntry(sl, x, y, Z, prev, next, 30);
+                    entries.set(i, e);
+                    if (e) cur[i] = e;
+                });
+            }
+            const dropped = idx.filter((i) => !entries.get(i));
+            resolvedPoints = points.map((p, i) => {
+                if (!tileOf(p)) return { lat: p.lat, lng: p.lng };
+                const e = entries.get(i);
+                return e ? { lat: e[1], lng: e[0] } : null;
+            });
+            points = resolvedPoints.filter(Boolean);
+            if (dropped.length) {
+                warnings.push(
+                    `${dropped.length === 1 ? '1 tegel heeft' : `${dropped.length} tegels hebben`} geen berijdbare weg binnen de tegel en ${dropped.length === 1 ? 'is' : 'zijn'} overgeslagen.`
+                );
+            }
+            if (points.length < 2) {
+                return res.status(422).json({ error: 'Te weinig bereikbare punten over: de gekozen tegels hebben geen berijdbare weg.', warnings });
+            }
+        }
+
         // Ordered waypoints, optionally closing the loop back to start.
         const waypoints = points.map((p) => [p.lng, p.lat]);
         if (roundTrip) waypoints.push([points[0].lng, points[0].lat]);
@@ -197,6 +252,7 @@ router.post('/', async (req, res) => {
                 newTiles: squadrats ? newTilesOnRoute(rt.geometry, visited).length : 0,
                 newShare: visitedF ? unriddenShare(coords, visitedF, ZF, lngLatToTile) : 0,
                 avoidHot: !!rt._avoidHot,
+                pickup: rt._pickup || 0,
             });
             return rt.distanceMeters;
         };
@@ -238,6 +294,70 @@ router.post('/', async (req, res) => {
                     else b = mid;
                 }
             }
+        };
+
+        // Squadrats "aantikken": take the best loop(s), find unvisited tiles close
+        // to them, and route a variant through the cheapest road point INSIDE
+        // each tile (not its centre), as many as the distance slack allows. The
+        // variants join the candidates; a pickup that costs a spur loses to the
+        // clean loop unless it catches enough tiles to be worth it.
+        const pickupTiles = async () => {
+            if (!squadrats || !routing.supportsLocate() || !cands.length) return;
+            const ranked = cands
+                .filter((c) => c.route._coords)
+                .sort((a, b) => candidateCost(a, goals) - candidateCost(b, goals));
+            if (!ranked.length) return;
+            const bases = [ranked[0]];
+            const shorter = ranked.find((c) => c !== ranked[0] && c.dist < ranked[0].dist && c.dist >= targetM * 0.8);
+            if (shorter) bases.push(shorter);
+            await Promise.all(
+                bases.slice(0, PICKUP_BASES).map(async (base) => {
+                    const coords = base.route.geometry.coordinates;
+                    const slack = targetM * (1 + TARGET_BAND * 0.6) - base.dist;
+                    if (slack <= 0) return;
+                    const caught = new Set(newTilesOnRoute(base.route.geometry, visited));
+                    const tiles = corridorTiles(coords, visited, caught, Z, PICKUP_MAX_M, 16);
+                    if (!tiles.length) return;
+                    const samplesPer = tiles.map((t) => tileSamples(t.x, t.y, Z, 60, 3));
+                    let snapped;
+                    try {
+                        snapped = await routing.locate(samplesPer.flat(), mode, { radiusMeters: 200, vibe });
+                    } catch {
+                        return;
+                    }
+                    let off = 0;
+                    const options = [];
+                    tiles.forEach((t, j) => {
+                        const sl = snapped.slice(off, off + samplesPer[j].length);
+                        off += samplesPer[j].length;
+                        const rp = coords[t.index];
+                        const entry = bestEntry(sl, t.x, t.y, Z, rp, rp, 30);
+                        if (!entry) return;
+                        // Out and back to the entry, with a road-detour factor.
+                        const extra = 2.6 * haversineMeters([rp[1], rp[0]], [entry[1], entry[0]]);
+                        options.push({ pt: entry, index: t.index, extra });
+                    });
+                    options.sort((a, b) => a.extra - b.extra);
+                    const picked = [];
+                    let used = 0;
+                    for (const o of options) {
+                        if (used + o.extra > slack) continue;
+                        if (base.route._coords.length + picked.length + 1 > MAX_COORDS) break;
+                        picked.push(o);
+                        used += o.extra;
+                    }
+                    if (!picked.length) return;
+                    const controls = insertAlongRoute(base.route._coords, picked, coords);
+                    calls.n++;
+                    const rt = await routeVia(controls, base.route._avoidHot ? avoid : undefined);
+                    if (!rt) return;
+                    rt._coords = controls;
+                    rt._inserted = (base.route._inserted || 0) + picked.length;
+                    rt._avoidHot = base.route._avoidHot;
+                    rt._pickup = picked.length;
+                    addCand(rt);
+                })
+            );
         };
 
         const calls = { n: 0 };
@@ -326,6 +446,7 @@ router.post('/', async (req, res) => {
                 const coords = [...pts, [start.lng, start.lat]]; // close the loop
                 const rt = await routeVia(coords, extra);
                 if (rt) {
+                    rt._coords = coords;
                     rt._inserted = K;
                     rt._avoidHot = !!extra;
                 }
@@ -335,6 +456,7 @@ router.post('/', async (req, res) => {
                 ...orients.map((o) => sweep(buildFor(o), R0 * 0.45, R0 * 1.15, calls)),
                 ...(avoid ? [sweep(buildFor(orients[0], avoid), R0 * 0.45, R0 * 1.15, calls, [], 4)] : []),
             ]);
+            await pickupTiles();
             const best = pickBest();
             if (best) {
                 route = best.route;
@@ -422,6 +544,7 @@ router.post('/', async (req, res) => {
                 if (bulge < 50) {
                     const rt = await routeVia(seq, extra);
                     if (rt) {
+                        rt._coords = seq;
                         rt._inserted = 0;
                         rt._avoidHot = !!extra;
                     }
@@ -466,6 +589,7 @@ router.post('/', async (req, res) => {
                 }
                 const rt = await routeVia(coords, extra);
                 if (rt) {
+                    rt._coords = coords;
                     rt._inserted = coords.length - seq.length;
                     rt._avoidHot = !!extra;
                 }
@@ -479,6 +603,7 @@ router.post('/', async (req, res) => {
                 // Avoid-variant on the best side, bare loop included.
                 ...(avoid ? [sweep(buildFor(sides[0].sign, avoid), bMin, bMax, calls, [0], 4)] : []),
             ]);
+            await pickupTiles();
             const best = pickBest();
             if (best) {
                 route = best.route;
@@ -538,6 +663,9 @@ router.post('/', async (req, res) => {
                 ...(avgVisitFreq != null ? { avgVisitFreq } : {}),
             },
             warnings,
+            // Where tile targets ended up (null = tile skipped), so the client can
+            // move its markers onto the real entry points.
+            ...(resolvedPoints ? { resolvedPoints } : {}),
             // Diagnostics (opt-in via `debug:true`) so we can see, from a real run,
             // which strategy ran and how far off the target it landed — without
             // exposing anything or guessing.
@@ -562,6 +690,7 @@ router.post('/', async (req, res) => {
                           routingCalls: calls.n,
                           candidates: cands.length,
                           candidatesInBand: cands.filter((c) => c.err <= band).length,
+                          pickupCandidates: cands.filter((c) => c.pickup > 0).length,
                           hotTilesExcluded: hot.tiles,
                           hotPerimeterM: hot.perimeterM,
                           ...(chosen
@@ -569,6 +698,7 @@ router.post('/', async (req, res) => {
                                     chosenNewTiles: chosen.newTiles,
                                     chosenNewSharePct: Math.round(chosen.newShare * 100),
                                     chosenAvoidsHotRoads: chosen.avoidHot,
+                                    chosenPickupTiles: chosen.pickup,
                                 }
                               : {}),
                       },

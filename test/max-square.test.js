@@ -49,6 +49,25 @@ describe('tilesToGrowSquare', () => {
         expect(grow.needed).toEqual(['2,2']); // completing the 3x3 needs just that tile
     });
 
+    it('with a home, picks the window on the home side (all windows tie)', () => {
+        const s = block(10, 10, 2, 2); // lone 2x2: every 3x3 window needs 5 tiles
+        const sq = maxSquare(s);
+        const west = tilesToGrowSquare(s, sq, { from: { fx: 0, fy: 11 } });
+        expect(west.window.x0).toBe(9); // grows toward the west
+        const east = tilesToGrowSquare(s, sq, { from: { fx: 30, fy: 11 } });
+        expect(east.window.x0).toBe(10); // grows toward the east
+    });
+
+    it('does not trade more than 2 extra tiles for a closer window', () => {
+        const s = block(0, 0, 3, 3);
+        s.delete('2,2'); // the 3x3 at (0,0) needs just 1 tile
+        // Home far to the north-west: the NW window needs 5 tiles (4 more than the
+        // best), so it is ruled out; a window needing at most 3 is taken.
+        const grow = tilesToGrowSquare(s, maxSquare(s), { from: { fx: -50, fy: -50 } });
+        expect(grow.needed.length).toBeLessThanOrEqual(3);
+        expect(grow.window.x0 === -1 && grow.window.y0 === -1).toBe(false);
+    });
+
     it('handles an empty board', () => {
         expect(tilesToGrowSquare(new Set(), { size: 0 })).toEqual({ nextSize: 1, needed: [], window: null });
     });
