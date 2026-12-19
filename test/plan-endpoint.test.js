@@ -318,6 +318,44 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.debug.hotTilesExcluded).toBe(0);
     });
 
+    it('tile targets touch the tile at the cheapest road point and skip unreachable tiles', async () => {
+        const { lngLatToTile, tileCenter } = require('../shared/tiles');
+        const land = lngLatToTile(52.08, 4.45, 14);
+        const sea = lngLatToTile(52.08, 4.2, 14); // west of the coast: no road
+        const lc = tileCenter(land.x, land.y, 14);
+        const sc = tileCenter(sea.x, sea.y, 14);
+        const { status, json } = await plan({
+            points: [S, { ...lc, tile: `${land.x},${land.y}` }, { ...sc, tile: `${sea.x},${sea.y}` }, E],
+            mode: 'cycling',
+            roundTrip: false,
+            squadrats: true,
+            targetKm: 0,
+        });
+        expect(status).toBe(200);
+        expect(json.resolvedPoints).toHaveLength(4);
+        expect(json.resolvedPoints[2]).toBeNull(); // sea tile skipped …
+        expect(json.warnings.join(' ')).toMatch(/geen berijdbare weg/);
+        const r = json.resolvedPoints[1];
+        // … land tile entered inside the tile, but not at its centre.
+        expect(lngLatToTile(r.lat, r.lng, 14)).toEqual(land);
+        expect(r.lat !== lc.lat || r.lng !== lc.lng).toBe(true);
+    });
+
+    it('tries tile pickups along the loop when squadrats is on', async () => {
+        const { json } = await plan({
+            points: [S, E],
+            mode: 'cycling',
+            roundTrip: true,
+            squadrats: true,
+            preferNewRoads: false,
+            targetKm: 100,
+            debug: true,
+        });
+        expect(json.debug.pickupCandidates).toBeGreaterThan(0);
+        expect(json.stats.distanceKm).toBeGreaterThan(94.9);
+        expect(json.stats.distanceKm).toBeLessThan(105.1);
+    });
+
     it('round trip through intermediate waypoints visits them all and hits the target', async () => {
         // Start + two intermediate points + end, all inland (east of the coast), for a
         // round trip. The loop must pass through every placed point AND grow to the

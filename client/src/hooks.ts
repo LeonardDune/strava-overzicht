@@ -112,7 +112,11 @@ export function useHome(enabled = true): { home: LatLng | null; setHome: (p: Lat
             setLocal(p);
             queryClient.setQueryData<AthleteSettings>(['settings'], (s) => (s ? { ...s, home: p } : s));
             putHome(p)
-                .then((s) => queryClient.setQueryData(['settings'], s))
+                .then((s) => {
+                    queryClient.setQueryData(['settings'], s);
+                    // The max-square growth window is picked relative to home.
+                    queryClient.invalidateQueries({ queryKey: ['maxsquare'] });
+                })
                 .catch(() => {
                     // offline or server error: kept locally, retried on the next change
                 });
