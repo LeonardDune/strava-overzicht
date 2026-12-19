@@ -1855,3 +1855,704 @@ body {
 .switch-row.disabled {
     opacity: 0.6;
 }
+
+/* ==========================================================================
+   UI-herontwerp: één systeem voor de hele app.
+   Vijf bedieningselementen: segmenten (één keuze), sporttegels, aan/uit-tegels,
+   tabs met streep (navigatie) en knoppen (één gevulde per scherm).
+   Maten: 4/8/12/16/24; hoogte 36 (muis) of 44 (vinger); hoeken 10 en 16.
+   ========================================================================== */
+:root {
+    --panel-bg: #ffffff;
+    --accent-strong: #c2410c; /* text links and the filled button: 4.5:1 on white */
+    --tint: #fff4ee; /* background of a chosen tile */
+    --track: #eef0f3; /* segmented track, input fill */
+    --line: #e3e6ea; /* tile and input border */
+    --divider: #eceef1;
+    --ctl-h: 36px;
+    --seg-h: 30px;
+}
+
+:root[data-theme='dark'] {
+    --panel-bg: #161b22;
+    --accent-strong: #ff7a45;
+    --tint: rgba(255, 90, 31, 0.14);
+    --track: rgba(255, 255, 255, 0.07);
+    --line: rgba(255, 255, 255, 0.14);
+    --divider: rgba(255, 255, 255, 0.08);
+}
+
+@media (pointer: coarse) {
+    :root {
+        --ctl-h: 44px;
+        --seg-h: 38px;
+    }
+}
+
+/* Panel: solid instead of glass, so text over the map stays readable. */
+.panel.glass {
+    background: var(--panel-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.panel-section {
+    padding: 16px 0;
+    border-bottom: 1px solid var(--divider);
+}
+
+.panel-section-title {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: none;
+}
+
+/* Mode switch (Verkennen / Plannen): a segmented control. */
+.panel-tabs {
+    margin: 4px 14px 0;
+    padding: 3px;
+    gap: 2px;
+    border: none;
+    border-radius: 10px;
+    background: var(--track);
+}
+
+.panel-tab {
+    height: var(--seg-h);
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.panel-tab:hover {
+    background: transparent;
+}
+
+.panel-tab.active {
+    background: var(--segment-active);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(20, 30, 50, 0.14);
+}
+
+/* Views within a mode: tabs with an underline. */
+.panel-subtabs {
+    gap: 20px;
+    margin: 6px 14px 0;
+    padding: 0;
+    border: none;
+    border-bottom: 1px solid var(--divider);
+    border-radius: 0;
+    background: transparent;
+}
+
+.panel-subtab {
+    flex: none;
+    height: 38px;
+    padding: 0;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    font-size: 14px;
+}
+
+.panel-subtab.active {
+    background: transparent;
+    box-shadow: none;
+    border-bottom-color: var(--accent);
+}
+
+.link-btn {
+    color: var(--accent-strong);
+}
+
+/* Chips that remain (presets, quick add) follow the same shape: no ovals. */
+.chip {
+    min-height: var(--ctl-h);
+    padding: 0 12px;
+    border-radius: 10px;
+    border-color: var(--line);
+    background: var(--panel-bg);
+}
+
+.chip.active {
+    background: var(--tint);
+    color: var(--text);
+    border-color: var(--accent);
+}
+
+.primary-btn {
+    min-height: 44px;
+    border-radius: 10px;
+    background: var(--accent-strong);
+    font-size: 15px;
+}
+
+.secondary-btn {
+    min-height: var(--ctl-h);
+    border-radius: 10px;
+}
+
+/* 1 · Segments */
+.segmented {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--track);
+}
+
+.segmented-btn {
+    flex: 1;
+    min-width: 0;
+    height: var(--seg-h);
+    padding: 0 4px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.segmented-btn:hover {
+    color: var(--text);
+}
+
+.segmented-btn.on {
+    background: var(--segment-active);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(20, 30, 50, 0.14);
+}
+
+/* 2 · Sport tiles (Verkennen and planner) */
+.sport-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.sport-tile {
+    position: relative;
+    min-height: 64px;
+    padding: 8px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.sport-tile:hover {
+    border-color: var(--accent);
+}
+
+.sport-tile.on {
+    border-color: var(--accent);
+    background: var(--tint);
+}
+
+.sport-tile.on svg:first-child {
+    color: var(--accent);
+}
+
+.sport-tile-name {
+    white-space: nowrap;
+}
+
+.sport-tile-count {
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.tile-check {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* 3 · On/off tiles (map layers, planner goals) */
+.toggle-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.toggle-tile {
+    position: relative;
+    min-height: 48px;
+    padding: 8px 34px 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+}
+
+.toggle-tile:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+
+.toggle-tile:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.toggle-tile.on {
+    border-color: var(--accent);
+    background: var(--tint);
+}
+
+.toggle-tile-swatch {
+    flex: none;
+    opacity: 0.45;
+}
+
+.toggle-tile.on .toggle-tile-swatch {
+    opacity: 1;
+}
+
+.toggle-tile-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.toggle-tile-sub {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.toggle-tile-dot {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+    border-radius: 50%;
+    border: 1.5px solid var(--line);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.toggle-tile.on .toggle-tile-dot {
+    border-color: var(--accent);
+    background: var(--accent);
+}
+
+@media (pointer: coarse) {
+    .sport-tile {
+        min-height: 72px;
+    }
+
+    .toggle-tile {
+        min-height: 56px;
+    }
+}
+
+.tiles-extra {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tiles-extra-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.layer-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* Timeline controls: play button + period segments. */
+.timeline-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.timeline-controls .segmented {
+    flex: 1;
+    min-width: 0;
+}
+
+.icon-tile {
+    flex: none;
+    width: var(--ctl-h);
+    height: var(--ctl-h);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-bg);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.icon-tile:hover {
+    border-color: var(--accent);
+}
+
+.timeline-sum {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* ---------- Variant B: filters op de kaart (F26.4) ---------- */
+.map-filter-bar {
+    position: absolute;
+    z-index: 1050;
+    top: calc(env(safe-area-inset-top, 0px) + 78px);
+    left: 12px;
+    right: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.map-filter-bar > * {
+    pointer-events: auto;
+}
+
+.map-filter-search {
+    flex: 1 1 100%;
+}
+
+.map-filter-search .activity-search {
+    height: var(--ctl-h);
+    background: var(--panel-bg);
+    border-color: var(--line);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(20, 30, 50, 0.16);
+}
+
+.map-filter-anchor {
+    position: relative;
+}
+
+.map-filter-btn,
+.map-filter-sum {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--ctl-h);
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-bg);
+    color: var(--text);
+    font-size: 14px;
+    box-shadow: 0 2px 8px rgba(20, 30, 50, 0.16);
+    white-space: nowrap;
+}
+
+.map-filter-btn {
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.map-filter-btn:hover {
+    border-color: var(--muted);
+}
+
+.map-filter-btn strong {
+    font-weight: 600;
+}
+
+.map-filter-btn.on {
+    background: var(--tint);
+    border-color: var(--accent);
+}
+
+.map-filter-btn.on strong {
+    color: var(--accent-strong);
+}
+
+.map-filter-btn[aria-expanded='true'] svg:last-child {
+    transform: rotate(180deg);
+}
+
+.map-filter-sum {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.map-filter-sum .link-btn {
+    margin-left: 4px;
+}
+
+.map-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: 340px;
+    max-height: min(560px, calc(100vh - 200px));
+    overflow-y: auto;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--panel-bg);
+    box-shadow: 0 12px 32px rgba(20, 30, 50, 0.22);
+}
+
+.popover-hint {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.map-popover .panel-section-head,
+.map-sheet .panel-section-head {
+    min-height: 28px;
+    margin-bottom: 8px;
+}
+
+/* Floating timeline */
+.map-timeline {
+    position: absolute;
+    z-index: 1040;
+    left: 8px;
+    right: 8px;
+    /* Above the closed sheet: handle + mode tabs + views. */
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 142px);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.timeline-card {
+    pointer-events: auto;
+    width: min(640px, 100%);
+    padding: 10px 14px 12px;
+    border-radius: 14px;
+    background: var(--panel-bg);
+    box-shadow: 0 8px 24px rgba(20, 30, 50, 0.2);
+}
+
+.timeline-card .timeline-head {
+    margin-bottom: 4px;
+}
+
+/* Phone: Sport and Lagen as a bottom sheet */
+.map-sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 1300;
+}
+
+.map-sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 15, 25, 0.35);
+}
+
+.map-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-height: 78vh;
+    display: flex;
+    flex-direction: column;
+    border-radius: 20px 20px 0 0;
+    background: var(--panel-bg);
+    box-shadow: 0 -8px 30px rgba(20, 30, 50, 0.25);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.map-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--divider);
+}
+
+.map-sheet-head h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.map-sheet-done {
+    height: var(--ctl-h);
+    padding: 0 16px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent-strong);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.map-sheet-body {
+    overflow-y: auto;
+    padding: 12px 16px 16px;
+}
+
+/* Compact panel: only modes and views; the views stay visible when closed. */
+.panel[data-compact] .panel-subtabs {
+    display: flex;
+}
+
+/* Phone: the map controls move below the filter bar (two rows). */
+.has-map-filters .leaflet-top,
+.has-map-filters .maplibre-map .maplibregl-ctrl-top-left {
+    top: calc(env(safe-area-inset-top, 0px) + 78px + 2 * var(--ctl-h) + 18px);
+}
+
+.has-map-filters .locate-btn {
+    top: calc(env(safe-area-inset-top, 0px) + 150px + 2 * var(--ctl-h) + 18px);
+}
+
+@media (min-width: 768px) and (pointer: fine) {
+    /* Desktop: one row right of the zoom control, left of the side panel. */
+    .map-filter-bar {
+        left: 60px;
+        right: calc(370px + 24px);
+    }
+
+    .map-filter-search {
+        flex: 0 1 240px;
+    }
+
+    .has-map-filters .leaflet-top,
+    .has-map-filters .maplibre-map .maplibregl-ctrl-top-left {
+        top: calc(env(safe-area-inset-top, 0px) + 78px);
+    }
+
+    .has-map-filters .locate-btn {
+        top: calc(env(safe-area-inset-top, 0px) + 150px);
+    }
+
+    .map-timeline {
+        left: 12px;
+        right: calc(370px + 24px);
+        bottom: 24px;
+    }
+
+    .panel[data-compact] {
+        bottom: auto;
+    }
+}
+
+@media not ((min-width: 768px) and (pointer: fine)) {
+    /* Phone: Sport, Lagen and the sum share one row. */
+    .map-filter-sum {
+        flex: 1 1 0;
+        min-width: 0;
+        justify-content: flex-end;
+        padding: 0 10px;
+    }
+
+    .map-filter-sum .sum-long {
+        display: none;
+    }
+
+    .map-filter-btn {
+        padding: 0 10px;
+    }
+
+    .timeline-card {
+        padding: 8px 12px 10px;
+    }
+
+    .timeline-card .timeline-bars {
+        height: 32px;
+    }
+}
+
+.timeline-note {
+    display: none;
+    font-size: 13px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.timeline-card .panel-section-title .timeline-label {
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+@media (min-width: 768px) and (pointer: fine) {
+    .timeline-card .panel-section-title .timeline-label {
+        display: none;
+    }
+}
+
+@media not ((min-width: 768px) and (pointer: fine)) {
+    /* Phone: the sum moves into the timeline head; the bar keeps only Wissen. */
+    .timeline-note {
+        display: inline;
+    }
+
+    .map-filter-sum {
+        display: none;
+    }
+
+    .map-filter-sum:has(.link-btn) {
+        display: inline-flex;
+        flex: 0 0 auto;
+    }
+
+    .map-filter-sum > span {
+        display: none;
+    }
+
+    .map-filter-sum .link-btn {
+        margin-left: 0;
+    }
+}
+
+@media not ((min-width: 768px) and (pointer: fine)) {
+    .timeline-card .timeline-label.side {
+        display: none;
+    }
+}
+
+.map-popover:not(.sport-popover) {
+    width: 380px;
+}

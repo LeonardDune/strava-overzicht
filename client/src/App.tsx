@@ -28,9 +28,12 @@ import MapView, { type MapViewProps } from './components/MapView';
 // The MapLibre map is the default; it is a large bundle, so the Leaflet fallback does not load it.
 const GLMapView = lazy(() => import('./components/GLMapView'));
 import Panel, { type PanelTab } from './components/Panel';
-import Filters, { ActivitySearch } from './components/Filters';
+import { ActivitySearch, useTimelineBars } from './components/Filters';
+import MapFilterBar from './components/MapFilterBar';
+import Timeline from './components/Timeline';
 import ActivityList from './components/ActivityList';
-import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, type ActivityFilter } from './lib/filters';
+import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, selectedTypes, singleType, type ActivityFilter } from './lib/filters';
+import { stravaSport } from './lib/sports';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
@@ -254,6 +257,9 @@ export default function App() {
     const handleProfileHover = useCallback((p: ElevationPoint | null) => setProfileHover(p), []);
 
     const filtered = useMemo(() => filterActivities(activities, filter), [activities, filter]);
+    const filteredKm = useMemo(() => filtered.reduce((sum, a) => sum + a.distance, 0) / 1000, [filtered]);
+    const timelineBars = useTimelineBars(activities, filter.type);
+    const mapFilters = activeMode === 'verkennen' && activeTab === 'filters';
 
     function handleSelectActivity(a: Activity) {
         setSelectedActivity((prev) => ({ id: a.id, seq: (prev?.seq ?? 0) + 1 }));
@@ -636,7 +642,7 @@ export default function App() {
     };
 
     return (
-        <div className="app-shell">
+        <div className={`app-shell${mapFilters ? ' has-map-filters' : ''}`}>
             {newMap ? (
                 <Suspense fallback={<div className="map-wrap maplibre-map" />}>
                     <GLMapView {...mapProps} />
@@ -667,7 +673,48 @@ export default function App() {
             {isLoading && <FirstSync />}
             {isError && <div className="toast glass error">Kon activiteiten niet laden.</div>}
 
+            {mapFilters && (
+                <>
+                    <MapFilterBar
+                        activities={activities}
+                        filter={filter}
+                        onChange={updateFilter}
+                        count={filtered.length}
+                        km={filteredKm}
+                        filtered={isFiltered(filter)}
+                        onClear={() => setFilter(EMPTY_FILTER)}
+                        layers={
+                            <LayerToggles
+                                visibility={visibility}
+                                onToggle={toggleLayer}
+                                showSquadrats={showSquadrats}
+                                onToggleSquadrats={() => setShowSquadrats(!showSquadrats)}
+                                reliefMap={newMap}
+                                onReliefMap={setNewMap}
+                            />
+                        }
+                    />
+                    <div className="map-timeline">
+                        <Timeline
+                            bare
+                            showSum={false}
+                            note={
+                                <>
+                                    {filtered.length.toLocaleString('nl-NL')} · {Math.round(filteredKm).toLocaleString('nl-NL')} km
+                                </>
+                            }
+                            bars={timelineBars}
+                            from={filter.from}
+                            to={filter.to}
+                            onChange={(range) => updateFilter(range)}
+                            onPlayingChange={setTimelinePlaying}
+                        />
+                    </div>
+                </>
+            )}
+
             <Panel
+                compact={mapFilters}
                 tabs={MODE_TABS}
                 activeTab={activeMode}
                 onTabChange={selectMode}
@@ -678,50 +725,13 @@ export default function App() {
                 onHandleTap={handleSheetTap}
                 onSwipe={handleSheetSwipe}
             >
-                {activeTab === 'filters' && (
-                    <>
-                        <Filters activities={activities} filter={filter} onChange={updateFilter} onPlayingChange={setTimelinePlaying} />
-                        <section className="panel-section">
-                            <h3 className="panel-section-title">Lagen</h3>
-                            <label className="switch-row" style={{ marginBottom: 6 }}>
-                                <input type="checkbox" checked={newMap} onChange={(e) => setNewMap(e.target.checked)} />
-                                <span>Kaart met reliëf</span>
-                            </label>
-                            {!newMap && (
-                                <p className="planner-hint" style={{ marginTop: 0 }}>
-                                    Je ziet de oude kaart. Zet de schakelaar aan voor de kaart met reliëf.
-                                </p>
-                            )}
-                            <LayerToggles visibility={visibility} onToggle={toggleLayer} />
-                            <label className="switch-row" style={{ marginTop: 6 }}>
-                                <input
-                                    type="checkbox"
-                                    checked={showSquadrats}
-                                    onChange={(e) => setShowSquadrats(e.target.checked)}
-                                />
-                                <span>Squadrats-raster</span>
-                            </label>
-                            {showSquadrats && (
-                                <div className="squadrats-legend">
-                                    <span>
-                                        <i className="sw sw-14" /> Squadrats (z14) — vanaf zoom 11
-                                    </span>
-                                    <span>
-                                        <i className="sw sw-17" /> Squadratinhos (z17) — vanaf zoom 14
-                                    </span>
-                                    <span className="planner-hint">Gevuld = aangetikt · lege cellen = nog te pakken</span>
-                                </div>
-                            )}
-                        </section>
-                    </>
-                )}
                 {activeTab === 'list' && (
                     <>
                         <section className="panel-section">
                             <ActivitySearch query={filter.query} onChange={(query) => updateFilter({ query })} />
                             {isFiltered(filter) && (
                                 <p className="planner-hint" style={{ marginTop: 6 }}>
-                                    Filters: {filter.type === 'All' ? 'alle types' : filter.type} · {rangeLabel(filter)}
+                                    Filters: {filter.type === 'All' ? 'alle sporten' : selectedTypes(filter.type).map((t) => stravaSport(t).label).join(', ')} · {rangeLabel(filter)}
                                     {' · '}
                                     <button className="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>
                                         wissen
@@ -763,7 +773,7 @@ export default function App() {
                 {activeTab === 'stats' && (
                     <>
                         <ExplorationBoard theme={theme} />
-                        <StatsDashboard type={filter.type} year={rangeYear(filter) ?? 'All'} theme={theme} />
+                        <StatsDashboard type={singleType(filter.type)} year={rangeYear(filter) ?? 'All'} theme={theme} />
                     </>
                 )}
                 {activeTab === 'planner' && (

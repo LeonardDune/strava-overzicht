@@ -4,7 +4,7 @@
 import type { Activity } from '../types';
 
 export interface ActivityFilter {
-    type: string; // 'All' = every type
+    type: string; // 'All' = every type; several types joined with a comma ("Ride,EBikeRide")
     from: string | null; // 'YYYY-MM', inclusive; null = from the first activity
     to: string | null; // 'YYYY-MM', inclusive; null = up to now
     query: string; // text search on the name
@@ -22,10 +22,27 @@ export function normalizeText(s: string): string {
     return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
+/** The chosen types; empty = every type. */
+export function selectedTypes(type: string): string[] {
+    return type === 'All' ? [] : type.split(',').filter(Boolean);
+}
+
+/** Inverse of selectedTypes: [] → 'All'. */
+export function typeValue(types: string[]): string {
+    return types.length ? types.join(',') : 'All';
+}
+
+/** The one chosen type, or 'All' when none or several are chosen (stats work per type). */
+export function singleType(type: string): string {
+    const t = selectedTypes(type);
+    return t.length === 1 ? t[0] : 'All';
+}
+
 export function filterActivities(activities: Activity[], f: ActivityFilter): Activity[] {
     const words = normalizeText(f.query).split(/\s+/).filter(Boolean);
+    const types = new Set(selectedTypes(f.type));
     return activities.filter((a) => {
-        if (f.type !== 'All' && a.type !== f.type) return false;
+        if (types.size && !types.has(a.type)) return false;
         if (f.from || f.to) {
             const m = monthKey(a.start_date);
             if (f.from && m < f.from) return false;

@@ -26,12 +26,14 @@ interface Props {
     onHandleTap: () => void;
     /** Swipe the handle: dir=1 opens one stand, dir=-1 closes one. */
     onSwipe: (dir: 1 | -1) => void;
+    /** Only header and views, no body (Verkennen > Kaart: the filters sit on the map). */
+    compact?: boolean;
     children: ReactNode;
 }
 
 const SWIPE_THRESHOLD = 30; // px of vertical travel that counts as a swipe
 
-export default function Panel({ tabs, activeTab, onTabChange, subTabs, activeSubTab, onSubTabChange, snap, onHandleTap, onSwipe, children }: Props) {
+export default function Panel({ tabs, activeTab, onTabChange, subTabs, activeSubTab, onSubTabChange, snap, onHandleTap, onSwipe, compact = false, children }: Props) {
     const startY = useRef<number | null>(null);
 
     function onTouchStart(e: React.TouchEvent) {
@@ -47,7 +49,7 @@ export default function Panel({ tabs, activeTab, onTabChange, subTabs, activeSub
     }
 
     return (
-        <aside className="panel glass" data-snap={snap}>
+        <aside className="panel glass" data-snap={snap} data-compact={compact || undefined}>
             <button
                 className="panel-handle"
                 onClick={onHandleTap}
@@ -91,7 +93,7 @@ export default function Panel({ tabs, activeTab, onTabChange, subTabs, activeSub
                 </div>
             )}
 
-            <div className="panel-body">{children}</div>
+            {!compact && <div className="panel-body">{children}</div>}
         </aside>
     );
 }
