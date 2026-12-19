@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Layers } from 'lucide-react';
 import { ActivitySearch, useSportOptions } from './Filters';
 import SportTiles from './SportTiles';
-import { selectedTypes, typeValue, type ActivityFilter } from '../lib/filters';
+import Timeline from './Timeline';
+import { rangeLabel, selectedTypes, typeValue, type ActivityFilter, type MonthBar } from '../lib/filters';
 import { stravaSport } from '../lib/sports';
 import type { Activity } from '../types';
 
-type Open = 'sport' | 'lagen' | null;
+type Open = 'sport' | 'periode' | 'lagen' | null;
 
 interface Props {
     activities: Activity[];
@@ -20,6 +21,9 @@ interface Props {
     onClear: () => void;
     /** Content of the Lagen popover/sheet (LayerToggles). */
     layers: ReactNode;
+    /** Month bars for the period picker. */
+    bars: MonthBar[];
+    onPlayingChange: (playing: boolean) => void;
 }
 
 function isDesktop() {
@@ -33,10 +37,11 @@ const nl = (x: number) => Math.round(x).toLocaleString('nl-NL');
  * open as a popover on desktop and as a bottom sheet on a phone; the summary
  * chip says what the map shows.
  */
-export default function MapFilterBar({ activities, filter, onChange, count, km, filtered, onClear, layers }: Props) {
+export default function MapFilterBar({ activities, filter, onChange, count, km, filtered, onClear, layers, bars, onPlayingChange }: Props) {
     const [open, setOpen] = useState<Open>(null);
     const [desktop, setDesktop] = useState(isDesktop);
     const barRef = useRef<HTMLDivElement>(null);
+    const hostRef = useRef<HTMLDivElement>(null);
     const options = useSportOptions(activities, filter);
     const selected = selectedTypes(filter.type);
 
@@ -51,7 +56,8 @@ export default function MapFilterBar({ activities, filter, onChange, count, km, 
         if (!open) return;
         const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null);
         const onDown = (e: PointerEvent) => {
-            if (desktop && barRef.current && !barRef.current.contains(e.target as Node)) setOpen(null);
+            const t = e.target as Node;
+            if (desktop && !barRef.current?.contains(t) && !hostRef.current?.contains(t)) setOpen(null);
         };
         window.addEventListener('keydown', onKey);
         window.addEventListener('pointerdown', onDown);
@@ -62,6 +68,16 @@ export default function MapFilterBar({ activities, filter, onChange, count, km, 
     }, [open, desktop]);
 
     const sportLabel = selected.length === 0 ? 'Alle' : selected.length === 1 ? stravaSport(selected[0]).label : `${selected.length} gekozen`;
+    const handlePlaying = useCallback(
+        (p: boolean) => {
+            onPlayingChange(p);
+            // Playing: fold the picker away so the map fills up in view.
+            if (p) setOpen(null);
+        },
+        [onPlayingChange],
+    );
+    const periodOn = !!(filter.from || filter.to);
+    const periodLabel = periodOn ? rangeLabel(filter) : 'Alles';
     const toggle = (k: Exclude<Open, null>) => setOpen((o) => (o === k ? null : k));
 
     const sportContent = (
@@ -85,7 +101,7 @@ export default function MapFilterBar({ activities, filter, onChange, count, km, 
                 <div className="map-filter-search">
                     <ActivitySearch query={filter.query} onChange={(query) => onChange({ query })} />
                 </div>
-                <div className="map-filter-anchor">
+                <div className="map-filter-anchor anchor-sport">
                     <button
                         className={`map-filter-btn${selected.length ? ' on' : ''}`}
                         aria-expanded={open === 'sport'}
@@ -103,10 +119,23 @@ export default function MapFilterBar({ activities, filter, onChange, count, km, 
                         </div>
                     )}
                 </div>
-                <div className="map-filter-anchor">
-                    <button className="map-filter-btn" aria-expanded={open === 'lagen'} aria-haspopup="dialog" onClick={() => toggle('lagen')}>
+                <div className="map-filter-anchor anchor-periode">
+                    <button
+                        className={`map-filter-btn${periodOn ? ' on' : ''}`}
+                        aria-expanded={open === 'periode'}
+                        aria-haspopup="dialog"
+                        onClick={() => toggle('periode')}
+                    >
+                        <span>
+                            Periode: <strong>{periodLabel}</strong>
+                        </span>
+                        <ChevronDown size={16} aria-hidden="true" />
+                    </button>
+                </div>
+                <div className="map-filter-anchor anchor-lagen">
+                    <button className="map-filter-btn" aria-label="Lagen" aria-expanded={open === 'lagen'} aria-haspopup="dialog" onClick={() => toggle('lagen')}>
                         <Layers size={16} aria-hidden="true" />
-                        <span>Lagen</span>
+                        <span className="lagen-text">Lagen</span>
                         <ChevronDown size={16} aria-hidden="true" />
                     </button>
                     {desktop && open === 'lagen' && (
@@ -115,6 +144,7 @@ export default function MapFilterBar({ activities, filter, onChange, count, km, 
                         </div>
                     )}
                 </div>
+                <div className="map-filter-break" aria-hidden="true" />
                 <div className="map-filter-sum" aria-live="polite">
                     <span>
                         {nl(count)}
@@ -126,6 +156,45 @@ export default function MapFilterBar({ activities, filter, onChange, count, km, 
                         </button>
                     )}
                 </div>
+            </div>
+
+            {/* One Timeline instance for popover, sheet and the folded pill, so playback survives closing. */}
+            {open === 'periode' && !desktop && <div className="map-sheet-backdrop period-backdrop" onClick={() => setOpen(null)} />}
+            <div
+                ref={hostRef}
+                className={`period-host ${open === 'periode' ? (desktop ? 'as-popover' : 'as-sheet') : 'as-mini'}`}
+                role={open === 'periode' ? 'dialog' : undefined}
+                aria-label={open === 'periode' ? 'Periode' : undefined}
+            >
+                {open === 'periode' && !desktop ? (
+                    <div className="map-sheet-head">
+                        <h3>Periode</h3>
+                        <button className="map-sheet-done" onClick={() => setOpen(null)}>
+                            Klaar
+                        </button>
+                    </div>
+                ) : null}
+                <Timeline
+                    mini={open !== 'periode'}
+                    showSum={false}
+                    note={
+                        desktop || open === 'periode' ? undefined : (
+                            <>
+                                {nl(count)} · {nl(km)} km
+                                {filtered && (
+                                    <button className="link-btn" onClick={onClear}>
+                                        Wissen
+                                    </button>
+                                )}
+                            </>
+                        )
+                    }
+                    bars={bars}
+                    from={filter.from}
+                    to={filter.to}
+                    onChange={(range) => onChange(range)}
+                    onPlayingChange={handlePlaying}
+                />
             </div>
 
             {!desktop && content && (

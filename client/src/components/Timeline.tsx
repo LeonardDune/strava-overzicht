@@ -16,6 +16,8 @@ interface Props {
     showSum?: boolean;
     /** Extra text right in the head (phone: what the map shows). */
     note?: React.ReactNode;
+    /** Folded away: only a small status pill (play controls while playing, and the note). */
+    mini?: boolean;
 }
 
 function Wrap({ className, children }: { className: string; children: React.ReactNode }) {
@@ -29,7 +31,7 @@ const PLAY_STEP_MS = 180;
  * on top, instead of one chip per year. Play grows the range month by month
  * from the start, so the map fills up the way you rode it (US-6.9).
  */
-export default function Timeline({ bars, from, to, onChange, onPlayingChange, bare = false, showSum = true, note }: Props) {
+export default function Timeline({ bars, from, to, onChange, onPlayingChange, bare = false, showSum = true, note, mini = false }: Props) {
     const months = useMemo(() => bars.map((b) => b.month), [bars]);
     const last = months.length - 1;
     const indexOf = (key: string | null, fallback: number) => {
@@ -97,6 +99,23 @@ export default function Timeline({ bars, from, to, onChange, onPlayingChange, ba
         { label: '12 mnd', range: { from: addMonths(now, -11), to: null } },
     ];
     const label = rangeLabel({ from, to });
+
+    if (mini) {
+        if (!playing && !note) return null;
+        return (
+            <div className="timeline-mini" aria-live="polite">
+                {playing && (
+                    <>
+                        <button type="button" className="icon-tile" onClick={togglePlay} aria-label="Afspelen stoppen" aria-pressed>
+                            <Pause size={14} fill="currentColor" />
+                        </button>
+                        <span className="timeline-mini-label">{label}</span>
+                    </>
+                )}
+                {note && <span className="timeline-mini-note">{note}</span>}
+            </div>
+        );
+    }
     // Compare month keys, not slider positions: a range outside the data
     // (e.g. last year when you only rode this year) selects nothing.
     const inRange = (m: string) => (!from || m >= from) && (!to || m <= to);
