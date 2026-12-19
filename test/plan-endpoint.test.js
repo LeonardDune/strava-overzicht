@@ -155,7 +155,7 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(json.stats.insertedCount).toBeGreaterThan(0);
         // Two distinct placed points → the loop is built by inflating through them.
         expect(json.debug.branch).toBe('roundtrip-inflate');
-        expect(json.debug.routingCalls).toBeLessThanOrEqual(28);
+        expect(json.debug.routingCalls).toBeLessThanOrEqual(32);
         expect(json.debug.chosenNewTiles).toBe(json.stats.newTileCount);
         // It honours the user's points: the route passes through both S and E …
         expect(minDistToRoute(S, json.route.geometry.coordinates)).toBeLessThan(300);
@@ -197,7 +197,7 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(status).toBe(200);
         expect(json.debug.branch).toBe('roundtrip-circle');
         // Two distinct directions are swept within the routing budget.
-        expect(json.debug.routingCalls).toBeLessThanOrEqual(28);
+        expect(json.debug.routingCalls).toBeLessThanOrEqual(32);
         expect(json.debug.candidates).toBeGreaterThan(8);
         expect(json.debug.candidatesInBand).toBeGreaterThan(0);
         expect(json.stats.distanceKm).toBeGreaterThan(75.9);
@@ -265,6 +265,57 @@ describe('POST /api/plan — distance-first loop', () => {
         } finally {
             routing.getRoute = real;
         }
+    });
+
+    it('adds a candidate that avoids your most-ridden roads (ongereden wegen)', async () => {
+        const routing = require('../server/services/routing');
+        const real = routing.getRoute;
+        const seen = [];
+        routing.getRoute = async (coords, mode, opts) => {
+            if (opts && opts.excludePolygons) seen.push(opts.excludePolygons);
+            return real(coords, mode, opts);
+        };
+        try {
+            const { status, json } = await plan({
+                points: [S, E],
+                mode: 'cycling',
+                roundTrip: true,
+                squadrats: false,
+                preferNewRoads: true,
+                targetKm: 100,
+                debug: true,
+            });
+            expect(status).toBe(200);
+            // The S→E corridor was ridden 8×: its z17 tiles are hot and get excluded …
+            expect(json.debug.hotTilesExcluded).toBeGreaterThan(0);
+            expect(json.debug.hotPerimeterM).toBeLessThanOrEqual(10000);
+            expect(seen.length).toBeGreaterThan(0);
+            // … but never around the user's own points.
+            for (const ring of seen[0]) {
+                for (const p of [S, E]) {
+                    const lngs = ring.map((c) => c[0]);
+                    const lats = ring.map((c) => c[1]);
+                    const inside = p.lng >= Math.min(...lngs) && p.lng <= Math.max(...lngs) && p.lat >= Math.min(...lats) && p.lat <= Math.max(...lats);
+                    expect(inside).toBe(false);
+                }
+            }
+            expect(json.debug.routingCalls).toBeLessThanOrEqual(32);
+        } finally {
+            routing.getRoute = real;
+        }
+    });
+
+    it('does not exclude anything without the ongereden-wegen goal', async () => {
+        const { json } = await plan({
+            points: [S, E],
+            mode: 'cycling',
+            roundTrip: true,
+            squadrats: true,
+            preferNewRoads: false,
+            targetKm: 100,
+            debug: true,
+        });
+        expect(json.debug.hotTilesExcluded).toBe(0);
     });
 
     it('round trip through intermediate waypoints visits them all and hits the target', async () => {

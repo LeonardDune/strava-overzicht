@@ -160,3 +160,40 @@ describe('engine selection factory', () => {
         expect(supportsMode('swim')).toBe(false);
     });
 });
+
+describe('exclude polygons ("drukste wegen")', () => {
+    const axios = require('axios');
+    const ring = [[5, 52], [5.01, 52], [5.01, 52.01], [5, 52.01], [5, 52]];
+    let realPost;
+    let sent;
+    beforeEach(() => {
+        realPost = axios.post;
+        sent = null;
+        axios.post = async (url, body) => {
+            sent = body;
+            if (url.includes('/route')) {
+                return { data: { trip: { legs: [{ shape: '' }], summary: { length: 1 } } } };
+            }
+            return { data: { features: [{ geometry: { type: 'LineString', coordinates: [] }, properties: { summary: { distance: 1000 } } }] } };
+        };
+        process.env.VALHALLA_URL = 'http://valhalla:8002';
+    });
+    afterEach(() => {
+        axios.post = realPost;
+        delete process.env.VALHALLA_URL;
+    });
+
+    it('Valhalla sends exclude_polygons only when given', async () => {
+        const valhalla = require('../server/services/routing/valhalla');
+        await valhalla.getRoute([[5, 52], [5.1, 52.1]], 'cycling', { excludePolygons: [ring] });
+        expect(sent.exclude_polygons).toEqual([ring]);
+        await valhalla.getRoute([[5, 52], [5.1, 52.1]], 'cycling', {});
+        expect(sent.exclude_polygons).toBeUndefined();
+    });
+
+    it('ORS sends them as avoid_polygons (MultiPolygon)', async () => {
+        const ors = require('../server/services/routing/ors');
+        await ors.getRoute([[5, 52], [5.1, 52.1]], 'cycling', { excludePolygons: [ring] });
+        expect(sent.options.avoid_polygons).toEqual({ type: 'MultiPolygon', coordinates: [[ring]] });
+    });
+});

@@ -60,6 +60,7 @@ CI op.
 | `REDIRECT_URI` | `https://strava-overview.valor-ecosystem.nl/redirect` | OAuth-callback op je domein |
 | `ROUTING_ENGINE` | `auto` | `auto`/`valhalla`/`ors` — engine-keuze (zie [Routing-engine](#routing-engine-valhalla--ors)) |
 | `VALHALLA_URL` | `http://valhalla:8002` | Self-hosted Valhalla (leeg = uit) |
+| `ROUTE_EXCLUDE_PERIMETER_M` / `ROUTE_EXCLUDE_VERTICES` | *(niet zetten)* | Budget voor "drukste wegen vermijden" (standaard 10000 m / 100 hoekpunten, gelijk aan Valhalla's eigen limiet). Alleen verhogen als je Valhalla's limiet ook verhoogt (zie [Drukste wegen](#drukste-wegen-vermijden-optioneel-ruimer)) |
 | `ORS_API_KEY` | *(jouw sleutel)* | OpenRouteService — cloud-fallback (routing, hoogteprofiel, zoeken) |
 | `GEOCODER` | `auto` | `auto`/`photon`/`ors` — zoekbalk-engine (zie [Zoekbalk](#zoekbalk-geocoding-photon--ors)) |
 | `PHOTON_URL` | `http://photon:2322` | Self-hosted Photon (leeg = ORS-geocoding) |
@@ -190,6 +191,25 @@ docker run --rm -p 3000:3000 --network host \
 ```
 
 Wil je alleen ORS blijven gebruiken: laat `VALHALLA_URL` leeg (of `ROUTING_ENGINE=ors`).
+
+### Drukste wegen vermijden (optioneel ruimer)
+
+Met **Ongereden wegen** aan probeert de planner ook een variant waarin je meest
+gereden stukjes (z17-tegels) verboden terrein zijn (`exclude_polygons`). Valhalla
+staat standaard maar 10 km omtrek en 100 hoekpunten aan zulke vlakken per aanvraag
+toe; dat dekt je ~10–25 drukste stukken. Werkt prima zonder iets te doen. Wil je dat
+de planner meer van je vaste wegen mijdt:
+
+1. Coolify → Valhalla-resource → **Terminal**, en plak:
+   ```bash
+   sed -i 's/"max_exclude_polygons_length": *[0-9]*/"max_exclude_polygons_length": 100000/; s/"max_exclude_polygons_vertices": *[0-9]*/"max_exclude_polygons_vertices": 1000/' /custom_files/valhalla.json && grep max_exclude /custom_files/valhalla.json
+   ```
+   Je ziet de twee regels met 100000 en 1000.
+2. Valhalla-resource → **Restart**.
+3. App → **Environment Variables**: `ROUTE_EXCLUDE_PERIMETER_M=100000` en
+   `ROUTE_EXCLUDE_VERTICES=1000`, daarna **Redeploy**.
+
+Zet je stap 3 zonder stap 1, dan weigert Valhalla die variant en valt hij gewoon af.
 
 ## Zoekbalk-geocoding (Photon / ORS)
 
