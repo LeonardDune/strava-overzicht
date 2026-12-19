@@ -445,6 +445,13 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ✅ F26.4 — Verkennen > Kaart volgens variant B: zoeken, Sport en Lagen als knoppen bovenop de kaart met samenvatting (`MapFilterBar`), tijdlijn zwevend onderaan; op desktop als uitklapper, op de telefoon als onderblad met "Klaar". Het paneel toont in deze weergave alleen modus en weergaven. Op de telefoon staat de samenvatting in de kop van de tijdlijn. *(PR 105)*
 - ✅ F26.5 — Periode als knop in de filterbalk (**Periode: Alles ▾**) in plaats van een vaste kaart onderaan; histogram en keuzes in uitklapper (desktop) of onderblad (telefoon). Tijdens afspelen alleen een smalle balk met pauze. Op de telefoon staan aantal en Wissen in een label boven het paneel, Lagen als icoon naast het zoekveld. *(PR 107, 108; live)*
 
+### 🧭 EPIC 27 — Slimmere routes: ongereden wegen en squadrats  `NIEUW`  → EPIC 16
+**Doel:** de doelen Ongereden wegen en Squadrats echt laten meetellen in de routekeuze, niet alleen in de richting van de lus. Analyse en rangschikking: Claude Doc "Routeplanner: verbeteringen voor ongereden wegen en squadrats" (19-12-2026). Renzo koos pakket A en B (voorstel 1 t/m 5). Branch `epic/planner-ontdekking`.
+- 🟡 F27.1 — **Tegels tellen langs de hele lijn**: `polylineToTiles` telt elke tegel die de lijn doorsnijdt (grid traversal), niet alleen tegels met een knooppunt; stukken langer dan 3 km gelden als gat (GPS-pauze, trein). Nieuwe squadrats van een geplande route tellen pas als de lijn ≥ 30 m in de tegel komt (`polylineToTilesInset`). *(feat/tegels-langs-lijn)*
+- ❌ F27.2 — **Doelen meewegen bij de keuze**: de sweep scoort kandidaten ook op nieuwe squadrats en ongereden lengte; meer kandidaten (meerdere richtingen/kanten), parallel gerouteerd; richting gekozen op de hele lus i.p.v. één punt per peiling.
+- ❌ F27.3 — **Drukste wegen hard vermijden**: extra kandidaten met Valhalla `exclude_polygons` rond je meest gereden z17-tegels.
+- ❌ F27.4 — **Squadrats gericht aantikken**: onbezochte tegels langs de lus via het goedkoopste instappunt op een weg ín de tegel; Max square vergroten idem, venster gekozen op kosten en bereikbaarheid.
+
 ---
 
 ## 4. MVP-historie (reeds gerealiseerd)
