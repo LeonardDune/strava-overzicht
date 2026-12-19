@@ -191,6 +191,13 @@ export async function createPreset(p: Omit<PlannerPreset, 'id'>): Promise<Planne
     return (await sendJson<{ preset: PlannerPreset }>('/api/settings/presets', 'POST', p)).preset;
 }
 
+export async function updatePreset(
+    id: string,
+    patch: Partial<Omit<PlannerPreset, 'id'>>
+): Promise<PlannerPreset> {
+    return (await sendJson<{ preset: PlannerPreset }>(`/api/settings/presets/${encodeURIComponent(id)}`, 'PUT', patch)).preset;
+}
+
 export async function removePreset(id: string): Promise<void> {
     const res = await fetch(`/api/settings/presets/${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (!res.ok && res.status !== 404) throw new Error(`Verzoek mislukt (${res.status}).`);

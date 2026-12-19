@@ -44,4 +44,17 @@ describe('athlete settings (EPIC 24)', () => {
         for (let i = 0; i < settings.MAX_PRESETS; i++) settings.addPreset(1, { name: `P${i}` });
         expect(settings.addPreset(1, { name: 'te veel' })).toBeNull();
     });
+
+    it('updates name, choices or start-from-home of one preset (F24.5)', () => {
+        const a = settings.addPreset(1, { name: 'A', options: { mode: 'race', targetKm: 80 } });
+        const b = settings.addPreset(1, { name: 'B' });
+        const upd = settings.updatePreset(1, a.id, { options: { mode: 'mtb', targetKm: 30, evil: 1 } });
+        expect(upd).toMatchObject({ id: a.id, name: 'A', options: { mode: 'mtb', targetKm: 30 }, fromHome: false });
+        expect(settings.updatePreset(1, a.id, { name: ' Bos ', fromHome: true })).toMatchObject({ name: 'Bos', fromHome: true });
+        expect(settings.updatePreset(1, a.id, { name: '  ' })).toBeNull();
+        expect(settings.updatePreset(1, 'nope', { name: 'x' })).toBeNull();
+        expect(settings.updatePreset(2, a.id, { name: 'x' })).toBeNull();
+        expect(settings.getSettings(1).presets.map((p) => p.name)).toEqual(['Bos', 'B']);
+        expect(settings.getSettings(1).presets[1]).toEqual(b);
+    });
 });
