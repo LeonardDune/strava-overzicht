@@ -373,7 +373,7 @@ export default function App() {
     }
 
     function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) {
-        if (points.length < 2) return;
+        if (points.length < (params.roundTrip ? 1 : 2)) return;
         setOpenedRoute(null);
         setLastParams(params);
         planMutation.mutate({ points: points.map(({ lat, lng }) => ({ lat, lng })), ...params });
@@ -395,7 +395,7 @@ export default function App() {
         const route = planMutation.data?.route;
         const stats = planMutation.data?.stats;
         const plan = planMutation.data;
-        if (!route || !stats || !lastParams || points.length < 2 || savedPlan === plan) return;
+        if (!route || !stats || !lastParams || points.length < (lastParams.roundTrip ? 1 : 2) || savedPlan === plan) return;
         // One tap (F19.2): an automatic name, renamed in the list if wanted.
         const name = autoRouteName({ mode: lastParams.mode, distanceKm: stats.distanceKm, roundTrip: lastParams.roundTrip });
         saveMutation.mutate({

@@ -108,7 +108,10 @@ export default function Planner({
 }: Props) {
     const profile = <ElevationProfile {...elevation} onHover={onHoverProfile} />;
     const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = options;
-    const usesTarget = squadrats || preferNewRoads;
+    // A round trip always aims at a distance (it is how far the loop goes).
+    const usesTarget = squadrats || preferNewRoads || roundTrip;
+    // A round trip needs only a start; otherwise a begin and an end.
+    const minPoints = roundTrip ? 1 : 2;
 
     const squareTiles = maxSquare && maxSquare.square.size > 0 ? maxSquare.needed.length : 0;
     // The goal only counts while there are tiles to grow into; otherwise a stale
@@ -117,7 +120,7 @@ export default function Planner({
     const growSquare = options.growSquare && squareTiles > 0;
     // The main "Plan route" button drives grow-square when that goal is active
     // (it needs a start via Home/GPS/a point, not a full begin+end).
-    const canPlan = (growSquare ? squareTiles > 0 : points.length >= 2) && !isPlanning;
+    const canPlan = (growSquare ? squareTiles > 0 : points.length >= minPoints) && !isPlanning;
     const planParams = { mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe };
 
     return (
@@ -185,7 +188,7 @@ export default function Planner({
                         </li>
                     ))}
                 </ol>
-                {points.length === 1 && <p className="planner-hint">Voeg nog minstens één punt toe.</p>}
+                {points.length === 1 && !roundTrip && <p className="planner-hint">Voeg nog minstens één punt toe.</p>}
 
                 <div className="home-config">
                     <span className="home-label">
@@ -375,8 +378,10 @@ export default function Planner({
                     {isPlanning ? <Loader2 size={16} className="spin" /> : null}
                     {isPlanning ? 'Route plannen…' : growSquare ? 'Plan route (vergroot square)' : 'Plan route'}
                 </button>
-                {!growSquare && points.length < 2 && (
-                    <p className="planner-hint planner-cta-hint">Kies minstens een begin- en eindpunt.</p>
+                {!growSquare && points.length < minPoints && (
+                    <p className="planner-hint planner-cta-hint">
+                        {roundTrip ? 'Kies een startpunt.' : 'Kies minstens een begin- en eindpunt.'}
+                    </p>
                 )}
             </div>
         </>

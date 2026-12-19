@@ -77,8 +77,13 @@ router.post('/', async (req, res) => {
     // Unknown/absent vibe → no override (undefined), so old clients keep working.
     const vibe = VIBES.has(req.body?.vibe) ? req.body.vibe : undefined;
 
-    if (!Array.isArray(points) || points.length < 2) {
-        return res.status(400).json({ error: 'Kies minstens een begin- en eindpunt.' });
+    // A round trip with a target distance needs only a start; everything else
+    // needs a begin and an end.
+    const singleOk = !!roundTrip && Number(targetKm) > 0;
+    if (!Array.isArray(points) || points.length < (singleOk ? 1 : 2)) {
+        return res.status(400).json({
+            error: roundTrip ? 'Kies een startpunt en een streefafstand.' : 'Kies minstens een begin- en eindpunt.',
+        });
     }
     if (points.some((p) => !p || typeof p.lat !== 'number' || typeof p.lng !== 'number')) {
         return res.status(400).json({ error: 'Ongeldig punt (lat/lng ontbreekt).' });
@@ -143,7 +148,7 @@ router.post('/', async (req, res) => {
                     `${dropped.length === 1 ? '1 tegel heeft' : `${dropped.length} tegels hebben`} geen berijdbare weg binnen de tegel en ${dropped.length === 1 ? 'is' : 'zijn'} overgeslagen.`
                 );
             }
-            if (points.length < 2) {
+            if (points.length < (singleOk ? 1 : 2)) {
                 return res.status(422).json({ error: 'Te weinig bereikbare punten over: de gekozen tegels hebben geen berijdbare weg.', warnings });
             }
         }
@@ -162,9 +167,10 @@ router.post('/', async (req, res) => {
         // Base route through the user's waypoints (returns to start if roundTrip).
         // Generous snap radius so a click near — but not exactly on — a road still
         // routes (Komoot-style) instead of failing.
-        let base;
+        // A lone start (round trip) has no base route: the circle below is the route.
+        let base = null;
         try {
-            base = await routing.getRoute(waypoints, mode, { radiusMeters: WP_SNAP_M, vibe });
+            if (points.length >= 2) base = await routing.getRoute(waypoints, mode, { radiusMeters: WP_SNAP_M, vibe });
         } catch (err) {
             if (routing.isPointNotFound(err)) {
                 return res.status(422).json({ error: routing.routingErrorMessage(err) });
@@ -202,6 +208,7 @@ router.post('/', async (req, res) => {
         // the heading constraint makes a leg unroutable, retry the same points once
         // without headings rather than failing outright.
         let lastRouteErr = null; // most recent routing failure, for diagnostics
+        let avoidFails = 0; // avoid-variant shapes the engine could not route at all
         const noteErr = (e) => {
             lastRouteErr = {
                 message: (e && e.message) || String(e),
@@ -230,6 +237,7 @@ router.post('/', async (req, res) => {
                     return await routing.getRoute(coords, mode, { radiusMeters: RING_SNAP_M, vibe, ...extra });
                 } catch (e2) {
                     noteErr(e2);
+                    if (extra.excludePolygons) avoidFails++;
                     return null;
                 }
             }
@@ -307,9 +315,15 @@ router.post('/', async (req, res) => {
                 .filter((c) => c.route._coords)
                 .sort((a, b) => candidateCost(a, goals) - candidateCost(b, goals));
             if (!ranked.length) return;
-            const bases = [ranked[0]];
-            const shorter = ranked.find((c) => c !== ranked[0] && c.dist < ranked[0].dist && c.dist >= targetM * 0.8);
-            if (shorter) bases.push(shorter);
+            // The best loop if it leaves room, plus the best loops that are a bit
+            // short: those have the distance budget to pick up tiles.
+            const roomy = (c) => c.dist < targetM * (1 + TARGET_BAND * 0.6) - 500;
+            const bases = [];
+            if (roomy(ranked[0])) bases.push(ranked[0]);
+            for (const c of ranked) {
+                if (bases.length >= PICKUP_BASES) break;
+                if (!bases.includes(c) && c.dist >= targetM * 0.8 && c.dist <= targetM * 0.98) bases.push(c);
+            }
             await Promise.all(
                 bases.slice(0, PICKUP_BASES).map(async (base) => {
                     const coords = base.route.geometry.coordinates;
@@ -362,8 +376,15 @@ router.post('/', async (req, res) => {
 
         const calls = { n: 0 };
         // Distinct user anchors (a round trip where begin ≈ eind collapses to one).
+        // For a round trip, points that all lie close to the start (within 3% of
+        // the target, at least 500 m) are one spot: "begin en eind bij huis". Bows
+        // around such a tiny leg go to opposite sides of it and draw a figure
+        // eight through the start, not a loop; the circle is the real round trip.
+        const nearStartM = Math.max(500, targetM * 0.03);
+        const allNearStart =
+            roundTrip && targetM > 0 && points.every((p) => haversineMeters([points[0].lat, points[0].lng], [p.lat, p.lng]) <= nearStartM);
         const anchors = [];
-        for (const p of points) {
+        for (const p of allNearStart ? [points[0]] : points) {
             if (!anchors.some((q) => haversineMeters([q[1], q[0]], [p.lat, p.lng]) < 100)) {
                 anchors.push([p.lng, p.lat]);
             }
@@ -627,6 +648,12 @@ router.post('/', async (req, res) => {
         // A growth branch ran but couldn't build any loop that routes (e.g. every
         // generated point in that direction ran into water/unconnected roads). Fall
         // back to the base route through the points and say so, rather than erroring.
+        if (!route) {
+            return res.status(422).json({
+                error: `Kon vanaf dit punt geen rondrit van ~${Math.round(targetM / 1000)} km bouwen die overal berijdbaar is. Probeer een iets ander startpunt of een andere streefafstand.`,
+                warnings,
+            });
+        }
         if (targetM > 0 && branch !== 'base' && route === base) {
             warnings.push(
                 `Kon in deze omgeving geen lus van ~${Math.round(targetM / 1000)} km bouwen die overal berijdbaar is (mogelijk te veel water of te weinig wegennet in de buurt). Dit is de basisroute door je punten; probeer een ander startpunt of een andere streefafstand.`
@@ -681,7 +708,7 @@ router.post('/', async (req, res) => {
                           overshootPct: targetM
                               ? Math.round(((route.distanceMeters - targetM) / targetM) * 1000) / 10
                               : null,
-                          baseKm: Math.round((base.distanceMeters / 1000) * 10) / 10,
+                          baseKm: base ? Math.round((base.distanceMeters / 1000) * 10) / 10 : 0,
                           insertedCount,
                           reversals120: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 120 }),
                           reversals150: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 150 }),
@@ -692,6 +719,8 @@ router.post('/', async (req, res) => {
                           candidatesInBand: cands.filter((c) => c.err <= band).length,
                           pickupCandidates: cands.filter((c) => c.pickup > 0).length,
                           hotTilesExcluded: hot.tiles,
+                          avoidVariantFailures: avoidFails,
+                          mergedNearStart: allNearStart && points.length > 1,
                           hotPerimeterM: hot.perimeterM,
                           ...(chosen
                               ? {
