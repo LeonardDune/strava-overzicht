@@ -35,6 +35,15 @@ router.post('/presets', handle((req, res) => {
     res.status(201).json({ preset });
 }));
 
+// PUT /api/settings/presets/:id — body with any of { name, options, fromHome }
+router.put('/presets/:id', handle((req, res) => {
+    const exists = settings.getSettings(req.athleteId).presets.some((p) => p.id === req.params.id);
+    if (!exists) return res.status(404).json({ error: 'Niet gevonden.' });
+    const preset = settings.updatePreset(req.athleteId, req.params.id, req.body || {});
+    if (!preset) return res.status(400).json({ error: 'Naam ontbreekt.' });
+    res.json({ preset });
+}));
+
 // DELETE /api/settings/presets/:id
 router.delete('/presets/:id', handle((req, res) => {
     if (!settings.deletePreset(req.athleteId, req.params.id)) return res.status(404).json({ error: 'Niet gevonden.' });
