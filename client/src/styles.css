@@ -2348,19 +2348,6 @@ body {
     margin-bottom: 8px;
 }
 
-/* Floating timeline */
-.map-timeline {
-    position: absolute;
-    z-index: 1040;
-    left: 8px;
-    right: 8px;
-    /* Above the closed sheet: handle + mode tabs + views. */
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 142px);
-    display: flex;
-    justify-content: center;
-    pointer-events: none;
-}
-
 .timeline-card {
     pointer-events: auto;
     width: min(640px, 100%);
@@ -2456,7 +2443,8 @@ body {
     }
 
     .map-filter-search {
-        flex: 0 1 240px;
+        flex: 0 1 200px;
+        min-width: 140px;
     }
 
     .has-map-filters .leaflet-top,
@@ -2466,12 +2454,6 @@ body {
 
     .has-map-filters .locate-btn {
         top: calc(env(safe-area-inset-top, 0px) + 150px);
-    }
-
-    .map-timeline {
-        left: 12px;
-        right: calc(370px + 24px);
-        bottom: 24px;
     }
 
     .panel[data-compact] {
@@ -2555,4 +2537,154 @@ body {
 
 .map-popover:not(.sport-popover) {
     width: 380px;
+}
+
+/* ---------- Periode als knop (F26.5) ---------- */
+.map-filter-break {
+    display: none;
+}
+
+.period-host.as-popover {
+    position: absolute;
+    z-index: 1060;
+    top: calc(env(safe-area-inset-top, 0px) + 78px + var(--ctl-h) + 8px);
+    left: 60px;
+    width: min(540px, calc(100vw - 370px - 96px));
+    padding: 0 16px;
+    border-radius: 12px;
+    background: var(--panel-bg);
+    box-shadow: 0 12px 32px rgba(20, 30, 50, 0.22);
+}
+
+.period-host.as-sheet {
+    position: fixed;
+    z-index: 1301;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 20px 20px 0 0;
+    background: var(--panel-bg);
+    box-shadow: 0 -8px 30px rgba(20, 30, 50, 0.25);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.period-host.as-sheet .panel-section {
+    padding: 12px 16px 16px;
+}
+
+.period-backdrop {
+    position: fixed;
+    z-index: 1300;
+}
+
+.period-host.as-mini {
+    position: absolute;
+    z-index: 1040;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 142px);
+}
+
+.timeline-mini {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: var(--ctl-h);
+    padding: 0 12px 0 4px;
+    border-radius: 999px;
+    background: var(--panel-bg);
+    box-shadow: 0 2px 8px rgba(20, 30, 50, 0.18);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.timeline-mini:not(:has(.icon-tile)) {
+    padding-left: 12px;
+}
+
+.timeline-mini .icon-tile {
+    width: calc(var(--ctl-h) - 8px);
+    height: calc(var(--ctl-h) - 8px);
+    border-radius: 999px;
+}
+
+.timeline-mini-label {
+    font-weight: 600;
+}
+
+.timeline-mini-note {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) and (pointer: fine) {
+    .period-host.as-mini {
+        left: calc((100vw - 370px - 24px) / 2);
+        bottom: 24px;
+    }
+}
+
+@media not ((min-width: 768px) and (pointer: fine)) {
+    /* Phone: row 1 search + Lagen, row 2 Sport, Periode (and Wissen). */
+    .map-filter-search {
+        flex: 1 1 0;
+        min-width: 0;
+        order: 0;
+    }
+
+    .anchor-lagen {
+        order: 1;
+    }
+
+    .anchor-lagen .lagen-text,
+    .anchor-lagen svg:last-child {
+        display: none;
+    }
+
+    .anchor-lagen .map-filter-btn {
+        width: var(--ctl-h);
+        justify-content: center;
+        padding: 0;
+    }
+
+    .map-filter-break {
+        display: block;
+        order: 2;
+        flex-basis: 100%;
+        height: 0;
+    }
+
+    .anchor-sport {
+        order: 3;
+    }
+
+    .anchor-periode {
+        order: 4;
+    }
+
+    .map-filter-bar .map-filter-sum {
+        order: 5;
+    }
+
+    /* Only one row of buttons below the search now. */
+    .has-map-filters .leaflet-top,
+    .has-map-filters .maplibre-map .maplibregl-ctrl-top-left {
+        top: calc(env(safe-area-inset-top, 0px) + 78px + 2 * var(--ctl-h) + 18px);
+    }
+}
+
+.period-host.as-sheet .timeline-head .panel-section-title {
+    visibility: hidden;
+}
+
+.timeline-mini-note .link-btn {
+    margin-left: 8px;
+}
+
+@media not ((min-width: 768px) and (pointer: fine)) {
+    /* Phone: sum and Wissen live in the pill above the sheet. */
+    .map-filter-bar .map-filter-sum,
+    .map-filter-bar .map-filter-sum:has(.link-btn) {
+        display: none;
+    }
 }

@@ -30,7 +30,6 @@ const GLMapView = lazy(() => import('./components/GLMapView'));
 import Panel, { type PanelTab } from './components/Panel';
 import { ActivitySearch, useTimelineBars } from './components/Filters';
 import MapFilterBar from './components/MapFilterBar';
-import Timeline from './components/Timeline';
 import ActivityList from './components/ActivityList';
 import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, selectedTypes, singleType, type ActivityFilter } from './lib/filters';
 import { stravaSport } from './lib/sports';
@@ -693,23 +692,9 @@ export default function App() {
                                 onReliefMap={setNewMap}
                             />
                         }
+                        bars={timelineBars}
+                        onPlayingChange={setTimelinePlaying}
                     />
-                    <div className="map-timeline">
-                        <Timeline
-                            bare
-                            showSum={false}
-                            note={
-                                <>
-                                    {filtered.length.toLocaleString('nl-NL')} · {Math.round(filteredKm).toLocaleString('nl-NL')} km
-                                </>
-                            }
-                            bars={timelineBars}
-                            from={filter.from}
-                            to={filter.to}
-                            onChange={(range) => updateFilter(range)}
-                            onPlayingChange={setTimelinePlaying}
-                        />
-                    </div>
                 </>
             )}
 
