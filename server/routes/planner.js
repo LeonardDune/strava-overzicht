@@ -5,7 +5,7 @@ const routing = require('../services/routing');
 const { readActivitiesWithDetail } = require('../services/strava');
 const { destPoint, bearingBetween, headingsAlong, ringLoopPoints, bestArcBearing, countSharpReversals, detourCount, haversineMeters } = require('../utils/planner');
 const { downsampleLine, buildProfile } = require('../utils/elevation');
-const { visitedTiles, visitFrequency, polylineToTiles, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
+const { visitedTiles, visitFrequency, polylineToTiles, polylineToTilesInset, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
 
@@ -22,10 +22,14 @@ const RING_SNAP_M = 1500;
 const HEADING_TOL = 55; // how strictly the router honours each point's travel heading (degrees)
 const ARC_DEG = 300; // angular span of the generated loop (a near-full circle)
 
-/** Unvisited z14 tile keys the route geometry actually passes through. */
+// A planned route must reach this far into a tile before we count it as caught:
+// a line that only grazes an edge often stays outside it on the real GPS track.
+const TILE_INSET_M = 30;
+
+/** Unvisited z14 tile keys the route geometry reaches at least TILE_INSET_M deep. */
 function newTilesOnRoute(geometry, visited) {
     const latlngs = geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-    const onRoute = polylineToTiles(latlngs, Z);
+    const onRoute = polylineToTilesInset(latlngs, Z, TILE_INSET_M);
     return [...onRoute].filter((k) => !visited.has(k));
 }
 
