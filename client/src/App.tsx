@@ -13,6 +13,7 @@ import {
     deleteSavedRoute,
     fetchElevation,
     createPreset,
+    updatePreset,
     removePreset,
 } from './api/client';
 import { routeToGpx, downloadGpx } from './lib/gpx';
@@ -20,6 +21,7 @@ import { orderTour, weaveTiles } from './lib/tour';
 import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import { optionsFromSavedRoute } from './lib/plannerOptions';
+import { presetOptionsFrom } from './lib/presets';
 import { autoRouteName } from './lib/routeName';
 import { MODE_VIEWS, VIEW_LABELS, modeOf, parseUrlState, buildUrlSearch, type Mode, type View } from './lib/navigation';
 import Toast, { useToast } from './components/Toast';
@@ -433,6 +435,10 @@ export default function App() {
     const invalidateSettings = () => queryClient.invalidateQueries({ queryKey: ['settings'] });
     const createPresetMutation = useMutation({ mutationFn: createPreset, onSuccess: invalidateSettings });
     const deletePresetMutation = useMutation({ mutationFn: removePreset, onSuccess: invalidateSettings });
+    const updatePresetMutation = useMutation({
+        mutationFn: ({ id, patch }: { id: string; patch: Partial<Omit<PlannerPreset, 'id'>> }) => updatePreset(id, patch),
+        onSuccess: invalidateSettings,
+    });
 
     function handleApplyPreset(p: PlannerPreset) {
         updatePlannerOptions({ ...p.options, growSquare: false });
@@ -447,12 +453,30 @@ export default function App() {
     }
 
     function handleSavePreset(name: string, fromHome: boolean) {
-        const { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm } = plannerOptions;
         createPresetMutation.mutate(
-            { name, fromHome, options: { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm } },
+            { name, fromHome, options: presetOptionsFrom(plannerOptions) },
             {
                 onSuccess: (preset) => showToast({ message: `Voorkeur '${preset.name}' bewaard` }),
                 onError: (e) => showToast({ message: (e as Error).message || 'Bewaren is mislukt.' }),
+            }
+        );
+    }
+
+    function handleUpdatePreset(p: PlannerPreset, patch: Partial<Omit<PlannerPreset, 'id'>>) {
+        updatePresetMutation.mutate(
+            { id: p.id, patch },
+            {
+                onSuccess: (preset) =>
+                    showToast({
+                        message: patch.name ? `Hernoemd naar '${preset.name}'` : `'${preset.name}' bijgewerkt met je huidige keuzes`,
+                        action: patch.options
+                            ? {
+                                  label: 'Ongedaan maken',
+                                  onClick: () => updatePresetMutation.mutate({ id: p.id, patch: { options: p.options } }),
+                              }
+                            : undefined,
+                    }),
+                onError: (e) => showToast({ message: (e as Error).message || 'Bijwerken is mislukt.' }),
             }
         );
     }
@@ -829,8 +853,10 @@ export default function App() {
                             <PlannerPresets
                                 presets={settingsQ.data?.presets ?? []}
                                 hasHome={!!home}
+                                options={plannerOptions}
                                 onApply={handleApplyPreset}
                                 onSave={handleSavePreset}
+                                onUpdate={handleUpdatePreset}
                                 onDelete={handleDeletePreset}
                                 saving={createPresetMutation.isPending}
                             />

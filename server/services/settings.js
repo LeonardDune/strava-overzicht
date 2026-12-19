@@ -75,6 +75,26 @@ function addPreset(athleteId, { name, options, fromHome } = {}) {
     return preset;
 }
 
+/**
+ * Changes a preset in place (F24.5): a new name, the current planner choices,
+ * or "start vanaf thuis". Only the fields given change; the order stays.
+ * Returns the updated preset, or null when it does not exist or the name is empty.
+ */
+function updatePreset(athleteId, id, { name, options, fromHome } = {}) {
+    const s = getSettings(athleteId);
+    const preset = s.presets.find((p) => p.id === id);
+    if (!preset) return null;
+    if (name !== undefined) {
+        const clean = String(name ?? '').trim().slice(0, 60);
+        if (!clean) return null;
+        preset.name = clean;
+    }
+    if (options !== undefined) preset.options = cleanOptions(options);
+    if (fromHome !== undefined) preset.fromHome = fromHome === true;
+    write(athleteId, s);
+    return preset;
+}
+
 function deletePreset(athleteId, id) {
     const s = getSettings(athleteId);
     const before = s.presets.length;
@@ -84,4 +104,4 @@ function deletePreset(athleteId, id) {
     return true;
 }
 
-module.exports = { getSettings, setHome, addPreset, deletePreset, parseLatLng, cleanOptions, MAX_PRESETS };
+module.exports = { getSettings, setHome, addPreset, updatePreset, deletePreset, parseLatLng, cleanOptions, MAX_PRESETS };
