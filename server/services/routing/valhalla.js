@@ -164,7 +164,7 @@ function legsToGeometry(legs) {
  * Snapped on-road route through the ordered coordinates.
  * @param {Array<[number, number]>} coordinates - [lng, lat] pairs
  * @param {string} mode - app mode (walk/run/hike/cycling/race/mtb)
- * @param {{radiuses?: number[], radiusMeters?: number}} opts
+ * @param {{radiuses?: number[], radiusMeters?: number, excludePolygons?: Array<Array<[number, number]>>}} opts
  * @returns {Promise<{geometry: object, distanceMeters: number, engine: string}>}
  */
 async function getRoute(coordinates, mode, opts = {}) {
@@ -176,6 +176,12 @@ async function getRoute(coordinates, mode, opts = {}) {
         units: 'kilometers',
         directions_type: 'none',
     };
+    // Areas the route must not enter: rings of [lon, lat] (the planner's
+    // "drukste wegen"). Subject to Valhalla's service_limits on total perimeter
+    // and vertex count.
+    if (Array.isArray(opts.excludePolygons) && opts.excludePolygons.length) {
+        body.exclude_polygons = opts.excludePolygons;
+    }
     const res = await axios.post(`${BASE()}/route`, body);
     const trip = res.data.trip;
     return {

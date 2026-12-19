@@ -18,6 +18,7 @@ const {
     distinctOrientations,
     runLimited,
 } = require('../utils/planner');
+const { hotTileRects } = require('../utils/hotTiles');
 const { downsampleLine, buildProfile } = require('../utils/elevation');
 const { visitedTiles, visitFrequency, polylineToTiles, polylineToTilesInset, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
@@ -27,7 +28,12 @@ const Z = 14; // squadrats
 const MAX_COORDS = 50; // keep within routing-engine per-request location limits
 const MAX_TARGET_KM = 400;
 const TARGET_BAND = 0.05; // hit the requested distance within ±5%
-const MAX_ROUTING_CALLS = 28; // budget for all sweeps together (2 directions/sides × samples + refinement)
+const MAX_ROUTING_CALLS = 32; // budget for all sweeps together (2 directions/sides + 1 avoid-variant, samples + refinement)
+// "Drukste wegen" exclusion budget per request. Defaults match Valhalla's own
+// service_limits (max_exclude_polygons_length / _vertices); raise both together
+// when the Valhalla config allows more.
+const EXCLUDE_PERIMETER_M = Number(process.env.ROUTE_EXCLUDE_PERIMETER_M) || 10000;
+const EXCLUDE_VERTICES = Number(process.env.ROUTE_EXCLUDE_VERTICES) || 100;
 const ROUTE_CONCURRENCY = 4; // routing calls in flight at once (keeps a self-hosted engine and ORS limits happy)
 const ZF = 17; // fine grid for "ongereden wegen" (squadratinhos, ~190 m)
 // Snap limits (metres). User waypoints stay tight (reach roughly there); the
@@ -148,7 +154,7 @@ router.post('/', async (req, res) => {
                 valhalla: e?.response?.data?.error ?? null,
             };
         };
-        const routeVia = async (coords) => {
+        const routeVia = async (coords, extra = {}) => {
             const headings = headingsAlong(coords);
             try {
                 return await routing.getRoute(coords, mode, {
@@ -157,6 +163,7 @@ router.post('/', async (req, res) => {
                     headingTolerance: HEADING_TOL,
                     throughVias: true,
                     vibe,
+                    ...extra,
                 });
             } catch (e1) {
                 // Any failure (a generated point in an awkward spot, or the engine
@@ -165,7 +172,7 @@ router.post('/', async (req, res) => {
                 // failing the whole request.
                 noteErr(e1);
                 try {
-                    return await routing.getRoute(coords, mode, { radiusMeters: RING_SNAP_M, vibe });
+                    return await routing.getRoute(coords, mode, { radiusMeters: RING_SNAP_M, vibe, ...extra });
                 } catch (e2) {
                     noteErr(e2);
                     return null;
@@ -189,6 +196,7 @@ router.post('/', async (req, res) => {
                 rev: detourCount(coords),
                 newTiles: squadrats ? newTilesOnRoute(rt.geometry, visited).length : 0,
                 newShare: visitedF ? unriddenShare(coords, visitedF, ZF, lngLatToTile) : 0,
+                avoidHot: !!rt._avoidHot,
             });
             return rt.distanceMeters;
         };
@@ -242,6 +250,31 @@ router.post('/', async (req, res) => {
         }
         const start = { lat: anchors[0][1], lng: anchors[0][0] };
 
+        // "Drukste wegen": with "ongereden wegen" on, one extra sweep routes with
+        // your most-ridden z17 tiles excluded, so the engine has to leave your
+        // usual roads. It only adds candidates; if it fails or is worse it loses.
+        let hot = { rings: [], tiles: 0, perimeterM: 0 };
+        if (targetM > 0 && freqF) {
+            const lats = anchors.map((a) => a[1]);
+            const lngs = anchors.map((a) => a[0]);
+            const padM = Math.max(targetM / 3, 3000);
+            const padLat = padM / 110540;
+            const padLng = padM / (111320 * Math.cos((start.lat * Math.PI) / 180));
+            hot = hotTileRects(freqF, {
+                z: ZF,
+                bbox: {
+                    west: Math.min(...lngs) - padLng,
+                    east: Math.max(...lngs) + padLng,
+                    south: Math.min(...lats) - padLat,
+                    north: Math.max(...lats) + padLat,
+                },
+                keepClear: anchors,
+                perimeterBudgetM: EXCLUDE_PERIMETER_M,
+                vertexBudget: EXCLUDE_VERTICES,
+            });
+        }
+        const avoid = hot.rings.length ? { excludePolygons: hot.rings } : null;
+
         if (targetM > 0 && roundTrip && anchors.length === 1) {
             // === Round trip from a single spot: a CIRCLE loop. The circle is offset
             // from the start (so the start lies ON it — no radial spokes), oriented
@@ -284,18 +317,24 @@ router.post('/', async (req, res) => {
             const orients = distinctOrientations(ranked, 2, 60).map((r) => r.bearing);
 
             const K = Math.max(6, Math.min(12, MAX_COORDS - 2, Math.round(targetM / 9000)));
-            const buildFor = (orient) => async (R) => {
+            const buildFor = (orient, extra) => async (R) => {
                 const c = destPoint(start, orient, R);
                 const center = { lat: c[1], lng: c[0] };
                 const A0 = (orient + 180) % 360; // the start's bearing as seen from the centre
                 const pts = ringLoopPoints(center, R, K, ARC_DEG, A0);
                 pts[0] = [start.lng, start.lat]; // pin the first point exactly on the start
                 const coords = [...pts, [start.lng, start.lat]]; // close the loop
-                const rt = await routeVia(coords);
-                if (rt) rt._inserted = K;
+                const rt = await routeVia(coords, extra);
+                if (rt) {
+                    rt._inserted = K;
+                    rt._avoidHot = !!extra;
+                }
                 return rt;
             };
-            await Promise.all(orients.map((o) => sweep(buildFor(o), R0 * 0.45, R0 * 1.15, calls)));
+            await Promise.all([
+                ...orients.map((o) => sweep(buildFor(o), R0 * 0.45, R0 * 1.15, calls)),
+                ...(avoid ? [sweep(buildFor(orients[0], avoid), R0 * 0.45, R0 * 1.15, calls, [], 4)] : []),
+            ]);
             const best = pickBest();
             if (best) {
                 route = best.route;
@@ -375,14 +414,17 @@ router.post('/', async (req, res) => {
             // FEW bow points, far apart (~one per 8 km, capped), so the router has room
             // to follow natural roads between them instead of combing a dense grid.
             const bowCount = (lenM) => Math.max(2, Math.min(5, Math.round(lenM / 5000)));
-            const buildFor = (sign) => async (bulge) => {
+            const buildFor = (sign, extra) => async (bulge) => {
                 // The bare loop through the user's points (no bows). Points are marked
                 // `through`, so the router can't U-turn at them, and — being far apart —
                 // it follows natural roads between them without a comb of spurs. This is
                 // the smoothest option and the true floor on distance.
                 if (bulge < 50) {
-                    const rt = await routeVia(seq);
-                    if (rt) rt._inserted = 0;
+                    const rt = await routeVia(seq, extra);
+                    if (rt) {
+                        rt._inserted = 0;
+                        rt._avoidHot = !!extra;
+                    }
                     return rt;
                 }
                 // Build the raw bow points per leg, then SNAP them all to the nearest
@@ -422,14 +464,21 @@ router.post('/', async (req, res) => {
                     }
                     coords.push(legs[li].B);
                 }
-                const rt = await routeVia(coords);
-                if (rt) rt._inserted = coords.length - seq.length;
+                const rt = await routeVia(coords, extra);
+                if (rt) {
+                    rt._inserted = coords.length - seq.length;
+                    rt._avoidHot = !!extra;
+                }
                 return rt;
             };
             // Seed the search with the bare loop (bulge 0) so the smoothest, tightest
             // option is always a candidate — then sweep larger bulges to reach the target.
             // The bare loop is side-independent: seed it once, in the first sweep.
-            await Promise.all(sides.map((sd, i) => sweep(buildFor(sd.sign), bMin, bMax, calls, i === 0 ? [0] : [])));
+            await Promise.all([
+                ...sides.map((sd, i) => sweep(buildFor(sd.sign), bMin, bMax, calls, i === 0 ? [0] : [])),
+                // Avoid-variant on the best side, bare loop included.
+                ...(avoid ? [sweep(buildFor(sides[0].sign, avoid), bMin, bMax, calls, [0], 4)] : []),
+            ]);
             const best = pickBest();
             if (best) {
                 route = best.route;
@@ -513,8 +562,14 @@ router.post('/', async (req, res) => {
                           routingCalls: calls.n,
                           candidates: cands.length,
                           candidatesInBand: cands.filter((c) => c.err <= band).length,
+                          hotTilesExcluded: hot.tiles,
+                          hotPerimeterM: hot.perimeterM,
                           ...(chosen
-                              ? { chosenNewTiles: chosen.newTiles, chosenNewSharePct: Math.round(chosen.newShare * 100) }
+                              ? {
+                                    chosenNewTiles: chosen.newTiles,
+                                    chosenNewSharePct: Math.round(chosen.newShare * 100),
+                                    chosenAvoidsHotRoads: chosen.avoidHot,
+                                }
                               : {}),
                       },
                   }

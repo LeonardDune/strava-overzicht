@@ -89,6 +89,10 @@ async function getRoute(coordinates, mode, opts = {}) {
     } else if (opts.radiusMeters) {
         body.radiuses = coordinates.map(() => opts.radiusMeters);
     }
+    // Areas to avoid (rings of [lng, lat]), as one GeoJSON MultiPolygon.
+    if (Array.isArray(opts.excludePolygons) && opts.excludePolygons.length) {
+        body.options = { avoid_polygons: { type: 'MultiPolygon', coordinates: opts.excludePolygons.map((r) => [r]) } };
+    }
     const res = await axios.post(`${BASE}/v2/directions/${profile}/geojson`, body, { headers: headers() });
     const feature = res.data.features[0];
     return { geometry: feature.geometry, distanceMeters: feature.properties.summary.distance, engine: id };
