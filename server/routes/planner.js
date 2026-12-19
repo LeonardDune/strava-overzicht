@@ -77,8 +77,13 @@ router.post('/', async (req, res) => {
     // Unknown/absent vibe → no override (undefined), so old clients keep working.
     const vibe = VIBES.has(req.body?.vibe) ? req.body.vibe : undefined;
 
-    if (!Array.isArray(points) || points.length < 2) {
-        return res.status(400).json({ error: 'Kies minstens een begin- en eindpunt.' });
+    // A round trip with a target distance needs only a start; everything else
+    // needs a begin and an end.
+    const singleOk = !!roundTrip && Number(targetKm) > 0;
+    if (!Array.isArray(points) || points.length < (singleOk ? 1 : 2)) {
+        return res.status(400).json({
+            error: roundTrip ? 'Kies een startpunt en een streefafstand.' : 'Kies minstens een begin- en eindpunt.',
+        });
     }
     if (points.some((p) => !p || typeof p.lat !== 'number' || typeof p.lng !== 'number')) {
         return res.status(400).json({ error: 'Ongeldig punt (lat/lng ontbreekt).' });
@@ -143,7 +148,7 @@ router.post('/', async (req, res) => {
                     `${dropped.length === 1 ? '1 tegel heeft' : `${dropped.length} tegels hebben`} geen berijdbare weg binnen de tegel en ${dropped.length === 1 ? 'is' : 'zijn'} overgeslagen.`
                 );
             }
-            if (points.length < 2) {
+            if (points.length < (singleOk ? 1 : 2)) {
                 return res.status(422).json({ error: 'Te weinig bereikbare punten over: de gekozen tegels hebben geen berijdbare weg.', warnings });
             }
         }
@@ -162,9 +167,10 @@ router.post('/', async (req, res) => {
         // Base route through the user's waypoints (returns to start if roundTrip).
         // Generous snap radius so a click near — but not exactly on — a road still
         // routes (Komoot-style) instead of failing.
-        let base;
+        // A lone start (round trip) has no base route: the circle below is the route.
+        let base = null;
         try {
-            base = await routing.getRoute(waypoints, mode, { radiusMeters: WP_SNAP_M, vibe });
+            if (points.length >= 2) base = await routing.getRoute(waypoints, mode, { radiusMeters: WP_SNAP_M, vibe });
         } catch (err) {
             if (routing.isPointNotFound(err)) {
                 return res.status(422).json({ error: routing.routingErrorMessage(err) });
@@ -642,6 +648,12 @@ router.post('/', async (req, res) => {
         // A growth branch ran but couldn't build any loop that routes (e.g. every
         // generated point in that direction ran into water/unconnected roads). Fall
         // back to the base route through the points and say so, rather than erroring.
+        if (!route) {
+            return res.status(422).json({
+                error: `Kon vanaf dit punt geen rondrit van ~${Math.round(targetM / 1000)} km bouwen die overal berijdbaar is. Probeer een iets ander startpunt of een andere streefafstand.`,
+                warnings,
+            });
+        }
         if (targetM > 0 && branch !== 'base' && route === base) {
             warnings.push(
                 `Kon in deze omgeving geen lus van ~${Math.round(targetM / 1000)} km bouwen die overal berijdbaar is (mogelijk te veel water of te weinig wegennet in de buurt). Dit is de basisroute door je punten; probeer een ander startpunt of een andere streefafstand.`
@@ -696,7 +708,7 @@ router.post('/', async (req, res) => {
                           overshootPct: targetM
                               ? Math.round(((route.distanceMeters - targetM) / targetM) * 1000) / 10
                               : null,
-                          baseKm: Math.round((base.distanceMeters / 1000) * 10) / 10,
+                          baseKm: base ? Math.round((base.distanceMeters / 1000) * 10) / 10 : 0,
                           insertedCount,
                           reversals120: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 120 }),
                           reversals150: countSharpReversals(route.geometry.coordinates, { stepM: 120, turnDeg: 150 }),

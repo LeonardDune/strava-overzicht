@@ -222,6 +222,28 @@ describe('POST /api/plan — distance-first loop', () => {
         expect(loopGapMeters(json.route.geometry.coordinates)).toBeLessThan(300);
     });
 
+    it('a round trip needs only a start point', async () => {
+        const { status, json } = await plan({
+            points: [S],
+            mode: 'cycling',
+            roundTrip: true,
+            squadrats: false,
+            preferNewRoads: true,
+            targetKm: 50,
+            debug: true,
+        });
+        expect(status).toBe(200);
+        expect(json.debug.branch).toBe('roundtrip-circle');
+        expect(json.stats.distanceKm).toBeGreaterThan(47.4);
+        expect(json.stats.distanceKm).toBeLessThan(52.6);
+        expect(loopGapMeters(json.route.geometry.coordinates)).toBeLessThan(300);
+    });
+
+    it('one start point is not enough for a one-way ride or a round trip without distance', async () => {
+        expect((await plan({ points: [S], mode: 'cycling', roundTrip: false, targetKm: 50 })).status).toBe(400);
+        expect((await plan({ points: [S], mode: 'cycling', roundTrip: true, targetKm: 0 })).status).toBe(400);
+    });
+
     it('keeps a real second point (far from the start) in a round trip', async () => {
         const { json } = await plan({
             points: [S, { lat: S.lat + 0.03, lng: S.lng }], // ~3.3 km: more than 3% of 50 km
