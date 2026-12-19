@@ -202,6 +202,7 @@ router.post('/', async (req, res) => {
         // the heading constraint makes a leg unroutable, retry the same points once
         // without headings rather than failing outright.
         let lastRouteErr = null; // most recent routing failure, for diagnostics
+        let avoidFails = 0; // avoid-variant shapes the engine could not route at all
         const noteErr = (e) => {
             lastRouteErr = {
                 message: (e && e.message) || String(e),
@@ -230,6 +231,7 @@ router.post('/', async (req, res) => {
                     return await routing.getRoute(coords, mode, { radiusMeters: RING_SNAP_M, vibe, ...extra });
                 } catch (e2) {
                     noteErr(e2);
+                    if (extra.excludePolygons) avoidFails++;
                     return null;
                 }
             }
@@ -307,9 +309,15 @@ router.post('/', async (req, res) => {
                 .filter((c) => c.route._coords)
                 .sort((a, b) => candidateCost(a, goals) - candidateCost(b, goals));
             if (!ranked.length) return;
-            const bases = [ranked[0]];
-            const shorter = ranked.find((c) => c !== ranked[0] && c.dist < ranked[0].dist && c.dist >= targetM * 0.8);
-            if (shorter) bases.push(shorter);
+            // The best loop if it leaves room, plus the best loops that are a bit
+            // short: those have the distance budget to pick up tiles.
+            const roomy = (c) => c.dist < targetM * (1 + TARGET_BAND * 0.6) - 500;
+            const bases = [];
+            if (roomy(ranked[0])) bases.push(ranked[0]);
+            for (const c of ranked) {
+                if (bases.length >= PICKUP_BASES) break;
+                if (!bases.includes(c) && c.dist >= targetM * 0.8 && c.dist <= targetM * 0.98) bases.push(c);
+            }
             await Promise.all(
                 bases.slice(0, PICKUP_BASES).map(async (base) => {
                     const coords = base.route.geometry.coordinates;
@@ -362,8 +370,15 @@ router.post('/', async (req, res) => {
 
         const calls = { n: 0 };
         // Distinct user anchors (a round trip where begin ≈ eind collapses to one).
+        // For a round trip, points that all lie close to the start (within 3% of
+        // the target, at least 500 m) are one spot: "begin en eind bij huis". Bows
+        // around such a tiny leg go to opposite sides of it and draw a figure
+        // eight through the start, not a loop; the circle is the real round trip.
+        const nearStartM = Math.max(500, targetM * 0.03);
+        const allNearStart =
+            roundTrip && targetM > 0 && points.every((p) => haversineMeters([points[0].lat, points[0].lng], [p.lat, p.lng]) <= nearStartM);
         const anchors = [];
-        for (const p of points) {
+        for (const p of allNearStart ? [points[0]] : points) {
             if (!anchors.some((q) => haversineMeters([q[1], q[0]], [p.lat, p.lng]) < 100)) {
                 anchors.push([p.lng, p.lat]);
             }
@@ -692,6 +707,8 @@ router.post('/', async (req, res) => {
                           candidatesInBand: cands.filter((c) => c.err <= band).length,
                           pickupCandidates: cands.filter((c) => c.pickup > 0).length,
                           hotTilesExcluded: hot.tiles,
+                          avoidVariantFailures: avoidFails,
+                          mergedNearStart: allNearStart && points.length > 1,
                           hotPerimeterM: hot.perimeterM,
                           ...(chosen
                               ? {
