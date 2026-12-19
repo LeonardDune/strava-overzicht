@@ -23,6 +23,7 @@ const detailSync = require('./server/services/detailSync');
 const { createSession, getSession, updateSession, deleteSession, isExpired } = require('./server/services/session');
 const { allAthleteTokens } = require('./server/services/athleteTokens');
 const webhook = require('./server/services/webhook');
+const { rideSummary } = require('./server/services/rideSummary');
 const { identifyFrequentPoints, markHomeBasedCircularActivities, markCommuteActivities, chainActivities, geoDistance, roundCoords } = require('./server/utils/activityProcessing');
 
 const app = express();
@@ -123,12 +124,21 @@ app.post('/webhooks/strava', (req, res) => {
         .catch((e) => console.warn('Strava webhook failed:', e.message));
 });
 
-/** An activity came in, changed or went away via the webhook: refresh what depends on it. */
-function onWebhookChange(athleteId, { aspect, token }) {
+/**
+ * An activity came in, changed or went away via the webhook: refresh what
+ * depends on it. For a new ride, fetch its full track first (newest first, so
+ * it comes first) and then work out what it added, for the card after the ride.
+ */
+async function onWebhookChange(athleteId, { aspect, token, activityId }) {
     invalidateTileCaches(athleteId);
     // Frequent points (home, work) are recomputed on the next /activities.
     fs.unlink(athleteFile(athleteId, 'frequent_points.json')).catch(() => {});
-    if (aspect !== 'deleted') detailSync.kick(athleteId, token, { onStored: invalidateTileCaches });
+    if (aspect === 'deleted') return;
+    if (aspect === 'updated') return detailSync.kick(athleteId, token, { onStored: invalidateTileCaches });
+    await detailSync.runDetailBatch(athleteId, token, { onStored: invalidateTileCaches, batch: 5 });
+    const summary = await rideSummary(athleteId, activityId);
+    if (summary) webhook.recordSummary(athleteId, summary);
+    detailSync.kick(athleteId, token, { onStored: invalidateTileCaches });
 }
 
 // Protected API routes.
@@ -201,8 +211,9 @@ app.get('/api/sync-progress', requireAuth, (req, res) => {
 });
 
 /**
- * GET /api/activity-updates — `{ version, activityId, aspect }` of the last
- * webhook change, so an open app can fetch new rides (version 0 = none).
+ * GET /api/activity-updates — `{ version, activityId, aspect, summary }` of
+ * the last webhook change, so an open app can fetch new rides and show what
+ * the last one added (version 0 = none).
  */
 app.get('/api/activity-updates', requireAuth, (req, res) => {
     res.json(webhook.lastChange(req.athleteId));
