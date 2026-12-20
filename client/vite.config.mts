@@ -48,7 +48,7 @@ export default defineConfig({
             // once a new version has taken over, so a deploy is visible on the
             // next visit instead of one visit later.
             injectRegister: false,
-            includeAssets: ['icon.svg'],
+            includeAssets: ['icon.svg', 'strava/*.svg'],
             manifest: {
                 name: 'Zwerfkaart',
                 short_name: 'Zwerfkaart',

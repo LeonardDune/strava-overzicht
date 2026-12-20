@@ -663,7 +663,7 @@ export default function App() {
                     <p className="login-note">
                         De app vraagt alleen leesrechten op je activiteiten en bewaart ze op deze server.
                     </p>
-                    <PoweredByStrava />
+                    <PoweredByStrava theme={theme} />
                 </div>
             </div>
         );

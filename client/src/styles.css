@@ -1091,26 +1091,23 @@ body {
     border-radius: 10px;
 }
 
-/* Strava's button: 48 px high, Strava orange (set inline), never restyled to the app's colour. */
+/* Strava's own button image, 48 px high, unchanged. */
 .strava-connect {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    height: 48px;
-    padding: 0 20px;
-    color: #ffffff;
+    display: inline-block;
+    line-height: 0;
     border-radius: 6px;
-    font-size: 16px;
-    font-weight: 600;
-    text-decoration: none;
+}
+
+.strava-connect img {
+    height: 48px;
+    width: auto;
 }
 
 .strava-powered {
-    margin-top: 16px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    display: block;
+    margin: 16px auto 0;
+    height: 15px;
+    width: auto;
 }
 
 /* ---------- Map popups ---------- */
