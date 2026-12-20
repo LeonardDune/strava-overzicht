@@ -36,6 +36,7 @@ import MapFilterBar from './components/MapFilterBar';
 import ActivityList from './components/ActivityList';
 import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, selectedTypes, singleType, type ActivityFilter } from './lib/filters';
 import { stravaSport } from './lib/sports';
+import { ConnectWithStrava, PoweredByStrava } from './components/StravaConnect';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
@@ -633,7 +634,10 @@ export default function App() {
         return (
             <div className="login-screen">
                 <div className="login-card glass">
-                    <h1>Strava Map</h1>
+                    <h1 className="login-brand">
+                        <img src="/icon.svg" alt="" width={44} height={44} />
+                        Zwerfkaart
+                    </h1>
                     <p>Al je ritten en wandelingen op één kaart, en routes naar plekken waar je nog niet geweest bent.</p>
                     <ul className="login-features">
                         <li>
@@ -655,12 +659,11 @@ export default function App() {
                             </span>
                         </li>
                     </ul>
-                    <a className="login-btn" href="/login">
-                        Inloggen met Strava
-                    </a>
+                    <ConnectWithStrava />
                     <p className="login-note">
                         De app vraagt alleen leesrechten op je activiteiten en bewaart ze op deze server.
                     </p>
+                    <PoweredByStrava />
                 </div>
             </div>
         );
