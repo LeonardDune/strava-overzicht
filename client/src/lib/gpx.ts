@@ -14,7 +14,7 @@ export function routeToGpx(coordinates: [number, number][], name = 'Squadrats ro
         .join('\n');
     const descTag = desc ? `\n    <desc>${xmlEscape(desc)}</desc>` : '';
     return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Strava Activity Map" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Zwerfkaart" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
     <name>${name}</name>${descTag}
     <trkseg>

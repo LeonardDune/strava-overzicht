@@ -34,7 +34,7 @@ export default function ExplorationBoard({ theme }: { theme: 'light' | 'dark' })
     if (isLoading) return <p className="panel-msg">Scorebord laden…</p>;
     if (isError || !data) return <p className="panel-msg">Kon het scorebord niet laden.</p>;
 
-    const accent = themeColor('--accent', '#fc4c02');
+    const accent = themeColor('--accent', '#0f7b83');
     const muted = themeColor('--muted', '#5c6570');
     const text = themeColor('--text', '#1b1f24');
     const share = discoveryShare(data.months.slice(-3));

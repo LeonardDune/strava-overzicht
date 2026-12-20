@@ -749,7 +749,7 @@ function coordsToGpx(coords, name) {
         .join('\n');
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<gpx version="1.1" creator="Strava Activity Map" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+        '<gpx version="1.1" creator="Zwerfkaart" xmlns="http://www.topografix.com/GPX/1/1">\n' +
         `  <trk>\n    <name>${name}</name>\n    <trkseg>\n${pts}\n    </trkseg>\n  </trk>\n</gpx>\n`
     );
 }

@@ -64,7 +64,7 @@ export default function StatsDashboard({ type, year, theme }: Props) {
         if (next !== 'week') setRolling(false);
     }
 
-    const accent = themeColor('--accent', '#fc4c02');
+    const accent = themeColor('--accent', '#0f7b83');
     const muted = themeColor('--muted', '#5c6570');
     const text = themeColor('--text', '#1b1f24');
     const grid = theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
