@@ -433,7 +433,7 @@ Compleet eigen product (intervals.icu/TrainingPeaks/Strava); bouwen kost enorm v
 - ❌ F24.4 — Regio schoonvegen en grensverkenner (F16.4/16.5) met lasso-selectie.
 
 ### 🧰 EPIC 25 — Merk & techniek  `NIEUW`
-- ❌ F25.1 — Naam en kleur los van Strava (de merkrichtlijnen staan "Strava" in een appnaam niet toe) en een "Connect with Strava"-knop; nodig voor publieke hosting.
+- 🟡 F25.1 — Naam en kleur los van Strava (de merkrichtlijnen staan "Strava" in een appnaam niet toe) en een "Connect with Strava"-knop; nodig voor publieke hosting. Renzo koos (20-12-2026) de naam **Zwerfkaart** en petrol (`#0f7b83`, donker `#22a7b0`) als accentkleur. Nieuw icoon (gevouwen kaart met zwervende lijn) voor app-balk, inlogscherm en PWA. Inloggen via Strava's eigen oranje "Connect with Strava"-knop (48 px) plus het "Powered by Strava"-logo (officiële SVG's in `client/public/strava/`); de link in de popup heet "View on Strava" in Strava-oranje. Ritkleuren op de kaart blijven zoals ze zijn. Nog te doen: appnaam in de Strava-API-instellingen wijzigen (Renzo). *(epic/merk-zwerfkaart, feat/naam-zwerfkaart)*
 - ❌ F25.2 — Upgrades: React 19, react-leaflet 5, Vite 6/7, Vitest 3, Express 5; axios → `fetch`.
 - ❌ F25.3 — Server naar TypeScript met gedeelde types en zod-validatie; `App.tsx` en `server/routes/planner.js` opsplitsen.
 - ❌ F25.4 — ESLint + Prettier in CI; Playwright-smoketests op een gemockte API.

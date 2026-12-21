@@ -80,7 +80,7 @@ export function createPopupContent(activity: Activity): string {
         .join('');
     const id = Number(activity.id);
     const link = Number.isFinite(id)
-        ? `<a class="popup-link" href="https://www.strava.com/activities/${id}" target="_blank" rel="noopener noreferrer">Bekijk op Strava</a>`
+        ? `<a class="popup-link" href="https://www.strava.com/activities/${id}" target="_blank" rel="noopener noreferrer">View on Strava</a>`
         : '';
     return (
         `<div class="popup-content"><b>${escapeHtml(activity.name ?? '')}</b><br>` +

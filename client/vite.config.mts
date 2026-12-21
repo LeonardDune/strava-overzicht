@@ -48,18 +48,18 @@ export default defineConfig({
             // once a new version has taken over, so a deploy is visible on the
             // next visit instead of one visit later.
             injectRegister: false,
-            includeAssets: ['icon.svg'],
+            includeAssets: ['icon.svg', 'strava/*.svg'],
             manifest: {
-                name: 'Strava Activity Map',
-                short_name: 'Strava Map',
+                name: 'Zwerfkaart',
+                short_name: 'Zwerfkaart',
                 description:
-                    'Visualiseer je Strava-activiteiten op de kaart, met heatmap, statistieken en Squadrats-routeplanning.',
+                    'Al je ritten en wandelingen op één kaart, met heatmap, squadrats en routes naar plekken waar je nog niet geweest bent.',
                 lang: 'nl',
                 start_url: '/',
                 scope: '/',
                 display: 'standalone',
                 background_color: '#ffffff',
-                theme_color: '#FC4C02',
+                theme_color: '#0F7B83',
                 icons: [
                     { src: '/pwa-192.png', sizes: '192x192', type: 'image/png' },
                     { src: '/pwa-512.png', sizes: '512x512', type: 'image/png' },
