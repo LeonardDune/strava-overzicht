@@ -12,7 +12,7 @@ import SportTiles from './SportTiles';
 import Segmented from './Segmented';
 import ToggleTiles from './ToggleTiles';
 import InfoTip from './InfoTip';
-import RouteOptions, { RouteOptionDetail } from './RouteOptions';
+import RouteOptions, { RouteOptionDetail, TagLegend } from './RouteOptions';
 import { optionColor, optionTags } from '../lib/routeOptions';
 import WindSummary from './WindSummary';
 import { fromLocalInput, latestDeparture, nextFullHour, toLocalInput } from '../lib/wind';
@@ -428,7 +428,9 @@ export default function Planner({
                     <div className="planner-result">
                         {hasOptions && (
                             <>
-                                <h3 ref={optionsRef} className="panel-section-title route-options-title">Kies een route</h3>
+                                <h3 ref={optionsRef} className="panel-section-title route-options-title">
+                                    Kies een route <TagLegend tags={optionTags(routeOptions)} />
+                                </h3>
                                 <RouteOptions
                                     options={routeOptions}
                                     selected={selectedOption}

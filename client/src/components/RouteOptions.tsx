@@ -1,4 +1,5 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Grid2x2Plus, Minus, Sparkles, Spline, Star, Wind, type LucideIcon } from 'lucide-react';
+import InfoTip from './InfoTip';
 import type { PlanOption } from '../types';
 import { deviationLabel, optionColor, optionTags } from '../lib/routeOptions';
 
@@ -8,6 +9,50 @@ interface Props {
     onSelect: (i: number) => void;
     /** Open the detail screen of an option. */
     onDetails: (i: number) => void;
+}
+
+/** One icon per option tag, so the table needs no text labels. */
+const TAG_ICONS: Record<string, LucideIcon> = {
+    Aanbevolen: Star,
+    'Meeste squadrats': Grid2x2Plus,
+    'Meest ongereden': Sparkles,
+    Vlakst: Minus,
+    'Minste uitstulpingen': Spline,
+    'Minste tegenwind': Wind,
+};
+
+/** Icons for an option's tags; the name is in the tooltip and for screen readers. */
+function TagIcons({ tags }: { tags: string[] }) {
+    return (
+        <span className="route-option-icons">
+            {tags.map((t) => {
+                const Icon = TAG_ICONS[t];
+                return Icon ? (
+                    <span key={t} className="route-option-icon" title={t} aria-label={t} role="img">
+                        <Icon size={15} />
+                    </span>
+                ) : null;
+            })}
+        </span>
+    );
+}
+
+/** What the icons mean, behind an info icon. */
+export function TagLegend({ tags }: { tags: string[][] }) {
+    const used = [...new Set(tags.flat())].filter((t) => TAG_ICONS[t]);
+    if (!used.length) return null;
+    return (
+        <InfoTip label="Betekenis van de icoontjes">
+            {used.map((t) => {
+                const Icon = TAG_ICONS[t];
+                return (
+                    <span key={t} className="info-tip-line route-option-legend">
+                        <Icon size={14} /> {t}
+                    </span>
+                );
+            })}
+        </InfoTip>
+    );
 }
 
 const fmtKm = (km: number) => km.toLocaleString('nl-NL', { maximumFractionDigits: 1 });
@@ -95,11 +140,7 @@ function OptionsTable({ options, selected, onSelect, onDetails, tags }: Props & 
                         <th scope="row" />
                         {options.map((_, i) => (
                             <td key={i} className={i === selected ? 'is-selected' : ''} onClick={() => onSelect(i)}>
-                                {tags[i].map((t) => (
-                                    <span key={t} className="route-option-tag">
-                                        {t}
-                                    </span>
-                                ))}
+                                <TagIcons tags={tags[i]} />
                             </td>
                         ))}
                     </tr>
@@ -151,12 +192,15 @@ export function RouteOptionDetail({ option: o, index, tags, targetKm }: DetailPr
                 {o.direction && <span className="route-detail-dir">naar het {o.direction}en</span>}
             </div>
             {tags.length > 0 && (
-                <div className="route-option-tags">
-                    {tags.map((t) => (
-                        <span key={t} className="route-option-tag">
-                            {t}
-                        </span>
-                    ))}
+                <div className="route-option-badges">
+                    {tags.map((t) => {
+                        const Icon = TAG_ICONS[t];
+                        return (
+                            <span key={t} className="route-option-badge">
+                                {Icon && <Icon size={14} />} {t}
+                            </span>
+                        );
+                    })}
                 </div>
             )}
             <div className="planner-stats route-detail-stats">
