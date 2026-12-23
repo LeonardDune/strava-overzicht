@@ -4,6 +4,7 @@ import type { PlannerPreset } from '../types';
 import type { PlannerOptions } from '../lib/plannerOptions';
 import { presetMatches, presetOptionsFrom, presetSummary } from '../lib/presets';
 import ToggleTiles from './ToggleTiles';
+import InfoTip from './InfoTip';
 
 interface Props {
     presets: PlannerPreset[];
@@ -182,12 +183,14 @@ export default function PlannerPresets({ presets, hasHome, options, onApply, onS
                     </div>
                 </form>
             ) : (
-                <button className="secondary-btn preset-add" onClick={() => setAdding(true)}>
-                    <Plus size={14} /> Huidige keuzes bewaren
-                </button>
-            )}
-            {presets.length === 0 && !adding && (
-                <p className="planner-hint">Bewaar sport, sfeer, doel en afstand die je vaak kiest, en zet ze later met één tik terug.</p>
+                <div className="preset-add-row">
+                    <button className="secondary-btn preset-add" onClick={() => setAdding(true)}>
+                        <Plus size={14} /> Huidige keuzes bewaren
+                    </button>
+                    <InfoTip label="Uitleg voorkeuren" align="end">
+                        Bewaar sport, sfeer, doel en afstand die je vaak kiest, en zet ze later met één tik terug.
+                    </InfoTip>
+                </div>
             )}
         </section>
     );
