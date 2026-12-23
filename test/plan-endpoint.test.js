@@ -483,3 +483,80 @@ describe('POST /api/plan — route options (F27.6)', () => {
         expect(json.options[0].stats.deviationPct).toBeUndefined();
     });
 });
+
+describe('POST /api/plan — meewind (EPIC 28)', () => {
+    const weather = require('../server/services/weather/openmeteo');
+    const origForecast = weather.getWindForecast;
+    const H = 3600e3;
+    /** A steady wind for the next day. */
+    const steadyWind = (speed, direction) => async () => {
+        const t0 = Math.floor(Date.now() / H) * H - H;
+        const f = { times: [], speed: [], direction: [], gusts: [], lat: S.lat, lng: S.lng };
+        for (let i = 0; i < 30; i++) {
+            f.times.push(t0 + i * H);
+            f.speed.push(speed);
+            f.direction.push(direction);
+            f.gusts.push(speed * 1.6);
+        }
+        return f;
+    };
+    afterAll(() => {
+        weather.getWindForecast = origForecast;
+    });
+
+    it('weighs the wind, tries loops reversed and reports wind per option', async () => {
+        weather.getWindForecast = steadyWind(8, 225);
+        const { status, json } = await plan({
+            points: [S],
+            mode: 'cycling',
+            roundTrip: true,
+            squadrats: true,
+            preferNewRoads: true,
+            targetKm: 60,
+            wind: true,
+            debug: true,
+        });
+        expect(status).toBe(200);
+        expect(json.warnings).toEqual([]);
+        expect(json.wind).toMatchObject({ directionLabel: 'ZW', bft: 5, source: 'Open-Meteo' });
+        expect(typeof json.wind.departAt).toBe('string');
+        expect(json.debug.reversedCandidates).toBeGreaterThan(0);
+        expect(json.debug.routingCalls).toBeLessThanOrEqual(32 + 2);
+        expect(typeof json.debug.chosenWindEffortPct).toBe('number');
+        for (const o of json.options) {
+            const w = o.stats.wind;
+            expect(w).toBeTruthy();
+            expect(w.headKm + w.tailKm + w.crossKm).toBeGreaterThan(o.stats.distanceKm / 1.25 - 1);
+            expect(typeof w.effortPct).toBe('number');
+        }
+    });
+
+    it('plans without wind, with a warning, when the forecast fails', async () => {
+        weather.getWindForecast = async () => {
+            throw new Error('offline');
+        };
+        const { status, json } = await plan({ points: [S, E], mode: 'cycling', targetKm: 0, wind: true });
+        expect(status).toBe(200);
+        expect(json.wind).toBeUndefined();
+        expect(json.warnings.join(' ')).toMatch(/windverwachting/);
+        expect(json.options[0].stats.wind).toBeUndefined();
+    });
+
+    it('does not fetch wind without the goal', async () => {
+        let asked = false;
+        weather.getWindForecast = async () => {
+            asked = true;
+            return steadyWind(8, 225)();
+        };
+        const { json } = await plan({ points: [S, E], mode: 'cycling', targetKm: 0 });
+        expect(asked).toBe(false);
+        expect(json.wind).toBeUndefined();
+    });
+
+    it('gives a plain A→B its wind too', async () => {
+        weather.getWindForecast = steadyWind(6, 270);
+        const { json } = await plan({ points: [S, E], mode: 'cycling', targetKm: 0, wind: true });
+        expect(json.wind.directionLabel).toBe('W');
+        expect(json.options[0].stats.wind.headKm).toBeGreaterThan(0);
+    });
+});

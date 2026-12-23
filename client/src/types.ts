@@ -135,6 +135,33 @@ export interface PlanRequest {
     targetKm: number;
     preferNewRoads?: boolean;
     vibe?: PlannerVibe;
+    /** Meewind (EPIC 28): weigh the wind forecast. */
+    wind?: boolean;
+    /** Departure time for the wind (ISO); absent = now. */
+    departAt?: string;
+}
+
+/** Wind on one route option (F28.2). */
+export interface OptionWind {
+    headKm: number;
+    tailKm: number;
+    crossKm: number;
+    /** Extra effort vs. no wind, in % (negative = easier). */
+    effortPct: number;
+}
+
+/** Wind at the start at departure (F28.4). */
+export interface PlanWind {
+    speedMs: number;
+    gustMs: number;
+    /** Where the wind comes FROM, degrees (0 = north). */
+    directionDeg: number;
+    /** "ZW", "N", … */
+    directionLabel: string;
+    bft: number;
+    outOfRange: boolean;
+    departAt: string;
+    source: string;
 }
 
 export type RouteGeometry = { type: 'LineString'; coordinates: [number, number][] };
@@ -157,6 +184,8 @@ export interface PlanOption {
         detours: number;
         ascentM?: number;
         descentM?: number;
+        /** Only when the plan asked for wind. */
+        wind?: OptionWind;
     };
 }
 
@@ -179,6 +208,8 @@ export interface PlanResponse {
         avgVisitFreq?: number;
     };
     warnings: string[];
+    /** Wind at the start (present when the plan asked for wind). */
+    wind?: PlanWind;
     /** Optional diagnostics (present when the request asked for debug). */
     debug?: Record<string, unknown>;
 }
@@ -242,6 +273,7 @@ export interface PlannerPreset {
         squadrats: boolean;
         preferNewRoads: boolean;
         targetKm: number;
+        wind: boolean;
     }>;
     /** Start from home when the preset is applied. */
     fromHome: boolean;

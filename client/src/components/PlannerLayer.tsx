@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import type { LatLng, Waypoint } from '../types';
+import { windBadgeHtml } from '../lib/wind';
 
 interface Props {
     active: boolean;
@@ -18,6 +19,8 @@ interface Props {
     fitBottom?: number;
     /** Spot hovered in the elevation profile, marked on the route. */
     hoverPoint: LatLng | null;
+    /** Wind at the start (F28.4). */
+    wind?: { directionDeg: number; directionLabel: string; bft: number } | null;
 }
 
 const PLAN = '#ff2d95'; // route: magenta
@@ -74,6 +77,7 @@ export default function PlannerLayer({
     fitKey,
     fitBottom = 60,
     hoverPoint,
+    wind = null,
 }: Props) {
     const map = useMap();
     const markersRef = useRef<L.LayerGroup | null>(null);
@@ -209,6 +213,25 @@ export default function PlannerLayer({
     useEffect(() => () => {
         hoverRef.current?.remove();
     }, []);
+
+    // Wind badge up-right of the start pin (F28.4).
+    const start = points[0];
+    useEffect(() => {
+        if (!wind || !start) return;
+        const m = L.marker([start.lat, start.lng], {
+            icon: L.divIcon({
+                className: '',
+                html: windBadgeHtml(wind.directionDeg, wind.bft, wind.directionLabel),
+                iconSize: [40, 24],
+                iconAnchor: [-18, 46],
+            }),
+            interactive: false,
+            keyboard: false,
+        }).addTo(map);
+        return () => {
+            m.remove();
+        };
+    }, [wind, start?.lat, start?.lng, map]);
 
     return null;
 }

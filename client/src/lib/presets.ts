@@ -31,14 +31,15 @@ export function presetSummary(p: Pick<PlannerPreset, 'options' | 'fromHome'>): s
     const goals: string[] = [];
     if (o.squadrats) goals.push('squadrats');
     if (o.preferNewRoads) goals.push('ongereden wegen');
+    if (o.wind) goals.push('meewind');
     if (goals.length) parts.push(goals.join(' + '));
     return parts.join(' · ');
 }
 
 /** The planner choices a preset stores, taken from the current options. */
 export function presetOptionsFrom(opts: PlannerOptions): PlannerPreset['options'] {
-    const { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm } = opts;
-    return { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm };
+    const { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm, wind } = opts;
+    return { mode, vibe, roundTrip, squadrats, preferNewRoads, targetKm, wind };
 }
 
 /** True when every choice the preset holds equals the current planner choice. */

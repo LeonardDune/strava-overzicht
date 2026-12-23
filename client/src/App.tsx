@@ -41,7 +41,7 @@ import { ConnectWithStrava, PoweredByStrava } from './components/StravaConnect';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
-import Planner from './components/Planner';
+import Planner, { type PlanParams } from './components/Planner';
 import SavedRoutes from './components/SavedRoutes';
 import FirstSync from './components/FirstSync';
 import PlannerPresets from './components/PlannerPresets';
@@ -215,7 +215,7 @@ export default function App() {
     const maxSquareQ = useMaxSquare(authed && plannerActive);
     const [showMaxSquare, setShowMaxSquare] = useState(true);
 
-    function handleGrowSquare(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) {
+    function handleGrowSquare(params: PlanParams) {
         const info = maxSquareQ.data;
         if (!info || info.needed.length === 0) return;
         const placed: PlanPoint[] = points.map((p) => ({ lat: p.lat, lng: p.lng }));
@@ -398,7 +398,7 @@ export default function App() {
         });
     }
 
-    function handlePlan(params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) {
+    function handlePlan(params: PlanParams) {
         if (points.length < (params.roundTrip ? 1 : 2)) return;
         setOpenedRoute(null);
         setLastParams(params);
@@ -716,6 +716,7 @@ export default function App() {
             // On a phone the options sheet covers the lower half: fit above it.
             fitBottom: isDesktopPanel() || routeOptions.length < 2 ? 60 : Math.round(window.innerHeight * 0.55),
             hoverPoint: plannerActive && displayGeometry ? profileHover : null,
+            wind: showingPlan ? plan?.wind ?? null : null,
             showSquadrats,
             squadratsActive,
             visited14,
