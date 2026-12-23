@@ -361,7 +361,13 @@ export default function Planner({
                 )}
                 {wind && (
                     <div className="planner-depart">
-                        <span className="planner-depart-label">Vertrek</span>
+                        <span className="planner-depart-label">
+                            Vertrek{' '}
+                            <InfoTip label="Uitleg meewind">
+                                De planner weegt de windverwachting op je vertrektijd mee: liever tegenwind in het begin en meewind naar
+                                huis. Ongereden wegen en squadrats gaan voor. Winddata: Open-Meteo.
+                            </InfoTip>
+                        </span>
                         <Segmented
                             label="Vertrek"
                             options={[
@@ -386,10 +392,6 @@ export default function Planner({
                                 }}
                             />
                         )}
-                        <p className="planner-hint">
-                            Weegt de windverwachting op je vertrektijd mee: liever tegenwind in het begin en meewind naar huis, en zo
-                            min mogelijk kilometers recht tegen de wind in. Ongereden wegen en squadrats gaan voor.
-                        </p>
                     </div>
                 )}
                 {usesTarget && (
@@ -462,7 +464,8 @@ export default function Planner({
                                 )}
                             </div>
                         )}
-                        {windBlock}
+                        {/* With options the wind details live on the detail screen; the table has the basics. */}
+                        {!hasOptions && windBlock}
                         {profile}
                         {result.stats.engine && (
                             <p className="planner-hint planner-engine">
