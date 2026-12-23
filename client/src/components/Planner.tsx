@@ -13,6 +13,20 @@ import Segmented from './Segmented';
 import ToggleTiles from './ToggleTiles';
 import RouteOptions, { RouteOptionDetail } from './RouteOptions';
 import { optionColor, optionTags } from '../lib/routeOptions';
+import WindSummary from './WindSummary';
+import { fromLocalInput, latestDeparture, nextFullHour, toLocalInput } from '../lib/wind';
+
+/** What a plan asks for; `wind`/`departAt` only with the Meewind goal (EPIC 28). */
+export interface PlanParams {
+    mode: PlannerMode;
+    roundTrip: boolean;
+    squadrats: boolean;
+    targetKm: number;
+    preferNewRoads: boolean;
+    vibe: PlannerVibe;
+    wind: boolean;
+    departAt?: string;
+}
 
 interface Props {
     /** Ride choices, owned by App so they survive tab switches. */
@@ -38,7 +52,7 @@ interface Props {
     selectedOption: number;
     onSelectOption: (i: number) => void;
     error: string | null;
-    onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
+    onPlan: (params: PlanParams) => void;
     onDownloadGpx: () => void;
     /** Save the planned route with one tap (F19.2). */
     onSaveRoute: () => void;
@@ -46,7 +60,7 @@ interface Props {
     routeSaved: boolean;
     openedRoute: { id: string; name: string; distanceKm: number; newTileCount: number } | null;
     maxSquare: MaxSquareResponse | null;
-    onGrowSquare: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
+    onGrowSquare: (params: PlanParams) => void;
     showMaxSquare: boolean;
     onToggleMaxSquare: (on: boolean) => void;
     /** Elevation profile of the route on the map (planned or opened). */
@@ -119,7 +133,7 @@ export default function Planner({
     const profile = (
         <ElevationProfile {...elevation} onHover={onHoverProfile} color={result?.route && routeOptions.length > 1 ? optionColor(selectedOption) : undefined} />
     );
-    const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = options;
+    const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm, wind, departAt } = options;
     // A round trip always aims at a distance (it is how far the loop goes).
     const usesTarget = squadrats || preferNewRoads || roundTrip;
     // A round trip needs only a start; otherwise a begin and an end.
@@ -133,7 +147,11 @@ export default function Planner({
     // The main "Plan route" button drives grow-square when that goal is active
     // (it needs a start via Home/GPS/a point, not a full begin+end).
     const canPlan = (growSquare ? squareTiles > 0 : points.length >= minPoints) && !isPlanning;
-    const planParams = { mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe };
+    // A departure that has passed meanwhile counts as "now".
+    const departIso = wind && departAt != null && departAt > Date.now() ? new Date(departAt).toISOString() : undefined;
+    const planParams: PlanParams = { mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe, wind, ...(departIso ? { departAt: departIso } : {}) };
+    const chosenWind = result?.wind ? routeOptions[selectedOption]?.stats.wind : undefined;
+    const windBlock = result?.wind ? <WindSummary wind={result.wind} route={chosenWind} /> : null;
     const hasOptions = routeOptions.length > 1;
     // Detail screen of the chosen option (F27.6); closes on a new plan.
     const [showDetail, setShowDetail] = useState(false);
@@ -179,6 +197,7 @@ export default function Planner({
                     tags={optionTags(routeOptions)[selectedOption]}
                     targetKm={usesTarget ? targetKm : null}
                 />
+                {windBlock}
                 {profile}
                 {routeActions}
                 {result.warnings.map((w, i) => (
@@ -302,6 +321,7 @@ export default function Planner({
                         { key: 'roundTrip', label: 'Rondrit' },
                         { key: 'preferNewRoads', label: 'Ongereden wegen' },
                         { key: 'squadrats', label: 'Squadrats' },
+                        { key: 'wind', label: 'Meewind' },
                         {
                             key: 'growSquare',
                             label: 'Max square',
@@ -309,9 +329,9 @@ export default function Planner({
                             title: squareTiles === 0 ? 'Nog geen tegels nodig (square compleet of niet gevonden)' : undefined,
                         },
                     ]}
-                    isOn={(k) => ({ roundTrip, preferNewRoads, squadrats, growSquare } as Record<string, boolean>)[k]}
+                    isOn={(k) => ({ roundTrip, preferNewRoads, squadrats, wind, growSquare } as Record<string, boolean>)[k]}
                     onToggle={(k) => {
-                        const cur = ({ roundTrip, preferNewRoads, squadrats, growSquare } as Record<string, boolean>)[k];
+                        const cur = ({ roundTrip, preferNewRoads, squadrats, wind, growSquare } as Record<string, boolean>)[k];
                         onOptionsChange({ [k]: !cur } as Partial<PlannerOptions>);
                     }}
                 />
@@ -326,6 +346,39 @@ export default function Planner({
                             {showMaxSquare ? 'Verberg tegels op kaart' : 'Toon tegels op kaart'}
                         </button>
                     </>
+                )}
+                {wind && (
+                    <div className="planner-depart">
+                        <span className="planner-depart-label">Vertrek</span>
+                        <Segmented
+                            label="Vertrek"
+                            options={[
+                                { key: 'nu', label: 'Nu' },
+                                { key: 'later', label: 'Later' },
+                            ]}
+                            value={departAt != null ? 'later' : 'nu'}
+                            onChange={(k) => onOptionsChange({ departAt: k === 'nu' ? null : departAt ?? nextFullHour() })}
+                        />
+                        {departAt != null && (
+                            <input
+                                type="datetime-local"
+                                className="planner-depart-input"
+                                aria-label="Vertrektijd"
+                                value={toLocalInput(departAt)}
+                                min={toLocalInput(Date.now())}
+                                max={toLocalInput(latestDeparture())}
+                                step={900}
+                                onChange={(e) => {
+                                    const t = fromLocalInput(e.target.value);
+                                    if (t != null) onOptionsChange({ departAt: t });
+                                }}
+                            />
+                        )}
+                        <p className="planner-hint">
+                            Weegt de windverwachting op je vertrektijd mee: liever tegenwind in het begin en meewind naar huis, en zo
+                            min mogelijk kilometers recht tegen de wind in. Ongereden wegen en squadrats gaan voor.
+                        </p>
+                    </div>
                 )}
                 {usesTarget && (
                     <>
@@ -397,6 +450,7 @@ export default function Planner({
                                 )}
                             </div>
                         )}
+                        {windBlock}
                         {profile}
                         {result.stats.engine && (
                             <p className="planner-hint planner-engine">

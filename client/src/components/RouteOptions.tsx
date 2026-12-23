@@ -44,7 +44,16 @@ const ROWS: Row[] = [
     { label: 'Uitstulpingen', value: (o) => o.stats.detours, text: (o) => String(o.stats.detours), higher: false },
 ];
 
+const kmText = (km: number | undefined) => (km == null ? '–' : `${fmtKm(Math.round(km))} km`);
+
+/** Meewind rows (F28.4), only when the plan asked for wind. */
+const WIND_ROWS: Row[] = [
+    { label: 'Tegenwind', value: (o) => o.stats.wind?.headKm, text: (o) => kmText(o.stats.wind?.headKm), higher: false },
+    { label: 'Meewind', value: (o) => o.stats.wind?.tailKm, text: (o) => kmText(o.stats.wind?.tailKm), higher: true },
+];
+
 function OptionsTable({ options, selected, onSelect, onDetails, tags }: Props & { tags: string[][] }) {
+    const rows = options.some((o) => o.stats.wind) ? [...ROWS, ...WIND_ROWS] : ROWS;
     return (
         <div className="route-options-table-wrap">
             <table className="route-options-table">
@@ -62,7 +71,7 @@ function OptionsTable({ options, selected, onSelect, onDetails, tags }: Props & 
                     </tr>
                 </thead>
                 <tbody>
-                    {ROWS.map((r) => {
+                    {rows.map((r) => {
                         const vals = options.map(r.value);
                         const known = vals.filter((v): v is number => v != null);
                         const best = known.length ? (r.higher ? Math.max(...known) : Math.min(...known)) : null;
@@ -127,6 +136,12 @@ export function RouteOptionDetail({ option: o, index, tags, targetKm }: DetailPr
         ...(s.unriddenPct != null ? [{ value: `${s.unriddenPct}%`, label: 'ongereden weg' }] : []),
         ...(s.ascentM != null ? [{ value: `↑ ${s.ascentM} m`, label: s.descentM != null ? `↓ ${s.descentM} m` : 'klimmen' }] : []),
         { value: String(s.detours), label: s.detours === 1 ? 'uitstulping' : 'uitstulpingen' },
+        ...(s.wind
+            ? [
+                  { value: `${fmtKm(Math.round(s.wind.headKm))} km`, label: 'tegenwind' },
+                  { value: `${fmtKm(Math.round(s.wind.tailKm))} km`, label: 'meewind' },
+              ]
+            : []),
     ];
     return (
         <div className="route-detail" style={{ '--opt-color': optionColor(index) } as React.CSSProperties}>

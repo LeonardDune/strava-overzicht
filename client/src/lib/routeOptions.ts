@@ -76,6 +76,7 @@ export function optionTags(opts: PlanOption[]): string[][] {
     add(uniqueBest(opts, (o) => o.stats.unriddenPct, 2), 'Meest ongereden');
     add(uniqueBest(opts, (o) => (o.stats.ascentM == null ? undefined : -o.stats.ascentM), 10), 'Vlakst');
     add(uniqueBest(opts, (o) => -o.stats.detours), 'Minste uitstulpingen');
+    add(uniqueBest(opts, (o) => (o.stats.wind ? -o.stats.wind.headKm : undefined), 1), 'Minste tegenwind');
     return tags;
 }
 

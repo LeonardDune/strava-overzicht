@@ -26,6 +26,8 @@ export interface PlannerMapProps {
     /** Extra bottom padding (px) when fitting, for a bottom sheet over the map. */
     fitBottom?: number;
     hoverPoint: LatLng | null;
+    /** Wind at the start (F28.4), drawn as a badge next to the start pin. */
+    wind?: { directionDeg: number; directionLabel: string; bft: number } | null;
     showSquadrats: boolean;
     /** Whether the squadrats grid may be drawn (planner, or Verkennen > Kaart). */
     squadratsActive: boolean;
@@ -144,6 +146,7 @@ export default function MapView({
                     fitKey={planner.fitKey}
                     fitBottom={planner.fitBottom}
                     hoverPoint={planner.hoverPoint}
+                    wind={planner.active ? planner.wind ?? null : null}
                 />
             </MapContainer>
         </div>
