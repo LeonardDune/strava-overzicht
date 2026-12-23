@@ -275,13 +275,18 @@ const COST = {
     tileBonus: 0.01, // each new squadrat is worth ~1% of the target ...
     tileBonusCap: 0.1, // ... up to 10%
     newRoadBonus: 0.15, // a fully unridden loop is worth 15%
+    // Wind (F28.3): each 10% of extra effort against the wind costs 3% of the
+    // target at Bft 5+, less in a lighter wind (g.windFactor 0..1). Kept below
+    // the goal bonuses on purpose: unridden road stays the main goal, wind
+    // decides between loops that score about the same on it.
+    windWeight: 0.3,
 };
 
 /**
  * Cost of a candidate route (lower = better).
- * @param {{dist:number, rev:number, newTiles?:number, newShare?:number}} c
- * @param {{targetM:number, band:number, squadrats?:boolean, preferNewRoads?:boolean}} g
- *   band = allowed relative error (e.g. 0.05)
+ * @param {{dist:number, rev:number, newTiles?:number, newShare?:number, windEffort?:number|null}} c
+ * @param {{targetM:number, band:number, squadrats?:boolean, preferNewRoads?:boolean, wind?:boolean, windFactor?:number}} g
+ *   band = allowed relative error (e.g. 0.05); windFactor 0..1 by wind strength
  */
 function candidateCost(c, g) {
     const e = Math.abs(c.dist - g.targetM) / g.targetM;
@@ -289,6 +294,7 @@ function candidateCost(c, g) {
     if (e <= g.band) {
         if (g.squadrats) cost -= Math.min(COST.tileBonus * (c.newTiles || 0), COST.tileBonusCap);
         if (g.preferNewRoads) cost -= COST.newRoadBonus * (c.newShare || 0);
+        if (g.wind && typeof c.windEffort === 'number') cost += COST.windWeight * (g.windFactor ?? 1) * c.windEffort;
     }
     return cost;
 }
