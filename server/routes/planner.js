@@ -21,6 +21,7 @@ const {
 const { hotTileRects } = require('../utils/hotTiles');
 const { tileSamples, bestEntry, corridorTiles, insertAlongRoute } = require('../utils/tileTargets');
 const { downsampleLine, buildProfile } = require('../utils/elevation');
+const { routeCells, pickDistinctOptions, routeDirection } = require('../utils/routeOptions');
 const { visitedTiles, visitFrequency, polylineToTiles, polylineToTilesInset, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -678,8 +679,35 @@ router.post('/', async (req, res) => {
             avgVisitFreq = routeTiles.size ? Math.round((sum / routeTiles.size) * 10) / 10 : 0;
         }
 
+        // Route options (F27.6): the chosen route plus the best candidates that
+        // are clearly different routes, each with its own scores. Only when the
+        // planner built candidates (a distance goal); a plain A→B has one route.
+        const optionRoutes = [route];
+        if (chosen && cands.length > 1) {
+            const ranked = [...cands].sort((a, b) => candidateCost(a, goals) - candidateCost(b, goals));
+            // The chosen route always leads, whatever its rank.
+            const ordered = [chosen, ...ranked.filter((c) => c !== chosen)];
+            const cellCache = new Map();
+            const cellsOf = (c) => {
+                if (!cellCache.has(c)) cellCache.set(c, routeCells(c.route.geometry.coordinates));
+                return cellCache.get(c);
+            };
+            // An alternative must be about as good on distance: within the band
+            // (doubled) when the chosen route hits it, else no further off than
+            // the chosen route plus one band.
+            const maxErr = chosen.err <= band ? 2 * band : chosen.err + band;
+            const picked = pickDistinctOptions(ordered, cellsOf, { accept: (c) => c.err <= maxErr });
+            optionRoutes.splice(0, 1, ...picked.map((c) => c.route));
+        }
+        const options = await describeOptions(optionRoutes, {
+            visited,
+            visitedF: visitedF || (optionRoutes.length > 1 ? visitedTiles(activities, ZF, polyline.decode) : null),
+            targetM,
+        });
+
         res.json({
             route: { geometry: route.geometry, distanceMeters: route.distanceMeters },
+            options,
             newTiles,
             stats: {
                 distanceKm: Math.round((route.distanceMeters / 1000) * 10) / 10,
@@ -741,6 +769,51 @@ router.post('/', async (req, res) => {
         res.status(status).json({ error: routing.routingErrorMessage(err), detail });
     }
 });
+
+const OPTION_ELEVATION_TIMEOUT_MS = 8000;
+
+/** Climb/descent of a route, or null when no engine answers in time. */
+async function routeClimb(coords) {
+    try {
+        const sampled = downsampleLine(coords);
+        const { heights } = await Promise.race([
+            routing.getElevation(sampled),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('elevation timeout')), OPTION_ELEVATION_TIMEOUT_MS)),
+        ]);
+        const profile = buildProfile(sampled, heights);
+        return profile ? { ascentM: profile.stats.ascentM, descentM: profile.stats.descentM } : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Scores per route option (F27.6), so the user can compare them on their
+ * preferences: distance vs target, new squadrats, share of never-ridden road,
+ * detour blobs ("uitstulpingen") and climbing. Elevation is fetched for all
+ * options in parallel; a missing engine just leaves ascentM out.
+ */
+async function describeOptions(routes, { visited, visitedF, targetM }) {
+    const climbs = routes.length > 1 ? await Promise.all(routes.map((r) => routeClimb(r.geometry.coordinates))) : [null];
+    return routes.map((r, i) => {
+        const coords = r.geometry.coordinates;
+        const newTiles = newTilesOnRoute(r.geometry, visited);
+        return {
+            geometry: r.geometry,
+            distanceMeters: r.distanceMeters,
+            newTiles,
+            direction: routeDirection(coords),
+            stats: {
+                distanceKm: Math.round((r.distanceMeters / 1000) * 10) / 10,
+                newTileCount: newTiles.length,
+                ...(targetM > 0 ? { deviationPct: Math.round(((r.distanceMeters - targetM) / targetM) * 1000) / 10 } : {}),
+                ...(visitedF ? { unriddenPct: Math.round(unriddenShare(coords, visitedF, ZF, lngLatToTile) * 100) } : {}),
+                detours: detourCount(coords),
+                ...(climbs[i] || {}),
+            },
+        };
+    });
+}
 
 /** Minimal GPX track from [lng,lat] coordinates, for visual inspection. */
 function coordsToGpx(coords, name) {

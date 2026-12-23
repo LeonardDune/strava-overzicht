@@ -107,6 +107,12 @@ beforeAll(async () => {
         };
     };
 
+    // Flat polder with one hill east of 4.5°: lets option scores carry climbing.
+    routing.getElevation = async (coords) => ({
+        heights: coords.map((c) => (c[0] > 4.5 ? 20 + 40 * Math.sin((c[1] - 52) * 200) ** 2 : 0)),
+        engine: 'valhalla',
+    });
+
     // Require the router only AFTER the stubs are in place (it destructures
     // readActivitiesFromCache at import time).
     const router = require('../server/routes/planner');
@@ -434,5 +440,46 @@ describe('POST /api/plan — distance-first loop', () => {
             expect(minDistToRoute(p, json.route.geometry.coordinates)).toBeLessThan(400);
         }
         expect(loopGapMeters(json.route.geometry.coordinates)).toBeLessThan(400);
+    });
+});
+
+describe('POST /api/plan — route options (F27.6)', () => {
+    it('returns the chosen route first plus clearly different alternatives with scores', async () => {
+        const { status, json } = await plan({
+            points: [S],
+            mode: 'cycling',
+            roundTrip: true,
+            squadrats: true,
+            preferNewRoads: true,
+            targetKm: 60,
+        });
+        expect(status).toBe(200);
+        expect(Array.isArray(json.options)).toBe(true);
+        expect(json.options.length).toBeGreaterThanOrEqual(2);
+        expect(json.options.length).toBeLessThanOrEqual(3);
+        // Option 1 is exactly the route the planner chose.
+        expect(json.options[0].geometry).toEqual(json.route.geometry);
+        expect(json.options[0].stats.newTileCount).toBe(json.stats.newTileCount);
+        for (const o of json.options) {
+            expect(o.stats.distanceKm).toBeGreaterThan(60 * 0.9 - 0.1);
+            expect(o.stats.distanceKm).toBeLessThan(60 * 1.1 + 0.1);
+            expect(typeof o.stats.deviationPct).toBe('number');
+            expect(o.stats.unriddenPct).toBeGreaterThanOrEqual(0);
+            expect(o.stats.unriddenPct).toBeLessThanOrEqual(100);
+            expect(typeof o.stats.detours).toBe('number');
+            expect(typeof o.stats.ascentM).toBe('number');
+            expect(typeof o.direction).toBe('string');
+            expect(o.newTiles.length).toBe(o.stats.newTileCount);
+        }
+        // Different routes: no two options are the same geometry.
+        const keys = new Set(json.options.map((o) => JSON.stringify(o.geometry.coordinates)));
+        expect(keys.size).toBe(json.options.length);
+    });
+
+    it('a plain A→B without a distance goal has one option', async () => {
+        const { json } = await plan({ points: [S, E], mode: 'cycling', roundTrip: false, squadrats: false, targetKm: 0 });
+        expect(json.options).toHaveLength(1);
+        expect(json.options[0].geometry).toEqual(json.route.geometry);
+        expect(json.options[0].stats.deviationPct).toBeUndefined();
     });
 });
