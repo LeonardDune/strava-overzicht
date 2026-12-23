@@ -59,7 +59,7 @@ export default function ElevationProfile({ data, isLoading, error, onHover }: Pr
                     type: 'linear',
                     min: 0,
                     max: points && points.length ? points[points.length - 1].d / 1000 : undefined,
-                    ticks: { callback: (v) => `${v} km`, maxTicksLimit: 6 },
+                    ticks: { callback: (v) => `${Math.round(Number(v))} km`, maxTicksLimit: 6 },
                     grid: { display: false },
                 },
                 y: {
