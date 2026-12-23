@@ -1,8 +1,9 @@
+import { useEffect, useRef } from 'react';
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
     Route, Save, Check,
 } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse, GeocodeResult, ElevationPoint, ElevationResponse } from '../types';
+import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, PlanOption, LatLng, MaxSquareResponse, GeocodeResult, ElevationPoint, ElevationResponse } from '../types';
 import PlaceSearch from './PlaceSearch';
 import ElevationProfile from './ElevationProfile';
 import { TARGET_KM_MAX, TARGET_KM_MIN, type PlannerOptions } from '../lib/plannerOptions';
@@ -10,6 +11,7 @@ import { PLANNER_SPORTS } from '../lib/sports';
 import SportTiles from './SportTiles';
 import Segmented from './Segmented';
 import ToggleTiles from './ToggleTiles';
+import RouteOptions, { type RouteOptionsLayout } from './RouteOptions';
 
 interface Props {
     /** Ride choices, owned by App so they survive tab switches. */
@@ -30,6 +32,10 @@ interface Props {
     onClearPoints: () => void;
     isPlanning: boolean;
     result: PlanResponse | null;
+    /** Route options of the last plan (F27.6); the chosen one is `result`. */
+    routeOptions: PlanOption[];
+    selectedOption: number;
+    onSelectOption: (i: number) => void;
     error: string | null;
     onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     onDownloadGpx: () => void;
@@ -91,6 +97,9 @@ export default function Planner({
     onClearPoints,
     isPlanning,
     result,
+    routeOptions,
+    selectedOption,
+    onSelectOption,
     error,
     onPlan,
     onDownloadGpx,
@@ -122,6 +131,13 @@ export default function Planner({
     // (it needs a start via Home/GPS/a point, not a full begin+end).
     const canPlan = (growSquare ? squareTiles > 0 : points.length >= minPoints) && !isPlanning;
     const planParams = { mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe };
+    const optionsLayout: RouteOptionsLayout = localStorage.getItem('route-options-layout') === 'table' ? 'table' : 'cards';
+    const hasOptions = routeOptions.length > 1;
+    // Bring a fresh set of options into view (the form above can be long).
+    const optionsRef = useRef<HTMLHeadingElement | null>(null);
+    useEffect(() => {
+        if (routeOptions.length > 1) optionsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, [routeOptions]);
 
     return (
         <>
@@ -292,28 +308,36 @@ export default function Planner({
 
                 {result?.route && (
                     <div className="planner-result">
-                        <div className="planner-stats">
-                            <div className="stat">
-                                <b>{result.stats.distanceKm}</b>
-                                <span>km</span>
-                            </div>
-                            <div className="stat">
-                                <b>{result.stats.newTileCount}</b>
-                                <span>nieuwe squadrats</span>
-                            </div>
-                            {result.stats.insertedCount > 0 && (
+                        {hasOptions && (
+                            <>
+                                <h3 ref={optionsRef} className="panel-section-title route-options-title">Kies een route</h3>
+                                <RouteOptions options={routeOptions} selected={selectedOption} onSelect={onSelectOption} layout={optionsLayout} />
+                            </>
+                        )}
+                        {!hasOptions && (
+                            <div className="planner-stats">
                                 <div className="stat">
-                                    <b>{result.stats.insertedCount}</b>
-                                    <span>omwegen</span>
+                                    <b>{result.stats.distanceKm}</b>
+                                    <span>km</span>
                                 </div>
-                            )}
-                            {typeof result.stats.avgVisitFreq === 'number' && (
                                 <div className="stat">
-                                    <b>{result.stats.avgVisitFreq}×</b>
-                                    <span>gem. eerder gereden</span>
+                                    <b>{result.stats.newTileCount}</b>
+                                    <span>nieuwe squadrats</span>
                                 </div>
-                            )}
-                        </div>
+                                {result.stats.insertedCount > 0 && (
+                                    <div className="stat">
+                                        <b>{result.stats.insertedCount}</b>
+                                        <span>omwegen</span>
+                                    </div>
+                                )}
+                                {typeof result.stats.avgVisitFreq === 'number' && (
+                                    <div className="stat">
+                                        <b>{result.stats.avgVisitFreq}×</b>
+                                        <span>gem. eerder gereden</span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                         {profile}
                         {result.stats.engine && (
                             <p className="planner-hint planner-engine">

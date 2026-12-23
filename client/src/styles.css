@@ -2813,3 +2813,189 @@ body {
         display: none;
     }
 }
+
+/* ---------- Route options (F27.6) ---------- */
+.route-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 6px 0 14px;
+}
+
+.route-option {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 2px solid transparent;
+    border-left: 5px solid var(--opt-color);
+    border-radius: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+}
+
+.route-option.is-selected {
+    border-color: var(--opt-color);
+    border-left-width: 5px;
+    background: color-mix(in srgb, var(--opt-color) 8%, transparent);
+}
+
+.route-option-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.route-option-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--opt-color);
+    flex: none;
+    align-self: center;
+}
+
+.route-option-dir {
+    color: var(--muted);
+    font-size: 12px;
+    margin-right: 4px;
+}
+
+.route-option-head b {
+    white-space: nowrap;
+}
+
+.route-options-title {
+    scroll-margin-top: 8px;
+}
+
+.route-option-km {
+    margin-left: auto;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.route-option-km small {
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.route-option-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.route-option-tag {
+    display: inline-block;
+    font-size: 11px;
+    line-height: 1.5;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--accent);
+    margin: 1px 2px 1px 0;
+}
+
+.route-option-scores {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.route-option-scores b {
+    color: var(--text);
+}
+
+.route-options-table-wrap {
+    overflow-x: auto;
+    margin: 6px 0 14px;
+}
+
+.route-options-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+    table-layout: fixed;
+}
+
+.route-options-table thead th:first-child {
+    width: 28%;
+}
+
+.route-options-table th,
+.route-options-table td {
+    padding: 6px 4px;
+    text-align: center;
+}
+
+.route-options-table .route-option-tag {
+    font-size: 10px;
+    padding: 0 5px;
+}
+
+.route-options-table tbody th {
+    text-align: left;
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.route-options-table thead th button {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font: inherit;
+    font-weight: 700;
+    color: var(--text);
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.route-options-table thead th button .route-option-dot {
+    width: 22px;
+    height: 5px;
+    border-radius: 3px;
+}
+
+.route-options-table thead th small {
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.route-options-table td {
+    cursor: pointer;
+}
+
+.route-options-table .is-selected {
+    background: var(--surface-2);
+}
+
+.route-options-table thead th.is-selected {
+    border-radius: 10px 10px 0 0;
+    box-shadow: inset 0 3px 0 var(--opt-color);
+}
+
+.route-options-table tr:last-child td.is-selected {
+    border-radius: 0 0 10px 10px;
+}
+
+.route-options-table td.is-best {
+    font-weight: 700;
+    color: var(--accent);
+}
+
+.route-options-table-tags td {
+    vertical-align: top;
+}

@@ -9,6 +9,13 @@ interface Props {
     onAddPoint: (p: LatLng) => void;
     onUpdatePoint: (id: string, p: LatLng) => void;
     routeGeometry: { coordinates: [number, number][] } | null;
+    routeColor?: string;
+    /** Other route options (F27.6): drawn behind the route, tap to choose. */
+    alternatives?: { index: number; geometry: { coordinates: [number, number][] }; color: string }[];
+    onSelectAlternative?: (index: number) => void;
+    /** Refit the map when this changes (a new plan), not on every route swap. */
+    fitKey?: unknown;
+    fitBottom?: number;
     /** Spot hovered in the elevation profile, marked on the route. */
     hoverPoint: LatLng | null;
 }
@@ -35,10 +42,10 @@ function segMeters(a: [number, number], b: [number, number]): number {
     return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-function arrowIcon(deg: number): L.DivIcon {
+function arrowIcon(deg: number, color: string): L.DivIcon {
     return L.divIcon({
         className: 'route-arrow',
-        html: `<svg width="18" height="18" viewBox="0 0 16 16" style="transform:rotate(${deg}deg)"><path d="M8 1 L13 13 L8 10 L3 13 Z" fill="${PLAN}" stroke="#fff" stroke-width="1.5"/></svg>`,
+        html: `<svg width="18" height="18" viewBox="0 0 16 16" style="transform:rotate(${deg}deg)"><path d="M8 1 L13 13 L8 10 L3 13 Z" fill="${color}" stroke="#fff" stroke-width="1.5"/></svg>`,
         iconSize: [18, 18],
         iconAnchor: [9, 9],
     });
@@ -55,7 +62,19 @@ function wpIcon(label: string, color: string): L.DivIcon {
 
 /** Renders draggable waypoint markers (Start/Via/Eind) and the planned route
  * with direction arrows; clicking the map adds a waypoint while active. */
-export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint, routeGeometry, hoverPoint }: Props) {
+export default function PlannerLayer({
+    active,
+    points,
+    onAddPoint,
+    onUpdatePoint,
+    routeGeometry,
+    routeColor = PLAN,
+    alternatives = [],
+    onSelectAlternative,
+    fitKey,
+    fitBottom = 60,
+    hoverPoint,
+}: Props) {
     const map = useMap();
     const markersRef = useRef<L.LayerGroup | null>(null);
     const routeRef = useRef<L.LayerGroup | null>(null);
@@ -68,6 +87,8 @@ export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint
     addRef.current = onAddPoint;
     const updRef = useRef(onUpdatePoint);
     updRef.current = onUpdatePoint;
+    const selectAltRef = useRef(onSelectAlternative);
+    selectAltRef.current = onSelectAlternative;
 
     useEffect(() => {
         const m = L.layerGroup().addTo(map);
@@ -108,16 +129,30 @@ export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint
         });
     }, [points]);
 
-    // Planned route + direction arrows.
+    // Planned route + direction arrows, with the other route options behind it.
     useEffect(() => {
         const g = routeRef.current;
         if (!g) return;
         g.clearLayers();
         if (!routeGeometry) return;
 
+        for (const alt of alternatives) {
+            const ll = alt.geometry.coordinates.map(([lng, lat]) => [lat, lng]) as [number, number][];
+            L.polyline(ll, { color: '#ffffff', weight: 7, opacity: 0.8, interactive: false }).addTo(g);
+            const line = L.polyline(ll, { color: alt.color, weight: 4, opacity: 0.6 }).addTo(g);
+            // A wide invisible line makes the option easy to tap.
+            const hit = L.polyline(ll, { color: alt.color, weight: 18, opacity: 0 }).addTo(g);
+            for (const l of [line, hit]) {
+                l.on('click', (e) => {
+                    L.DomEvent.stop(e);
+                    selectAltRef.current?.(alt.index);
+                });
+            }
+        }
+
         const latlngs = routeGeometry.coordinates.map(([lng, lat]) => [lat, lng]) as [number, number][];
         L.polyline(latlngs, { color: '#ffffff', weight: 8, opacity: 0.9 }).addTo(g);
-        L.polyline(latlngs, { color: PLAN, weight: 4, opacity: 1 }).addTo(g);
+        L.polyline(latlngs, { color: routeColor, weight: 5, opacity: 1 }).addTo(g);
 
         const segs = latlngs.slice(1).map((p, i) => segMeters(latlngs[i], p));
         const total = segs.reduce((s, d) => s + d, 0);
@@ -132,15 +167,24 @@ export default function PlannerLayer({ active, points, onAddPoint, onUpdatePoint
                 const b = latlngs[idx + 1];
                 const t = (target - acc) / segs[idx];
                 const pos: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-                L.marker(pos, { icon: arrowIcon(bearing(a, b)), interactive: false, keyboard: false }).addTo(g);
+                L.marker(pos, { icon: arrowIcon(bearing(a, b), routeColor), interactive: false, keyboard: false }).addTo(g);
             }
         }
+    }, [routeGeometry, routeColor, alternatives]);
 
-        if (latlngs.length > 0) {
-            map.fitBounds(latlngs as L.LatLngBoundsExpression, { padding: [60, 60] });
-        }
+    // Fit the route and its options on a new plan (not when an option is picked).
+    const lastFit = useRef<unknown>(undefined);
+    useEffect(() => {
+        if (!routeGeometry) return;
+        const key = fitKey ?? routeGeometry;
+        if (lastFit.current === key) return;
+        lastFit.current = key;
+        const all = [routeGeometry, ...alternatives.map((a) => a.geometry)].flatMap((gm) =>
+            gm.coordinates.map(([lng, lat]) => [lat, lng] as [number, number])
+        );
+        if (all.length > 0) map.fitBounds(all as L.LatLngBoundsExpression, { paddingTopLeft: [60, 60], paddingBottomRight: [60, fitBottom] });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [routeGeometry]);
+    }, [routeGeometry, fitKey]);
 
     // Elevation-profile hover marker (F17.2). One marker, moved rather than
     // recreated, so scrubbing along the chart stays smooth.
