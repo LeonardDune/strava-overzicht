@@ -139,7 +139,30 @@ export interface PlanRequest {
 
 export type RouteGeometry = { type: 'LineString'; coordinates: [number, number][] };
 
+/** One route option (F27.6): a clearly different route with its own scores. */
+export interface PlanOption {
+    geometry: RouteGeometry;
+    distanceMeters: number;
+    newTiles: string[];
+    /** Compass direction the route heads from its start ("noordoost"), if any. */
+    direction: string | null;
+    stats: {
+        distanceKm: number;
+        newTileCount: number;
+        /** Distance vs the target, in % (+3.2 = 3.2% longer). Only with a target. */
+        deviationPct?: number;
+        /** Share of the length over z17 tiles you never rode. */
+        unriddenPct?: number;
+        /** Detour blobs ("uitstulpingen"). */
+        detours: number;
+        ascentM?: number;
+        descentM?: number;
+    };
+}
+
 export interface PlanResponse {
+    /** The chosen route first, then the alternatives (absent on old servers). */
+    options?: PlanOption[];
     route: {
         geometry: RouteGeometry;
         distanceMeters: number;

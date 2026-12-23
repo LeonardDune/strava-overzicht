@@ -16,6 +16,15 @@ export interface PlannerMapProps {
     onAddPoint: (p: LatLng) => void;
     onUpdatePoint: (id: string, p: LatLng) => void;
     routeGeometry: { coordinates: [number, number][] } | null;
+    /** Colour of the route on the map (the chosen option's colour). */
+    routeColor?: string;
+    /** Other route options (F27.6), drawn behind the route; tap one to choose it. */
+    alternatives?: { index: number; geometry: { coordinates: [number, number][] }; color: string }[];
+    onSelectAlternative?: (index: number) => void;
+    /** Changes when the map should fit the route(s) again (a new plan). */
+    fitKey?: unknown;
+    /** Extra bottom padding (px) when fitting, for a bottom sheet over the map. */
+    fitBottom?: number;
     hoverPoint: LatLng | null;
     showSquadrats: boolean;
     /** Whether the squadrats grid may be drawn (planner, or Verkennen > Kaart). */
@@ -129,6 +138,11 @@ export default function MapView({
                     onAddPoint={planner.onAddPoint}
                     onUpdatePoint={planner.onUpdatePoint}
                     routeGeometry={planner.routeGeometry}
+                    routeColor={planner.routeColor}
+                    alternatives={planner.alternatives}
+                    onSelectAlternative={planner.onSelectAlternative}
+                    fitKey={planner.fitKey}
+                    fitBottom={planner.fitBottom}
                     hoverPoint={planner.hoverPoint}
                 />
             </MapContainer>

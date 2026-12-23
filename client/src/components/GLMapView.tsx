@@ -31,6 +31,7 @@ const DEFAULT_ZOOM = 10;
 
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 const ACTIVITY_LAYERS = ['act-route', 'act-cat', 'act-home'];
+const PLAN_LAYERS = ['plan-alt-casing', 'plan-alt-line', 'plan-alt-hit', 'plan-casing', 'plan-line'];
 
 function handleFor(map: MlMap): MapHandle {
     return {
@@ -55,10 +56,10 @@ function pinElement(label: string, color: string): HTMLElement {
     return el;
 }
 
-function arrowElement(deg: number): HTMLElement {
+function arrowElement(deg: number, color: string): HTMLElement {
     const el = document.createElement('div');
     el.className = 'route-arrow';
-    el.innerHTML = `<svg width="18" height="18" viewBox="0 0 16 16" style="transform:rotate(${deg}deg)"><path d="M8 1 L13 13 L8 10 L3 13 Z" fill="${PLAN}" stroke="#fff" stroke-width="1.5"/></svg>`;
+    el.innerHTML = `<svg width="18" height="18" viewBox="0 0 16 16" style="transform:rotate(${deg}deg)"><path d="M8 1 L13 13 L8 10 L3 13 Z" fill="${color}" stroke="#fff" stroke-width="1.5"/></svg>`;
     return el;
 }
 
@@ -220,21 +221,38 @@ export default function GLMapView({
             paint: { 'line-color': '#fc4c02', 'line-width': 6, 'line-opacity': 0.95 },
         });
 
+        // Other route options (F27.6) sit below the chosen route; a wide invisible
+        // line makes each easy to tap.
+        map.addSource('plan-alts', { type: 'geojson', data: EMPTY });
+        map.addLayer({ id: 'plan-alt-casing', type: 'line', source: 'plan-alts', layout: lineLayout, paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.8 } });
+        map.addLayer({ id: 'plan-alt-line', type: 'line', source: 'plan-alts', layout: lineLayout, paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.6 } });
+        map.addLayer({ id: 'plan-alt-hit', type: 'line', source: 'plan-alts', layout: lineLayout, paint: { 'line-color': '#000000', 'line-width': 18, 'line-opacity': 0 } });
         map.addSource('plan-route', { type: 'geojson', data: EMPTY });
         map.addLayer({ id: 'plan-casing', type: 'line', source: 'plan-route', layout: lineLayout, paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9 } });
-        map.addLayer({ id: 'plan-line', type: 'line', source: 'plan-route', layout: lineLayout, paint: { 'line-color': PLAN, 'line-width': 4 } });
+        map.addLayer({ id: 'plan-line', type: 'line', source: 'plan-route', layout: lineLayout, paint: { 'line-color': PLAN, 'line-width': 5 } });
 
         applyActivityStyle(map);
         updateSquadrats(map);
         updateMaxSquare(map);
         setPlanRoute(map);
-        for (const id of ['plan-casing', 'plan-line']) map.setLayoutProperty(id, 'visibility', latest.current.planner.active ? 'visible' : 'none');
+        for (const id of PLAN_LAYERS) map.setLayoutProperty(id, 'visibility', latest.current.planner.active ? 'visible' : 'none');
     }
 
     function setPlanRoute(map: MlMap) {
-        const geom = latest.current.planner.routeGeometry;
+        const { routeGeometry: geom, routeColor, alternatives = [] } = latest.current.planner;
         const src = map.getSource('plan-route') as GeoJSONSource | undefined;
         src?.setData(geom ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: geom.coordinates } } : EMPTY);
+        if (map.getLayer('plan-line')) map.setPaintProperty('plan-line', 'line-color', routeColor ?? PLAN);
+        (map.getSource('plan-alts') as GeoJSONSource | undefined)?.setData({
+            type: 'FeatureCollection',
+            features: geom
+                ? alternatives.map((a) => ({
+                      type: 'Feature' as const,
+                      properties: { index: a.index, color: a.color },
+                      geometry: { type: 'LineString' as const, coordinates: a.geometry.coordinates },
+                  }))
+                : [],
+        });
     }
 
     // --- create the map once ------------------------------------------------
@@ -273,8 +291,18 @@ export default function GLMapView({
             map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
         }
         map.on('click', (e) => {
-            if (latest.current.planner.active) latest.current.planner.onAddPoint({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+            const p = latest.current.planner;
+            if (!p.active) return;
+            // A tap on another route option chooses it instead of adding a point.
+            const alt = map.getLayer('plan-alt-hit') ? map.queryRenderedFeatures(e.point, { layers: ['plan-alt-hit'] })[0] : undefined;
+            if (alt && p.onSelectAlternative) {
+                p.onSelectAlternative(Number(alt.properties?.index));
+                return;
+            }
+            p.onAddPoint({ lat: e.lngLat.lat, lng: e.lngLat.lng });
         });
+        map.on('mouseenter', 'plan-alt-hit', () => (map.getCanvas().style.cursor = 'pointer'));
+        map.on('mouseleave', 'plan-alt-hit', () => (map.getCanvas().style.cursor = ''));
 
         let frame = 0;
         const scheduleHeat = () => {
@@ -402,11 +430,27 @@ export default function GLMapView({
         arrowMarkers.current = [];
         const coords = planner.routeGeometry?.coordinates;
         if (!coords?.length) return;
-        arrowMarkers.current = routeArrows(coords).map(({ pos, deg }) => new Marker({ element: arrowElement(deg) }).setLngLat(pos).addTo(map));
-        const b = boundsOfLatLngs(coords.map(([lng, lat]) => [lat, lng] as [number, number]));
-        if (b) map.fitBounds(b, { padding: 60, duration: 500 });
+        const color = planner.routeColor ?? PLAN;
+        arrowMarkers.current = routeArrows(coords).map(({ pos, deg }) => new Marker({ element: arrowElement(deg, color) }).setLngLat(pos).addTo(map));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [planner.routeGeometry]);
+    }, [planner.routeGeometry, planner.routeColor, planner.alternatives]);
+
+    // Fit the route and its options on a new plan (not when an option is picked).
+    const lastFit = useRef<unknown>(undefined);
+    useEffect(() => {
+        const map = mapRef.current;
+        const geom = planner.routeGeometry;
+        if (!map || !geom) return;
+        const key = planner.fitKey ?? geom;
+        if (lastFit.current === key) return;
+        lastFit.current = key;
+        const all = [geom, ...(planner.alternatives ?? []).map((a) => a.geometry)].flatMap((g) =>
+            g.coordinates.map(([lng, lat]) => [lat, lng] as [number, number])
+        );
+        const b = boundsOfLatLngs(all);
+        if (b) map.fitBounds(b, { padding: { top: 60, left: 60, right: 60, bottom: planner.fitBottom ?? 60 }, duration: 500 });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [planner.routeGeometry, planner.fitKey]);
 
     const hoverMarker = useRef<Marker | null>(null);
     useEffect(() => {
@@ -433,7 +477,7 @@ export default function GLMapView({
         [...pointMarkers.current, ...arrowMarkers.current].forEach((m) => (m.getElement().style.display = display));
         const map = mapRef.current;
         if (map?.getLayer('plan-line')) {
-            for (const id of ['plan-casing', 'plan-line']) map.setLayoutProperty(id, 'visibility', planner.active ? 'visible' : 'none');
+            for (const id of PLAN_LAYERS) map.setLayoutProperty(id, 'visibility', planner.active ? 'visible' : 'none');
         }
     }, [planner.active, planner.points, planner.routeGeometry]);
 
