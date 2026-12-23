@@ -38,6 +38,7 @@ import ActivityList from './components/ActivityList';
 import { EMPTY_FILTER, filterActivities, isFiltered, rangeLabel, rangeYear, selectedTypes, singleType, type ActivityFilter } from './lib/filters';
 import { stravaSport } from './lib/sports';
 import { ConnectWithStrava, PoweredByStrava } from './components/StravaConnect';
+import logoUrl from './assets/logo.svg';
 import LayerToggles from './components/LayerToggles';
 import StatsDashboard from './components/StatsDashboard';
 import ExplorationBoard from './components/ExplorationBoard';
@@ -657,7 +658,7 @@ export default function App() {
             <div className="login-screen">
                 <div className="login-card glass">
                     <h1 className="login-brand">
-                        <img src="/icon.svg" alt="" width={44} height={44} />
+                        <img src={logoUrl} alt="" width={44} height={44} />
                         Zwerfkaart
                     </h1>
                     <p>Al je ritten en wandelingen op één kaart, en routes naar plekken waar je nog niet geweest bent.</p>

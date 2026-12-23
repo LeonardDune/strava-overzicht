@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Zwerfkaart">
+  <rect width="512" height="512" rx="112" fill="#0F7B83"/>
+  <!-- Folded map: three panels -->
+  <path d="M96 128 L192 104 L320 136 L416 112 L416 384 L320 408 L192 376 L96 400 Z" fill="#ffffff" fill-opacity="0.16"/>
+  <path d="M192 104 L320 136 L320 408 L192 376 Z" fill="#ffffff" fill-opacity="0.12"/>
+  <!-- Wandering route -->
+  <path d="M140 340 C 128 270, 214 262, 236 300 C 262 344, 330 312, 296 254 C 266 204, 300 170, 358 170"
+        fill="none" stroke="#ffffff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="140" cy="340" r="26" fill="#ffffff"/>
+  <circle cx="358" cy="170" r="28" fill="#0F7B83" stroke="#ffffff" stroke-width="16"/>
+</svg>
