@@ -22,6 +22,8 @@ const { hotTileRects } = require('../utils/hotTiles');
 const { tileSamples, bestEntry, corridorTiles, insertAlongRoute } = require('../utils/tileTargets');
 const { downsampleLine, buildProfile } = require('../utils/elevation');
 const { routeCells, pickDistinctOptions, routeDirection } = require('../utils/routeOptions');
+const weather = require('../services/weather/openmeteo');
+const { windOnRoute, windSummary, windFactor } = require('../utils/wind');
 const { visitedTiles, visitFrequency, polylineToTiles, polylineToTilesInset, lngLatToTile, tileKey } = require(path.join(__dirname, '..', '..', 'shared', 'tiles'));
 
 const router = express.Router();
@@ -51,6 +53,18 @@ const ARC_DEG = 300; // angular span of the generated loop (a near-full circle)
 // A planned route must reach this far into a tile before we count it as caught:
 // a line that only grazes an edge often stays outside it on the real GPS track.
 const TILE_INSET_M = 30;
+const REVERSE_TOP = 2; // with wind: best round trips also routed the other way round (F28.3)
+const DEPART_MAX_AHEAD_MS = 3 * 24 * 3600e3; // the forecast covers today and the next two days
+
+/**
+ * Departure time for the wind (F28.4): an ISO string or ms; missing, invalid
+ * or in the past means now.
+ */
+function parseDepartAt(v, now = Date.now()) {
+    const t = typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : NaN;
+    if (!Number.isFinite(t) || t < now) return now;
+    return Math.min(t, now + DEPART_MAX_AHEAD_MS);
+}
 
 /** Unvisited z14 tile keys the route geometry reaches at least TILE_INSET_M deep. */
 function newTilesOnRoute(geometry, visited) {
@@ -77,6 +91,9 @@ router.post('/', async (req, res) => {
     let points = inPoints;
     // Unknown/absent vibe → no override (undefined), so old clients keep working.
     const vibe = VIBES.has(req.body?.vibe) ? req.body.vibe : undefined;
+    // Meewind (EPIC 28): weigh the wind forecast at the departure time.
+    const wantWind = req.body?.wind === true;
+    const departMs = parseDepartAt(req.body?.departAt);
 
     // A round trip with a target distance needs only a start; everything else
     // needs a begin and an end.
@@ -158,7 +175,26 @@ router.post('/', async (req, res) => {
         const waypoints = points.map((p) => [p.lng, p.lat]);
         if (roundTrip) waypoints.push([points[0].lng, points[0].lat]);
 
-        const activities = await readActivitiesWithDetail(req.athleteId);
+        // Wind forecast at the start (F28.1). A failing forecast never blocks
+        // planning: the route is then planned without wind, with a warning.
+        const loadWind = async () => {
+            if (!wantWind) return null;
+            if (!weather.isEnabled()) {
+                warnings.push('Meewind staat uit op deze server (WIND=off); de route is zonder wind gepland.');
+                return null;
+            }
+            try {
+                return await weather.getWindForecast(points[0].lat, points[0].lng);
+            } catch (err) {
+                console.warn('[wind] forecast failed:', err.message);
+                warnings.push('De windverwachting is nu niet op te halen; de route is zonder wind gepland.');
+                return null;
+            }
+        };
+        const [activities, forecast] = await Promise.all([readActivitiesWithDetail(req.athleteId), loadWind()]);
+        const wind = forecast ? windSummary(forecast, departMs) : null;
+        if (wind?.outOfRange) warnings.push('De vertrektijd valt buiten de windverwachting; de dichtstbijzijnde verwachting is gebruikt.');
+        const windOf = (coords) => (forecast ? windOnRoute(coords, forecast, { departMs, mode }) : null);
         const visited = visitedTiles(activities, Z, polyline.decode);
         // For "prefer roads you've rarely ridden": how often each tile was ridden
         // (z14 for the avgVisitFreq stat, z17 to aim and score at road scale).
@@ -247,7 +283,14 @@ router.post('/', async (req, res) => {
         // Every routed candidate lands here and is judged at the end on distance,
         // smoothness and the chosen goals (new squadrats, unridden length).
         const cands = []; // { route, dist, err, rev, newTiles, newShare }
-        const goals = { targetM, band: TARGET_BAND, squadrats: !!squadrats, preferNewRoads: !!preferNewRoads };
+        const goals = {
+            targetM,
+            band: TARGET_BAND,
+            squadrats: !!squadrats,
+            preferNewRoads: !!preferNewRoads,
+            wind: !!wind,
+            windFactor: wind ? windFactor(wind.bft) : 0,
+        };
         const addCand = (rt) => {
             if (!rt) return null;
             const coords = rt.geometry.coordinates;
@@ -262,6 +305,8 @@ router.post('/', async (req, res) => {
                 newShare: visitedF ? unriddenShare(coords, visitedF, ZF, lngLatToTile) : 0,
                 avoidHot: !!rt._avoidHot,
                 pickup: rt._pickup || 0,
+                windEffort: forecast ? windOf(coords)?.effort ?? null : null,
+                reversed: !!rt._reversed,
             });
             return rt.distanceMeters;
         };
@@ -375,6 +420,34 @@ router.post('/', async (req, res) => {
             );
         };
 
+        // Meewind on a round trip (F28.3): the same loop the other way round
+        // meets the wind in another order (headwind first, tailwind home), and
+        // one-way streets can make it a slightly different route. Route the
+        // best loops reversed as extra candidates; the cost decides.
+        let reversedCands = 0;
+        const addReversed = async () => {
+            if (!wind || !roundTrip || !cands.length) return;
+            const ranked = cands
+                .filter((c) => c.route._coords && !c.route._reversed)
+                .sort((a, b) => candidateCost(a, goals) - candidateCost(b, goals))
+                .slice(0, REVERSE_TOP);
+            await Promise.all(
+                ranked.map(async (c) => {
+                    const rev = [...c.route._coords].reverse();
+                    calls.n++;
+                    const rt = await routeVia(rev, c.route._avoidHot ? avoid : undefined);
+                    if (!rt) return;
+                    rt._coords = rev;
+                    rt._inserted = c.route._inserted;
+                    rt._avoidHot = c.route._avoidHot;
+                    rt._pickup = c.route._pickup;
+                    rt._reversed = true;
+                    addCand(rt);
+                    reversedCands++;
+                })
+            );
+        };
+
         const calls = { n: 0 };
         // Distinct user anchors (a round trip where begin ≈ eind collapses to one).
         // For a round trip, points that all lie close to the start (within 3% of
@@ -479,6 +552,7 @@ router.post('/', async (req, res) => {
                 ...(avoid ? [sweep(buildFor(orients[0], avoid), R0 * 0.45, R0 * 1.15, calls, [], 4)] : []),
             ]);
             await pickupTiles();
+            await addReversed();
             const best = pickBest();
             if (best) {
                 route = best.route;
@@ -626,6 +700,7 @@ router.post('/', async (req, res) => {
                 ...(avoid ? [sweep(buildFor(sides[0].sign, avoid), bMin, bMax, calls, [0], 4)] : []),
             ]);
             await pickupTiles();
+            await addReversed();
             const best = pickBest();
             if (best) {
                 route = best.route;
@@ -703,6 +778,7 @@ router.post('/', async (req, res) => {
             visited,
             visitedF: visitedF || (optionRoutes.length > 1 ? visitedTiles(activities, ZF, polyline.decode) : null),
             targetM,
+            windOf,
         });
 
         res.json({
@@ -718,6 +794,9 @@ router.post('/', async (req, res) => {
                 ...(avgVisitFreq != null ? { avgVisitFreq } : {}),
             },
             warnings,
+            // Wind at the start at departure, for the summary and arrow (F28.4).
+            // Open-Meteo data is CC BY 4.0: the client shows the source.
+            ...(wind ? { wind: { ...wind, departAt: new Date(departMs).toISOString(), source: 'Open-Meteo' } } : {}),
             // Where tile targets ended up (null = tile skipped), so the client can
             // move its markers onto the real entry points.
             ...(resolvedPoints ? { resolvedPoints } : {}),
@@ -748,6 +827,7 @@ router.post('/', async (req, res) => {
                           pickupCandidates: cands.filter((c) => c.pickup > 0).length,
                           hotTilesExcluded: hot.tiles,
                           avoidVariantFailures: avoidFails,
+                          reversedCandidates: reversedCands,
                           mergedNearStart: allNearStart && points.length > 1,
                           hotPerimeterM: hot.perimeterM,
                           ...(chosen
@@ -756,6 +836,8 @@ router.post('/', async (req, res) => {
                                     chosenNewSharePct: Math.round(chosen.newShare * 100),
                                     chosenAvoidsHotRoads: chosen.avoidHot,
                                     chosenPickupTiles: chosen.pickup,
+                                    chosenReversed: chosen.reversed,
+                                    chosenWindEffortPct: chosen.windEffort == null ? null : Math.round(chosen.windEffort * 100),
                                 }
                               : {}),
                       },
@@ -793,11 +875,12 @@ async function routeClimb(coords) {
  * detour blobs ("uitstulpingen") and climbing. Elevation is fetched for all
  * options in parallel; a missing engine just leaves ascentM out.
  */
-async function describeOptions(routes, { visited, visitedF, targetM }) {
+async function describeOptions(routes, { visited, visitedF, targetM, windOf = () => null }) {
     const climbs = routes.length > 1 ? await Promise.all(routes.map((r) => routeClimb(r.geometry.coordinates))) : [null];
     return routes.map((r, i) => {
         const coords = r.geometry.coordinates;
         const newTiles = newTilesOnRoute(r.geometry, visited);
+        const w = windOf(coords);
         return {
             geometry: r.geometry,
             distanceMeters: r.distanceMeters,
@@ -810,6 +893,8 @@ async function describeOptions(routes, { visited, visitedF, targetM }) {
                 ...(visitedF ? { unriddenPct: Math.round(unriddenShare(coords, visitedF, ZF, lngLatToTile) * 100) } : {}),
                 detours: detourCount(coords),
                 ...(climbs[i] || {}),
+                // Meewind (F28.2): km head/tail/crosswind and extra effort in %.
+                ...(w ? { wind: { headKm: w.headKm, tailKm: w.tailKm, crossKm: w.crossKm, effortPct: Math.round(w.effort * 100) } } : {}),
             },
         };
     });
@@ -1012,3 +1097,4 @@ router.get('/probe', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.parseDepartAt = parseDepartAt;

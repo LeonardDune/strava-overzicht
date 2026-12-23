@@ -67,6 +67,7 @@ CI op.
 | `DATA_DIR` | `/data` | Schrijfbare map voor caches + sessies (= het volume) |
 | `DETAIL_SYNC` | *(niet zetten)* | `off` zet het achtergrond-ophalen van gedetailleerde GPS-lijnen (nauwkeurige tegels) uit |
 | `STRAVA_WEBHOOK` | *(niet zetten)* | `off` zet de Strava-webhook uit (zie [Strava-webhook](#strava-webhook-nieuwe-ritten-automatisch)) |
+| `WIND` | *(niet zetten)* | `off` zet meewind in de planner uit. De windverwachting komt van Open-Meteo (geen sleutel nodig; de server moet `api.open-meteo.com` kunnen bereiken) |
 
 **`NODE_ENV` hoef je niet te zetten** — de `Dockerfile` zet die zelf op
 `production` in de runtime-stage (en juist níét tijdens de build). Zet je 'm tóch,
