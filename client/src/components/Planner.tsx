@@ -1,8 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
 import {
     Download, Loader2, AlertTriangle, ArrowUp, ArrowDown, X, MapPin, Home, LocateFixed,
-    Route, Save, Check,
+    Route, Save, Check, ChevronLeft,
 } from 'lucide-react';
-import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, LatLng, MaxSquareResponse, GeocodeResult, ElevationPoint, ElevationResponse } from '../types';
+import type { Waypoint, PlannerMode, PlannerVibe, PlanResponse, PlanOption, LatLng, MaxSquareResponse, GeocodeResult, ElevationPoint, ElevationResponse } from '../types';
 import PlaceSearch from './PlaceSearch';
 import ElevationProfile from './ElevationProfile';
 import { TARGET_KM_MAX, TARGET_KM_MIN, type PlannerOptions } from '../lib/plannerOptions';
@@ -10,6 +11,8 @@ import { PLANNER_SPORTS } from '../lib/sports';
 import SportTiles from './SportTiles';
 import Segmented from './Segmented';
 import ToggleTiles from './ToggleTiles';
+import RouteOptions, { RouteOptionDetail } from './RouteOptions';
+import { optionColor, optionTags } from '../lib/routeOptions';
 
 interface Props {
     /** Ride choices, owned by App so they survive tab switches. */
@@ -30,6 +33,10 @@ interface Props {
     onClearPoints: () => void;
     isPlanning: boolean;
     result: PlanResponse | null;
+    /** Route options of the last plan (F27.6); the chosen one is `result`. */
+    routeOptions: PlanOption[];
+    selectedOption: number;
+    onSelectOption: (i: number) => void;
     error: string | null;
     onPlan: (params: { mode: PlannerMode; roundTrip: boolean; squadrats: boolean; targetKm: number; preferNewRoads: boolean; vibe: PlannerVibe }) => void;
     onDownloadGpx: () => void;
@@ -91,6 +98,9 @@ export default function Planner({
     onClearPoints,
     isPlanning,
     result,
+    routeOptions,
+    selectedOption,
+    onSelectOption,
     error,
     onPlan,
     onDownloadGpx,
@@ -106,7 +116,9 @@ export default function Planner({
     onHoverProfile,
     presets,
 }: Props) {
-    const profile = <ElevationProfile {...elevation} onHover={onHoverProfile} />;
+    const profile = (
+        <ElevationProfile {...elevation} onHover={onHoverProfile} color={result?.route && routeOptions.length > 1 ? optionColor(selectedOption) : undefined} />
+    );
     const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = options;
     // A round trip always aims at a distance (it is how far the loop goes).
     const usesTarget = squadrats || preferNewRoads || roundTrip;
@@ -122,6 +134,61 @@ export default function Planner({
     // (it needs a start via Home/GPS/a point, not a full begin+end).
     const canPlan = (growSquare ? squareTiles > 0 : points.length >= minPoints) && !isPlanning;
     const planParams = { mode, roundTrip, squadrats, targetKm, preferNewRoads, vibe };
+    const hasOptions = routeOptions.length > 1;
+    // Detail screen of the chosen option (F27.6); closes on a new plan.
+    const [showDetail, setShowDetail] = useState(false);
+    // Bring a fresh set of options into view (the form above can be long).
+    const optionsRef = useRef<HTMLHeadingElement | null>(null);
+    useEffect(() => {
+        setShowDetail(false);
+        if (routeOptions.length > 1) optionsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, [routeOptions]);
+
+    const detailRef = useRef<HTMLElement | null>(null);
+    useEffect(() => {
+        if (showDetail) detailRef.current?.scrollIntoView({ block: 'start' });
+    }, [showDetail]);
+
+    const routeActions = (
+        <>
+            <div className="route-actions">
+                <button className="primary-btn" onClick={onSaveRoute} disabled={savingRoute || routeSaved}>
+                    {savingRoute ? <Loader2 size={15} className="spin" /> : routeSaved ? <Check size={15} /> : <Save size={15} />}
+                    {routeSaved ? ' Bewaard' : ' Bewaar'}
+                </button>
+                <button className="secondary-btn" onClick={onDownloadGpx}>
+                    <Download size={15} /> GPX
+                </button>
+            </div>
+            <p className="planner-hint">
+                Naar Komoot/Strava/Garmin: tik <b>GPX</b>, open
+                daarna het bestand en kies “Kopieer naar …” (die apps hebben geen directe koppeling).
+            </p>
+        </>
+    );
+
+    if (showDetail && hasOptions && result?.route && routeOptions[selectedOption]) {
+        return (
+            <section ref={detailRef} className="panel-section planner-feedback route-detail-screen">
+                <button className="link-btn route-detail-back" onClick={() => setShowDetail(false)}>
+                    <ChevronLeft size={15} /> Alle opties
+                </button>
+                <RouteOptionDetail
+                    option={routeOptions[selectedOption]}
+                    index={selectedOption}
+                    tags={optionTags(routeOptions)[selectedOption]}
+                    targetKm={usesTarget ? targetKm : null}
+                />
+                {profile}
+                {routeActions}
+                {result.warnings.map((w, i) => (
+                    <p key={i} className="planner-warning">
+                        {w}
+                    </p>
+                ))}
+            </section>
+        );
+    }
 
     return (
         <>
@@ -292,47 +359,51 @@ export default function Planner({
 
                 {result?.route && (
                     <div className="planner-result">
-                        <div className="planner-stats">
-                            <div className="stat">
-                                <b>{result.stats.distanceKm}</b>
-                                <span>km</span>
-                            </div>
-                            <div className="stat">
-                                <b>{result.stats.newTileCount}</b>
-                                <span>nieuwe squadrats</span>
-                            </div>
-                            {result.stats.insertedCount > 0 && (
+                        {hasOptions && (
+                            <>
+                                <h3 ref={optionsRef} className="panel-section-title route-options-title">Kies een route</h3>
+                                <RouteOptions
+                                    options={routeOptions}
+                                    selected={selectedOption}
+                                    onSelect={onSelectOption}
+                                    onDetails={(i) => {
+                                        onSelectOption(i);
+                                        setShowDetail(true);
+                                    }}
+                                />
+                            </>
+                        )}
+                        {!hasOptions && (
+                            <div className="planner-stats">
                                 <div className="stat">
-                                    <b>{result.stats.insertedCount}</b>
-                                    <span>omwegen</span>
+                                    <b>{result.stats.distanceKm}</b>
+                                    <span>km</span>
                                 </div>
-                            )}
-                            {typeof result.stats.avgVisitFreq === 'number' && (
                                 <div className="stat">
-                                    <b>{result.stats.avgVisitFreq}×</b>
-                                    <span>gem. eerder gereden</span>
+                                    <b>{result.stats.newTileCount}</b>
+                                    <span>nieuwe squadrats</span>
                                 </div>
-                            )}
-                        </div>
+                                {result.stats.insertedCount > 0 && (
+                                    <div className="stat">
+                                        <b>{result.stats.insertedCount}</b>
+                                        <span>omwegen</span>
+                                    </div>
+                                )}
+                                {typeof result.stats.avgVisitFreq === 'number' && (
+                                    <div className="stat">
+                                        <b>{result.stats.avgVisitFreq}×</b>
+                                        <span>gem. eerder gereden</span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                         {profile}
                         {result.stats.engine && (
                             <p className="planner-hint planner-engine">
                                 Routing via {result.stats.engine === 'valhalla' ? 'Valhalla' : result.stats.engine === 'ors' ? 'OpenRouteService' : result.stats.engine}
                             </p>
                         )}
-                        <div className="route-actions">
-                            <button className="primary-btn" onClick={onSaveRoute} disabled={savingRoute || routeSaved}>
-                                {savingRoute ? <Loader2 size={15} className="spin" /> : routeSaved ? <Check size={15} /> : <Save size={15} />}
-                                {routeSaved ? ' Bewaard' : ' Bewaar'}
-                            </button>
-                            <button className="secondary-btn" onClick={onDownloadGpx}>
-                                <Download size={15} /> GPX
-                            </button>
-                        </div>
-                        <p className="planner-hint">
-                            Naar Komoot/Strava/Garmin: tik <b>GPX</b>, open
-                            daarna het bestand en kies “Kopieer naar …” (die apps hebben geen directe koppeling).
-                        </p>
+                        {routeActions}
                         {result.warnings.map((w, i) => (
                             <p key={i} className="planner-warning">
                                 {w}

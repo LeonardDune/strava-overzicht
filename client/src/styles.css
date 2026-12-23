@@ -2813,3 +2813,169 @@ body {
         display: none;
     }
 }
+
+/* ---------- Route options (F27.6) ---------- */
+.route-option-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--opt-color);
+    flex: none;
+    align-self: center;
+}
+
+.route-options-title {
+    scroll-margin-top: 8px;
+}
+
+.route-option-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.route-option-tag {
+    display: inline-block;
+    font-size: 11px;
+    line-height: 1.5;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--accent);
+    margin: 1px 2px 1px 0;
+}
+
+.route-options-table-wrap {
+    overflow-x: auto;
+    margin: 6px 0 14px;
+}
+
+.route-options-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+    table-layout: fixed;
+}
+
+.route-options-table thead th:first-child {
+    width: 28%;
+}
+
+.route-options-table th,
+.route-options-table td {
+    padding: 6px 4px;
+    text-align: center;
+}
+
+.route-options-table .route-option-tag {
+    font-size: 10px;
+    padding: 0 5px;
+}
+
+.route-options-table tbody th {
+    text-align: left;
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.route-options-table thead th button {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font: inherit;
+    font-weight: 700;
+    color: var(--text);
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.route-options-table thead th button .route-option-dot {
+    width: 22px;
+    height: 5px;
+    border-radius: 3px;
+}
+
+.route-options-table thead th small {
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.route-options-table td {
+    cursor: pointer;
+}
+
+.route-options-table .is-selected {
+    background: var(--surface-2);
+}
+
+.route-options-table thead th.is-selected {
+    border-radius: 10px 10px 0 0;
+    box-shadow: inset 0 3px 0 var(--opt-color);
+}
+
+.route-options-table tr:last-child td.is-selected {
+    border-radius: 0 0 10px 10px;
+}
+
+.route-options-table td.is-best {
+    font-weight: 700;
+    color: var(--accent);
+}
+
+.route-options-table-tags td {
+    vertical-align: top;
+}
+
+.route-options-table-more .link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 12px;
+}
+
+.route-detail-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 10px;
+}
+
+.route-detail-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.route-detail-head h3 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.route-detail-head .route-option-dot {
+    width: 14px;
+    height: 14px;
+}
+
+.route-detail-dir {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.route-detail .route-option-tags {
+    margin-bottom: 10px;
+}
+
+.route-detail-stats .stat {
+    min-width: 96px;
+}
+
+.route-detail-stats .stat b {
+    font-size: 19px;
+}

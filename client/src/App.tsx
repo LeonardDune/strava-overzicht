@@ -21,6 +21,7 @@ import { orderTour, weaveTiles } from './lib/tour';
 import { stepSnap, cycleSnap, type Snap } from './lib/sheet';
 import { DEFAULT_LAYER_VISIBILITY, type LayerKey } from './lib/layers';
 import { optionsFromSavedRoute } from './lib/plannerOptions';
+import { optionColor, planOptions, viewOfOption } from './lib/routeOptions';
 import { presetOptionsFrom } from './lib/presets';
 import { autoRouteName } from './lib/routeName';
 import { MODE_VIEWS, VIEW_LABELS, modeOf, parseUrlState, buildUrlSearch, type Mode, type View } from './lib/navigation';
@@ -60,6 +61,8 @@ const initialUrlState = parseUrlState(typeof window !== 'undefined' ? window.loc
 function isDesktopPanel() {
     return typeof window !== 'undefined' && window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
 }
+
+const NO_ALTERNATIVES: { index: number; geometry: RouteGeometry; color: string }[] = [];
 
 export default function App() {
     const { theme, toggleTheme } = useTheme();
@@ -151,6 +154,14 @@ export default function App() {
     const visited14 = useMemo(() => (tiles14 ? new Set(tiles14.tiles) : null), [tiles14]);
     const visited17 = useMemo(() => (tiles17 ? new Set(tiles17.tiles) : null), [tiles17]);
     const planMutation = useMutation({ mutationFn: postPlan });
+    // Route options (F27.6): which option of the last plan is the route. A new
+    // plan starts at the planner's own pick; `plan` is the result as if the
+    // chosen option were the planned route, so save/GPX/profile follow it.
+    const [optionPick, setOptionPick] = useState<{ plan: unknown; index: number }>({ plan: null, index: 0 });
+    const selectedOption = optionPick.plan === planMutation.data ? optionPick.index : 0;
+    const setSelectedOption = useCallback((index: number) => setOptionPick({ plan: planMutation.data, index }), [planMutation.data]);
+    const routeOptions = useMemo(() => planOptions(planMutation.data), [planMutation.data]);
+    const plan = useMemo(() => viewOfOption(planMutation.data, selectedOption), [planMutation.data, selectedOption]);
 
     // --- saved routes ---
     // A route the user re-opened from their saved list (shown until they plan
@@ -251,8 +262,14 @@ export default function App() {
     // The route geometry currently on the map: a fresh plan takes precedence,
     // otherwise a re-opened saved route.
     const displayGeometry: RouteGeometry | null =
-        planMutation.data?.route?.geometry ?? openedRoute?.geometry ?? null;
+        plan?.route?.geometry ?? openedRoute?.geometry ?? null;
     const displayName = openedRoute?.name ?? 'Squadrats route';
+    // The other options of the plan, drawn behind the chosen one and tappable (F27.6).
+    const showingPlan = !!plan?.route && displayGeometry === plan.route.geometry;
+    const alternatives = useMemo(
+        () => routeOptions.flatMap((o, i) => (i === selectedOption ? [] : [{ index: i, geometry: o.geometry, color: optionColor(i) }])),
+        [routeOptions, selectedOption]
+    );
 
     // Elevation profile of whatever route is on the map (F17.2). Keyed on a
     // cheap fingerprint of the geometry rather than the whole coordinate array.
@@ -271,6 +288,12 @@ export default function App() {
     });
     const [profileHover, setProfileHover] = useState<ElevationPoint | null>(null);
     const handleProfileHover = useCallback((p: ElevationPoint | null) => setProfileHover(p), []);
+
+    // New route options (F27.6): on a phone, put the sheet at half height so the
+    // options and their lines on the map are both in view.
+    useEffect(() => {
+        if (routeOptions.length > 1 && !isDesktopPanel()) setSnap('half');
+    }, [routeOptions]);
 
     const filtered = useMemo(() => filterActivities(activities, filter), [activities, filter]);
     const filteredKm = useMemo(() => filtered.reduce((sum, a) => sum + a.distance, 0) / 1000, [filtered]);
@@ -386,7 +409,7 @@ export default function App() {
         if (!displayGeometry) return;
         // Embed planner diagnostics (branch, target vs achieved, reversals, last
         // routing error) into the GPX so a planned route can be inspected afterwards.
-        const d = planMutation.data;
+        const d = plan;
         const desc =
             d?.route?.geometry === displayGeometry && d.debug
                 ? `planner ${JSON.stringify({ ...d.debug, stats: d.stats, warnings: d.warnings })}`
@@ -395,9 +418,8 @@ export default function App() {
     }
 
     function handleSaveRoute() {
-        const route = planMutation.data?.route;
-        const stats = planMutation.data?.stats;
-        const plan = planMutation.data;
+        const route = plan?.route;
+        const stats = plan?.stats;
         if (!route || !stats || !lastParams || points.length < (lastParams.roundTrip ? 1 : 2) || savedPlan === plan) return;
         // One tap (F19.2): an automatic name, renamed in the list if wanted.
         const name = autoRouteName({ mode: lastParams.mode, distanceKm: stats.distanceKm, roundTrip: lastParams.roundTrip });
@@ -686,6 +708,13 @@ export default function App() {
             onAddPoint: addPoint,
             onUpdatePoint: updatePoint,
             routeGeometry: displayGeometry,
+            routeColor: showingPlan ? optionColor(selectedOption) : optionColor(0),
+            alternatives: showingPlan ? alternatives : NO_ALTERNATIVES,
+            onSelectAlternative: setSelectedOption,
+            // Refit the map on a new plan or opened route, not on picking an option.
+            fitKey: planMutation.data ?? openedRoute,
+            // On a phone the options sheet covers the lower half: fit above it.
+            fitBottom: isDesktopPanel() || routeOptions.length < 2 ? 60 : Math.round(window.innerHeight * 0.55),
             hoverPoint: plannerActive && displayGeometry ? profileHover : null,
             showSquadrats,
             squadratsActive,
@@ -799,11 +828,11 @@ export default function App() {
                         onCancelRename={() => setEditingRouteId(null)}
                         onDeleteRoute={handleDeleteRoute}
                         currentRoute={
-                            planMutation.data?.route
+                            plan?.route
                                 ? {
-                                      distanceKm: planMutation.data.stats.distanceKm,
-                                      newTileCount: planMutation.data.stats.newTileCount,
-                                      saved: savedPlan === planMutation.data,
+                                      distanceKm: plan.stats.distanceKm,
+                                      newTileCount: plan.stats.newTileCount,
+                                      saved: savedPlan === plan,
                                   }
                                 : null
                         }
@@ -834,13 +863,16 @@ export default function App() {
                         onRemovePoint={removePoint}
                         onClearPoints={clearPoints}
                         isPlanning={planMutation.isPending}
-                        result={planMutation.data ?? null}
+                        result={plan ?? null}
+                        routeOptions={routeOptions}
+                        selectedOption={selectedOption}
+                        onSelectOption={setSelectedOption}
                         error={planMutation.error ? (planMutation.error as Error).message : null}
                         onPlan={handlePlan}
                         onDownloadGpx={handleDownloadGpx}
                         onSaveRoute={handleSaveRoute}
                         savingRoute={saveMutation.isPending}
-                        routeSaved={!!planMutation.data && savedPlan === planMutation.data}
+                        routeSaved={!!plan && savedPlan === plan}
                         openedRoute={openedRoute}
                         maxSquare={maxSquareQ.data ?? null}
                         onGrowSquare={handleGrowSquare}
