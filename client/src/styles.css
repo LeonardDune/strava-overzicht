@@ -1918,8 +1918,21 @@ body {
     justify-content: center;
 }
 
-.preset-list + .preset-add {
+.preset-list + .preset-add,
+.preset-list + .preset-add-row {
     margin-top: 10px;
+}
+
+.preset-add-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.preset-add-row .preset-add {
+    margin-top: 0;
+    flex: 1;
 }
 
 .preset-form,
@@ -2978,4 +2991,206 @@ body {
 
 .route-detail-stats .stat b {
     font-size: 19px;
+}
+
+/* --- Info-icoon met pop-up (uitleg zonder lange teksten in beeld) ------ */
+.info-tip {
+    position: relative;
+    display: inline-flex;
+    vertical-align: middle;
+    align-items: center;
+}
+
+.info-tip-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    flex: none;
+}
+
+.info-tip-btn:hover,
+.info-tip-btn[aria-expanded='true'] {
+    color: var(--accent);
+    background: var(--hover);
+}
+
+.info-tip-pop {
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 6px);
+    width: max-content;
+    max-width: min(280px, 75vw);
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--text);
+    color: var(--bg);
+    font-size: 12.5px;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+    line-height: 1.45;
+    text-align: left;
+    box-shadow: var(--glass-shadow);
+    white-space: normal;
+}
+
+.info-tip-pop--start {
+    left: -6px;
+}
+
+.info-tip-pop--end {
+    right: -6px;
+}
+
+.info-tip-line {
+    display: block;
+}
+
+.info-tip-line + .info-tip-line {
+    margin-top: 4px;
+}
+
+.info-tip-pop a {
+    color: inherit;
+}
+
+/* --- Meewind (EPIC 28 F28.4) ------------------------------------------- */
+.planner-depart {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+}
+
+.planner-depart-label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.planner-depart .segmented {
+    flex: 0 0 auto;
+}
+
+.planner-depart-input {
+    font: inherit;
+    font-size: 13px;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--chip-border);
+    background: var(--chip-bg);
+    color: var(--text);
+}
+
+.wind-summary {
+    background: var(--surface-2);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin: 0 0 12px;
+}
+
+.wind-summary-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-size: 14px;
+}
+
+.wind-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-text);
+}
+
+.wind-arrow svg {
+    fill: currentColor;
+}
+
+.wind-summary-detail {
+    color: var(--muted);
+    font-size: 12.5px;
+}
+
+.wind-summary-split {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.wind-summary-effort {
+    color: var(--muted);
+}
+
+.wind-source {
+    margin: 6px 0 0;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.wind-source a {
+    color: inherit;
+}
+
+.wind-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 7px 3px 5px;
+    border-radius: 999px;
+    background: #0f7b83;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+/* --- Routeopties: icoontjes in plaats van labels --------------------- */
+.route-option-icons {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+}
+
+.route-option-icon {
+    display: inline-flex;
+    color: var(--accent);
+}
+
+.route-option-legend {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.route-option-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-bottom: 10px;
+}
+
+.route-option-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    color: var(--accent);
 }

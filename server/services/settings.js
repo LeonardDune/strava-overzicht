@@ -57,7 +57,7 @@ function cleanOptions(o) {
     if (!o || typeof o !== 'object') return out;
     if (MODES.includes(o.mode)) out.mode = o.mode;
     if (VIBES.includes(o.vibe)) out.vibe = o.vibe;
-    for (const k of ['roundTrip', 'squadrats', 'preferNewRoads']) if (typeof o[k] === 'boolean') out[k] = o[k];
+    for (const k of ['roundTrip', 'squadrats', 'preferNewRoads', 'wind']) if (typeof o[k] === 'boolean') out[k] = o[k];
     const km = Number(o.targetKm);
     if (Number.isFinite(km) && km > 0) out.targetKm = Math.min(Math.max(Math.round(km), 5), 200);
     return out;

@@ -12,6 +12,10 @@ export interface PlannerOptions {
     preferNewRoads: boolean;
     vibe: PlannerVibe;
     targetKm: number;
+    /** Meewind (EPIC 28): weigh the wind forecast. */
+    wind: boolean;
+    /** Departure time for the wind, ms; null = now. Session only: a stored time would soon lie in the past. */
+    departAt: number | null;
     /** "Max square" goal. Kept across tab switches, but not stored: it depends on the current square. */
     growSquare: boolean;
 }
@@ -25,6 +29,8 @@ export const DEFAULT_PLANNER_OPTIONS: PlannerOptions = {
     preferNewRoads: false,
     vibe: 'standaard',
     targetKm: 40,
+    wind: false,
+    departAt: null,
     growSquare: false,
 };
 
@@ -50,14 +56,16 @@ export function parsePlannerOptions(raw: unknown): PlannerOptions {
         preferNewRoads: bool(o.preferNewRoads, d.preferNewRoads),
         vibe: VIBES.includes(o.vibe as PlannerVibe) ? (o.vibe as PlannerVibe) : d.vibe,
         targetKm: km,
+        wind: bool(o.wind, d.wind),
+        departAt: null,
         growSquare: false,
     };
 }
 
-/** What gets stored: everything except the session-only max-square goal. */
+/** What gets stored: everything except the session-only max-square goal and departure time. */
 export function serializePlannerOptions(opts: PlannerOptions): string {
-    const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm } = opts;
-    return JSON.stringify({ mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm });
+    const { mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm, wind } = opts;
+    return JSON.stringify({ mode, roundTrip, squadrats, preferNewRoads, vibe, targetKm, wind });
 }
 
 /**

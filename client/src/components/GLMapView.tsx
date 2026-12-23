@@ -8,6 +8,7 @@ import { activitiesToGeoJson, boundsOfLatLngs, maxSquareGeoJson, routeArrows, sq
 import { AREA_HEAT_Z, buildAreaDensity, renderAreaHeat } from '../lib/areaHeatLayer';
 import type { MapHandle } from '../lib/mapHandle';
 import type { MapViewProps } from './MapView';
+import { windBadgeHtml } from '../lib/wind';
 
 /**
  * The map (EPIC 23): MapLibre GL with vector tiles from OpenFreeMap (free, no
@@ -470,6 +471,20 @@ export default function GLMapView({
             hoverMarker.current.setLngLat([hp.lng, hp.lat]);
         }
     }, [planner.hoverPoint]);
+
+    // Wind badge up-right of the start pin (F28.4).
+    const windStart = planner.points[0];
+    useEffect(() => {
+        const map = mapRef.current;
+        const w = planner.wind;
+        if (!map || !w || !windStart || !planner.active) return;
+        const el = document.createElement('div');
+        el.innerHTML = windBadgeHtml(w.directionDeg, w.bft, w.directionLabel);
+        const m = new Marker({ element: el, offset: [34, -32] }).setLngLat([windStart.lng, windStart.lat]).addTo(map);
+        return () => {
+            m.remove();
+        };
+    }, [planner.wind, planner.active, windStart?.lat, windStart?.lng]);
 
     // Waypoint pins and arrows only make sense in the planner.
     useEffect(() => {
