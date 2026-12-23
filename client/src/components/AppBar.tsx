@@ -1,6 +1,9 @@
 import { Moon, Sun, Download, LogOut } from 'lucide-react';
 import type { Athlete, DetailProgress } from '../types';
 import SyncStatus from './SyncStatus';
+// Imported (not /icon.svg) so the build gives it a hashed name: a browser or
+// proxy can never keep showing an old logo after a deploy.
+import logoUrl from '../assets/logo.svg';
 
 interface Props {
     athlete?: Athlete;
@@ -30,7 +33,7 @@ export default function AppBar({
     return (
         <header className="appbar glass">
             <div className="appbar-brand">
-                <img src="/icon.svg" alt="" className="appbar-logo" width={26} height={26} />
+                <img src={logoUrl} alt="" className="appbar-logo" width={26} height={26} />
                 <span className="appbar-title">Zwerfkaart</span>
                 <SyncStatus online={online} syncing={syncing} lastSynced={lastSynced} detail={detail} />
             </div>
