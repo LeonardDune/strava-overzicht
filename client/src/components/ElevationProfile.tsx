@@ -22,12 +22,14 @@ interface Props {
     error: string | null;
     /** Called with the hovered sample (to mark it on the map), or null on leave. */
     onHover: (p: ElevationPoint | null) => void;
+    /** Line colour: the route's colour on the map (the chosen route option). */
+    color?: string;
 }
 
 const LINE = '#ff2d95'; // matches the planned route on the map
 
 /** Route elevation chart (F17.2) with climb/descent totals; hovering marks the spot on the map. */
-export default function ElevationProfile({ data, isLoading, error, onHover }: Props) {
+export default function ElevationProfile({ data, isLoading, error, onHover, color = LINE }: Props) {
     const points = data?.points;
 
     const chartData = useMemo<ChartData<'line', { x: number; y: number }[]>>(
@@ -35,8 +37,8 @@ export default function ElevationProfile({ data, isLoading, error, onHover }: Pr
             datasets: [
                 {
                     data: (points ?? []).map((p) => ({ x: p.d / 1000, y: p.h })),
-                    borderColor: LINE,
-                    backgroundColor: 'rgba(255, 45, 149, 0.18)',
+                    borderColor: color,
+                    backgroundColor: `${color}2e`, // ~18% opacity
                     borderWidth: 2,
                     fill: 'start',
                     pointRadius: 0,
@@ -45,7 +47,7 @@ export default function ElevationProfile({ data, isLoading, error, onHover }: Pr
                 },
             ],
         }),
-        [points]
+        [points, color]
     );
 
     const options = useMemo<ChartOptions<'line'>>(

@@ -1,83 +1,26 @@
+import { ChevronRight } from 'lucide-react';
 import type { PlanOption } from '../types';
 import { deviationLabel, optionColor, optionTags } from '../lib/routeOptions';
-
-export type RouteOptionsLayout = 'cards' | 'table';
 
 interface Props {
     options: PlanOption[];
     selected: number;
     onSelect: (i: number) => void;
-    layout?: RouteOptionsLayout;
+    /** Open the detail screen of an option. */
+    onDetails: (i: number) => void;
 }
 
 const fmtKm = (km: number) => km.toLocaleString('nl-NL', { maximumFractionDigits: 1 });
 
-function directionText(o: PlanOption): string {
-    return o.direction ? `naar het ${o.direction}en` : '';
-}
-
 /**
- * Route options (F27.6): every option the planner found, with its scores per
- * preference. Tapping one (here or its line on the map) makes it the route.
+ * Route options (F27.6) as a comparison table: one column per option, one row
+ * per preference, the best value in bold. Tapping a column (or its line on the
+ * map) makes it the route; "Details" opens the option's own screen.
  */
-export default function RouteOptions({ options, selected, onSelect, layout = 'cards' }: Props) {
+export default function RouteOptions({ options, selected, onSelect, onDetails }: Props) {
     if (options.length < 2) return null;
     const tags = optionTags(options);
-    return layout === 'table' ? (
-        <OptionsTable options={options} selected={selected} onSelect={onSelect} tags={tags} />
-    ) : (
-        <div className="route-options" role="radiogroup" aria-label="Routeopties">
-            {options.map((o, i) => {
-                const s = o.stats;
-                const dev = deviationLabel(s.deviationPct);
-                return (
-                    <button
-                        key={i}
-                        type="button"
-                        role="radio"
-                        aria-checked={i === selected}
-                        className={`route-option${i === selected ? ' is-selected' : ''}`}
-                        style={{ '--opt-color': optionColor(i) } as React.CSSProperties}
-                        onClick={() => onSelect(i)}
-                    >
-                        <span className="route-option-head">
-                            <span className="route-option-dot" />
-                            <b>Optie {i + 1}</b>
-                            <span className="route-option-km">
-                                {fmtKm(s.distanceKm)} km{dev && <small> {dev}</small>}
-                            </span>
-                        </span>
-                        <span className="route-option-tags">
-                            {o.direction && <span className="route-option-dir">{directionText(o)}</span>}
-                            {tags[i].map((t) => (
-                                <span key={t} className="route-option-tag">
-                                    {t}
-                                </span>
-                            ))}
-                        </span>
-                        <span className="route-option-scores">
-                            <span>
-                                <b>{s.newTileCount}</b> squadrats
-                            </span>
-                            {s.unriddenPct != null && (
-                                <span>
-                                    <b>{s.unriddenPct}%</b> ongereden
-                                </span>
-                            )}
-                            {s.ascentM != null && (
-                                <span>
-                                    <b>↑ {s.ascentM} m</b>
-                                </span>
-                            )}
-                            <span>
-                                <b>{s.detours}</b> uitstulping{s.detours === 1 ? '' : 'en'}
-                            </span>
-                        </span>
-                    </button>
-                );
-            })}
-        </div>
-    );
+    return <OptionsTable options={options} selected={selected} onSelect={onSelect} onDetails={onDetails} tags={tags} />;
 }
 
 interface Row {
@@ -101,7 +44,7 @@ const ROWS: Row[] = [
     { label: 'Uitstulpingen', value: (o) => o.stats.detours, text: (o) => String(o.stats.detours), higher: false },
 ];
 
-function OptionsTable({ options, selected, onSelect, tags }: Props & { tags: string[][] }) {
+function OptionsTable({ options, selected, onSelect, onDetails, tags }: Props & { tags: string[][] }) {
     return (
         <div className="route-options-table-wrap">
             <table className="route-options-table">
@@ -151,8 +94,64 @@ function OptionsTable({ options, selected, onSelect, tags }: Props & { tags: str
                             </td>
                         ))}
                     </tr>
+                    <tr className="route-options-table-more">
+                        <th scope="row" />
+                        {options.map((_, i) => (
+                            <td key={i} className={i === selected ? 'is-selected' : ''}>
+                                <button type="button" className="link-btn" onClick={() => onDetails(i)} aria-label={`Details van optie ${i + 1}`}>
+                                    Details <ChevronRight size={13} />
+                                </button>
+                            </td>
+                        ))}
+                    </tr>
                 </tbody>
             </table>
+        </div>
+    );
+}
+
+interface DetailProps {
+    option: PlanOption;
+    index: number;
+    tags: string[];
+    targetKm: number | null;
+}
+
+/** Scores of one option, for its detail screen. */
+export function RouteOptionDetail({ option: o, index, tags, targetKm }: DetailProps) {
+    const s = o.stats;
+    const dev = deviationLabel(s.deviationPct);
+    const cells: { value: string; label: string }[] = [
+        { value: `${fmtKm(s.distanceKm)} km`, label: targetKm && dev ? `${dev} t.o.v. ${targetKm} km` : 'afstand' },
+        { value: String(s.newTileCount), label: s.newTileCount === 1 ? 'nieuwe squadrat' : 'nieuwe squadrats' },
+        ...(s.unriddenPct != null ? [{ value: `${s.unriddenPct}%`, label: 'ongereden weg' }] : []),
+        ...(s.ascentM != null ? [{ value: `↑ ${s.ascentM} m`, label: s.descentM != null ? `↓ ${s.descentM} m` : 'klimmen' }] : []),
+        { value: String(s.detours), label: s.detours === 1 ? 'uitstulping' : 'uitstulpingen' },
+    ];
+    return (
+        <div className="route-detail" style={{ '--opt-color': optionColor(index) } as React.CSSProperties}>
+            <div className="route-detail-head">
+                <span className="route-option-dot" />
+                <h3>Optie {index + 1}</h3>
+                {o.direction && <span className="route-detail-dir">naar het {o.direction}en</span>}
+            </div>
+            {tags.length > 0 && (
+                <div className="route-option-tags">
+                    {tags.map((t) => (
+                        <span key={t} className="route-option-tag">
+                            {t}
+                        </span>
+                    ))}
+                </div>
+            )}
+            <div className="planner-stats route-detail-stats">
+                {cells.map((c) => (
+                    <div key={c.label} className="stat">
+                        <b>{c.value}</b>
+                        <span>{c.label}</span>
+                    </div>
+                ))}
+            </div>
         </div>
     );
 }
