@@ -11,6 +11,7 @@ import { PLANNER_SPORTS } from '../lib/sports';
 import SportTiles from './SportTiles';
 import Segmented from './Segmented';
 import ToggleTiles from './ToggleTiles';
+import InfoTip from './InfoTip';
 import RouteOptions, { RouteOptionDetail } from './RouteOptions';
 import { optionColor, optionTags } from '../lib/routeOptions';
 import WindSummary from './WindSummary';
@@ -86,7 +87,7 @@ const VIBE_HINTS: Record<PlannerVibe, string> = {
     natuur: 'Mijdt drukke wegen; kiest rustige straten en paden.',
     vlak: 'Stuurt zo veel mogelijk om hoogteverschil heen.',
     klimmen: 'Zoekt juist de heuvels op.',
-    vlot: 'Voorkeur voor doorgaande wegen. Let op: Valhalla kent geen stoplichten — dit benadert “weinig oponthoud”, het is geen garantie.',
+    vlot: 'Voorkeur voor doorgaande wegen. Geen garantie op weinig stoplichten.',
 };
 
 function pointLabel(i: number, total: number): string {
@@ -177,11 +178,11 @@ export default function Planner({
                 <button className="secondary-btn" onClick={onDownloadGpx}>
                     <Download size={15} /> GPX
                 </button>
+                <InfoTip label="Uitleg GPX" align="end">
+                    Naar Komoot, Strava of Garmin: tik GPX, open het bestand en kies “Kopieer naar …”. Die apps hebben geen directe
+                    koppeling.
+                </InfoTip>
             </div>
-            <p className="planner-hint">
-                Naar Komoot/Strava/Garmin: tik <b>GPX</b>, open
-                daarna het bestand en kies “Kopieer naar …” (die apps hebben geen directe koppeling).
-            </p>
         </>
     );
 
@@ -241,7 +242,7 @@ export default function Planner({
                 )}
                 {points.length === 0 && (
                     <p className="planner-hint">
-                        Zoek een plek of klik op de kaart om punten toe te voegen{gps || home ? '; de snelknoppen werken ook' : ''}.
+                        Zoek een plek of tik op de kaart.
                     </p>
                 )}
                 <ol className="wp-list">
@@ -309,9 +310,17 @@ export default function Planner({
             </section>
 
             <section className="panel-section">
-                <h3 className="panel-section-title">Sfeer</h3>
+                <h3 className="panel-section-title">
+                    Sfeer{' '}
+                    <InfoTip label="Uitleg sfeer">
+                        {VIBES.map((v) => (
+                            <span key={v.key} className="info-tip-line">
+                                <b>{v.label}</b>: {VIBE_HINTS[v.key]}
+                            </span>
+                        ))}
+                    </InfoTip>
+                </h3>
                 <Segmented label="Sfeer" options={VIBES} value={vibe} onChange={(v) => onOptionsChange({ vibe: v })} />
-                <p className="planner-hint">{VIBE_HINTS[vibe]}</p>
             </section>
 
             <section className="panel-section">
@@ -338,9 +347,12 @@ export default function Planner({
                 {growSquare && maxSquare && squareTiles > 0 && (
                     <>
                         <p className="planner-hint">
-                            Plan een route langs de <b>{squareTiles}</b> tegel{squareTiles === 1 ? '' : 's'} om je square naar{' '}
-                            <b>{maxSquare.nextSize}×{maxSquare.nextSize}</b> te groeien
-                            {points.length >= 2 ? ', geweven tussen je geplaatste punten' : ' vanaf Thuis/GPS/je punt'}. Tik “Plan route”.
+                            <b>{squareTiles}</b> tegel{squareTiles === 1 ? '' : 's'} naar{' '}
+                            <b>{maxSquare.nextSize}×{maxSquare.nextSize}</b>{' '}
+                            <InfoTip label="Uitleg max square">
+                                De route gaat langs de tegels die je square laten groeien
+                                {points.length >= 2 ? ', geweven tussen je geplaatste punten' : ', vanaf Thuis, je GPS-locatie of je punt'}.
+                            </InfoTip>
                         </p>
                         <button className="link-btn" onClick={() => onToggleMaxSquare(!showMaxSquare)}>
                             {showMaxSquare ? 'Verberg tegels op kaart' : 'Toon tegels op kaart'}
@@ -392,12 +404,12 @@ export default function Planner({
                                 onChange={(e) => onOptionsChange({ targetKm: Number(e.target.value) })}
                             />
                             <span className="planner-km">{targetKm} km</span>
+                            <InfoTip label="Uitleg streefafstand" align="end">
+                                Streefafstand voor de hele rit. De route komt op ±5% van deze afstand uit
+                                {preferNewRoads ? ', zo veel mogelijk over wegen die je nog niet reed' : ''}
+                                {squadrats ? ', en pakt onderweg nieuwe squadrats mee' : ''}.
+                            </InfoTip>
                         </div>
-                        <p className="planner-hint">
-                            Streefafstand voor de hele rit. De route wordt tot een lus opgebouwd die op ±5% deze
-                            afstand uitkomt{preferNewRoads ? ' en zo veel mogelijk over wegen loopt die je nog niet reed' : ''}
-                            {squadrats ? ' en onderweg nieuwe squadrats meepakt' : ''}.
-                        </p>
                     </>
                 )}
             </section>

@@ -1918,8 +1918,21 @@ body {
     justify-content: center;
 }
 
-.preset-list + .preset-add {
+.preset-list + .preset-add,
+.preset-list + .preset-add-row {
     margin-top: 10px;
+}
+
+.preset-add-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.preset-add-row .preset-add {
+    margin-top: 0;
+    flex: 1;
 }
 
 .preset-form,
@@ -3028,6 +3041,16 @@ body {
 }
 
 .wind-arrow {
+
+/* --- Info-icoon met pop-up (uitleg zonder lange teksten in beeld) ------ */
+.info-tip {
+    position: relative;
+    display: inline-flex;
+    vertical-align: middle;
+    align-items: center;
+}
+
+.info-tip-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -3081,4 +3104,59 @@ body {
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
     white-space: nowrap;
     pointer-events: none;
+}
+
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    flex: none;
+}
+
+.info-tip-btn:hover,
+.info-tip-btn[aria-expanded='true'] {
+    color: var(--accent);
+    background: var(--hover);
+}
+
+.info-tip-pop {
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 6px);
+    width: max-content;
+    max-width: min(280px, 75vw);
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--text);
+    color: var(--bg);
+    font-size: 12.5px;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+    line-height: 1.45;
+    text-align: left;
+    box-shadow: var(--glass-shadow);
+    white-space: normal;
+}
+
+.info-tip-pop--start {
+    left: -6px;
+}
+
+.info-tip-pop--end {
+    right: -6px;
+}
+
+.info-tip-line {
+    display: block;
+}
+
+.info-tip-line + .info-tip-line {
+    margin-top: 4px;
+}
+
+.info-tip-pop a {
+    color: inherit;
 }
